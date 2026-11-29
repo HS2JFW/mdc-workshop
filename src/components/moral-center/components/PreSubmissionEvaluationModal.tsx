@@ -1041,14 +1041,32 @@ export const PreSubmissionEvaluationModal: React.FC<PreSubmissionEvaluationModal
                             </strong>
                           </div>
 
-                          {issue.detectedText && (
-                            <div style={{ fontSize: '15.5px', color: '#b91c1c', marginBottom: '8px', backgroundColor: '#fff5f5', padding: '5px 10px', borderRadius: '6px' }}>
-                              ข้อความที่ตรวจพบ: <code style={{ fontWeight: 700, color: '#991b1b', background: '#fee2e2', padding: '1px 6px', borderRadius: '4px' }}>"{issue.detectedText}"</code>
+                          {issue.sourceField && (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '8px', padding: '3px 10px', borderRadius: '6px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', fontSize: '14.5px', fontWeight: 700, color: '#991b1b' }}>
+                              <span>📌 หัวข้อที่มีปัญหา: {issue.sourceField}</span>
                             </div>
                           )}
 
-                          <div style={{ fontSize: '16.5px', color: '#475569', lineHeight: 1.55, marginBottom: '10px' }}>
-                            {issue.description}
+                          {issue.detectedText && (
+                            <div style={{ fontSize: '15px', color: '#991b1b', marginBottom: '8px', backgroundColor: '#fff5f5', borderLeft: '4px solid #dc2626', padding: '8px 12px', borderRadius: '6px', lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>
+                              <div style={{ fontWeight: 700, marginBottom: '3px', fontSize: '14px', color: '#b91c1c' }}>
+                                ประโยคที่ตรวจพบปัญหา (ยกมาทั้งประโยค):
+                              </div>
+                              <div>&ldquo;{issue.detectedText}&rdquo;</div>
+                            </div>
+                          )}
+
+                          {issue.fullSectionText && issue.fullSectionText.trim() !== (issue.detectedText || '').trim() && (
+                            <div style={{ fontSize: '14px', color: '#475569', marginBottom: '10px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', padding: '8px 12px', borderRadius: '6px', lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>
+                              <div style={{ fontWeight: 700, marginBottom: '3px', color: '#334155' }}>
+                                ข้อความทั้งหัวข้อ &ldquo;{issue.sourceField || 'รายละเอียดโครงการ'}&rdquo;:
+                              </div>
+                              <div>{issue.fullSectionText}</div>
+                            </div>
+                          )}
+
+                          <div style={{ fontSize: '16.5px', color: '#334155', lineHeight: 1.55, marginBottom: '10px' }}>
+                            <strong>เหตุผลที่ไม่สมเหตุสมผล:</strong> {issue.description}
                           </div>
 
                           <div

@@ -6202,8 +6202,10 @@ export interface FeasibilityIssue {
   type: 'unrealistic_target' | 'unrealistic_timeline' | 'unrealistic_audience_scale' | 'insignificant_impact';
   severity: 'high' | 'medium';
   title: string;          // เช่น "เป้าหมายสูงเกินจริง (Overambitious Target)"
+  sourceField?: string;   // หัวข้อต้นทางที่พบข้อความ เช่น "ผลลัพธ์ที่คาดหวัง", "แนวคิดโครงการ"
   description: string;    // คำอธิบายตามหลักพฤติกรรมศาสตร์
-  detectedText: string;   // ข้อความที่ตรวจจับได้
+  detectedText: string;   // ยกประโยค/ข้อย่อยเต็มๆ ที่มีปัญหา
+  fullSectionText?: string; // เนื้อหาเต็มของหัวข้อที่มีปัญหาเพื่อแสดงบริบทชัดเจน
   recommendation: string; // คำแนะนำในการปรับปรุงเพื่อขอคะแนนคืน
 }
 
@@ -6777,6 +6779,49 @@ function parseNumericCountFromText(text: string, unitRegex: RegExp): { raw: stri
  *    - น้อยเกินจริง (1-5 คน หรือ 1-2 ครัวเรือน ไม่มีประโยชน์หรือความคุ้มค่าที่จะจัดสรรงบประมาณทำโครงการ)
  * ตัดคะแนนอย่างน้อย 20 คะแนน (-20.00 แต้ม) ทันที พร้อมบอกวิธีแก้ตัวเลขให้ได้แต้มคืน
  */
+function maskNonProjectDurationPhrases(text: string): string {
+  return (text || '')
+    // ยกเว้นความถี่ของกิจกรรม เช่น "4 วันต่อสัปดาห์", "3 วัน/สัปดาห์", "2 ครั้ง/สัปดาห์", "อย่างน้อย 4 วันต่อสัปดาห์"
+    .replace(/(?:อย่างน้อย|ไม่น้อยกว่า|เฉลี่ย|ประมาณ)?\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:วัน|ชั่วโมง|ชม\.|ครั้ง)\s*(?:ต่อ|\/)\s*(?:สัปดาห์|อาทิตย์|เดือน|ปี|วัน)/gi, ' ')
+    .replace(/(?:สัปดาห์ละ|อาทิตย์ละ|เดือนละ|ปีละ|วันละ)\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:วัน|ครั้ง|ชั่วโมง|ชม\.|บาท|คน|รายการ)?/gi, ' ')
+    .replace(/(?:ทุกๆ?|ทุกรอบ|เป็นประจำทุก)\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:วัน|สัปดาห์|อาทิตย์|เดือน|ชั่วโมง)/gi, ' ')
+    // ยกเว้นระยะเวลากิจกรรมย่อย เช่น "อบรม 2 วัน", "ค่าย 3 วัน", "เวิร์กช็อป 2 วัน", "ประชุม 1 วัน"
+    .replace(/(?:อบรม|ค่าย|สัมมนา|เวิร์กช็อป|workshop|ประชุม|เวที|ลงพื้นที่|จัดงาน|เทศกาล|กิจกรรมนำร่อง|กิจกรรมย่อย|ฝึกปฏิบัติ)\s*(?:เชิงปฏิบัติการ|เข้มข้น|ระยะสั้น)?\s*(?:จำนวน\s*)?\d+(?:\s*[-–]\s*\d+)?\s*วัน/gi, ' ')
+    // ยกเว้นอายุคน / ยุทธศาสตร์ชาติ / พ.ศ. / ค.ศ.
+    .replace(/(?:อายุ|ช่วงวัย|เด็กอายุ|เยาวชนอายุ|ผู้สูงอายุ)\s*(?:ตั้งแต่|ระหว่าง|เกิน|มากกว่า|ไม่เกิน)?\s*\d+(?:\s*[-–]\s*\d+)?\s*ปี(?:\s*ขึ้นไป)?/gi, ' ')
+    .replace(/\d+\s*ปี\s*ขึ้นไป/gi, ' ')
+    .replace(/ยุทธศาสตร์ชาติ\s*20\s*ปี|แผนพัฒนา.*?5\s*ปี|แผนแม่บท.*?\d+\s*ปี/gi, ' ')
+    .replace(/(?:พ\.ศ\.|ค\.ศ\.)\s*\d{4}/gi, ' ');
+}
+
+function locateFieldAndFullQuote(
+  labeledFields: { fieldLabel: string; value: string }[],
+  matchedPhrase: string
+): { sourceField: string; quotedSentence: string; fullSectionText: string } {
+  const needle = (matchedPhrase || '').trim().toLowerCase();
+  for (const f of labeledFields) {
+    const val = (f.value || '').trim();
+    if (!val) continue;
+    if (needle && val.toLowerCase().includes(needle)) {
+      const lines = val
+        .split(/\r?\n+/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const matchedLine = lines.find((l) => l.toLowerCase().includes(needle)) || val;
+      return {
+        sourceField: f.fieldLabel,
+        quotedSentence: matchedLine,
+        fullSectionText: val.length > 600 ? `${val.slice(0, 600)}...` : val
+      };
+    }
+  }
+  return {
+    sourceField: 'รายละเอียดโครงการ',
+    quotedSentence: matchedPhrase.trim(),
+    fullSectionText: matchedPhrase.trim()
+  };
+}
+
 export function assessProjectFeasibility(
   projectData: {
     projectName?: string;
@@ -6796,6 +6841,15 @@ export function assessProjectFeasibility(
   const plan = (projectData.activityPlan || '').trim();
   const kpi = (projectData.behavioralKpi || '').trim();
   const targetArea = (projectData.targetArea || '').replace(/^จ\./, '').trim();
+
+  const labeledFields = [
+    { fieldLabel: 'ผลลัพธ์ที่คาดหวัง', value: kpi },
+    { fieldLabel: 'กลไกการมีส่วนร่วม 3 ระดับ', value: plan },
+    { fieldLabel: 'แนวคิดโครงการ', value: details },
+    { fieldLabel: 'กลุ่มเป้าหมาย', value: audience },
+    { fieldLabel: 'ชื่อโครงการ', value: name },
+    { fieldLabel: 'พื้นที่ดำเนินการ', value: targetArea }
+  ];
 
   const fullText = `${name} ${targetArea} ${audience} ${details} ${plan} ${kpi}`;
 
@@ -6825,34 +6879,51 @@ export function assessProjectFeasibility(
   }
 
   if (matchedTargetText) {
+    const loc = locateFieldAndFullQuote(labeledFields, matchedTargetText);
     issues.push({
       type: 'unrealistic_target',
       severity: 'high',
       title: 'ตั้งเป้าหมายผลลัพธ์ 100% ซึ่งมนุษย์ทำไม่ได้จริง',
-      description: `คุณตั้งเป้าหมายผลลัพธ์ว่าจะลดปัญหาหรือเปลี่ยนพฤติกรรมได้ "${matchedTargetText.trim()}" ในโลกความเป็นจริงพฤติกรรมมนุษย์มีความซับซ้อนและมีปัจจัยแวดล้อมมากมาย ไม่มีทางที่คนทุกคน 100% จะปรับเปลี่ยนได้ทั้งหมด การตั้งเป้าหมาย 100% ทำให้โครงการดูเพ้อฝันและกรรมการจะมองว่าขาดความเข้าใจเชิงพฤติกรรมศาสตร์ครับ`,
-      detectedText: matchedTargetText.trim(),
-      recommendation: 'ลองปรับเป้าหมายความสำเร็จลงมาให้อยู่ในระดับที่ท้าทายแต่ทำได้จริง เช่น ลดลง 40% - 70% หรือวัดจากการมีส่วนร่วมอย่างต่อเนื่องของกลุ่มแกนนำ แค่นี้ก็จะสมเหตุสมผลและได้รับคะแนน 20 แต้มกลับคืนมาครับ'
+      sourceField: loc.sourceField,
+      description: `ในหัวข้อ "${loc.sourceField}" มีการตั้งเป้าหมายผลลัพธ์ว่าจะลดปัญหาหรือเปลี่ยนพฤติกรรมได้สมบูรณ์แบบ ("${loc.quotedSentence}") ในโลกความเป็นจริงพฤติกรรมมนุษย์มีความซับซ้อนและมีปัจจัยแวดล้อมมากมาย ไม่มีทางที่คนทุกคน 100% จะปรับเปลี่ยนได้ทั้งหมด การตั้งเป้าหมาย 100% ทำให้โครงการดูเกินจริงครับ`,
+      detectedText: loc.quotedSentence,
+      fullSectionText: loc.fullSectionText,
+      recommendation: 'ลองปรับเป้าหมายความสำเร็จลงมาให้อยู่ในระดับที่ท้าทายแต่ทำได้จริง เช่น ร้อยละ 40 - 80 หรือวัดจากการมีส่วนร่วมอย่างต่อเนื่องของกลุ่มแกนนำ แค่นี้ก็จะสมเหตุสมผลและได้รับคะแนน 20 แต้มกลับคืนมาครับ'
     });
   }
 
   // --------------------------------------------------------------------------
-  // มิติที่ 2: ตรวจจับกรอบเวลา (Timeline Infeasibility: นานเกินไป >= 3 ปี / สั้นเกินไป < 30 วัน)
+  // มิติที่ 2: ตรวจจับกรอบเวลารวมของโครงการ (แยกความถี่กิจกรรม เช่น "4 วันต่อสัปดาห์" ออกอย่างเคร่งครัด)
   // --------------------------------------------------------------------------
-  // ตรวจจับกรอบเวลายาวเกินไป (>= 3 ปีขึ้นไป เช่น 3 ปี, 5 ปี, 10 ปี, 20 ปี)
-  // ไม่รวมปี พ.ศ. (เช่น 2567, 2568, 2569) หรือ ค.ศ. (เช่น 2025, 2026)
-  const longTimelineRegex = /(?:ระยะเวลา|กรอบเวลา|ใช้เวลา|ดำเนินงาน|ภายใน|เป้าหมาย|ผลลัพธ์|โครงการ|แผนงาน|มีกำหนด|ระยะยาว|คาดว่า|ระหว่าง)?\s*(?:ที่คาดว่าจะได้รับ)?\s*(?:โครงการ)?\s*(?:ระยะยาว)?\s*(?:ใน|ระหว่าง)?\s*(?<!\d)(?:[3-9]|\d{2,})\s*(?:ปี|ขวบ|years?|yrs?)(?!\s*(?:พ\.ศ\.|ค\.ศ\.|25\d{2}|20\d{2}))|(?:แผน\s*(?:[3-9]|\d{2,})\s*ปี)|(?:ระยะยาว\s*[3-9]-\d+\s*ปี)/i;
+  const maskedKpi = maskNonProjectDurationPhrases(kpi);
+  const maskedPlan = maskNonProjectDurationPhrases(plan);
+  const maskedDetails = maskNonProjectDurationPhrases(details);
+  const maskedName = maskNonProjectDurationPhrases(name);
+  const maskedFullText = `${maskedName} ${targetArea} ${audience} ${maskedDetails} ${maskedPlan} ${maskedKpi}`;
 
-  // ตรวจจับกรอบเวลาสั้นเกินไป (< 30 วัน เช่น 1-14 วัน, 1-2 สัปดาห์) หรืออ้างผลลัพธ์ในเวลาไม่กี่วัน
-  const shortTimelineRegex = /(?:ระยะเวลา|กรอบเวลา|ใช้เวลา|ดำเนินงาน|ภายใน|เสร็จใน|จบใน|มีกำหนด|ทำให้ดีขึ้น|เห็นผล|ได้ผล|สำเร็จ|ผลลัพธ์|แก้ปัญหา|ลดปัญหา|ปรับเปลี่ยน)?\s*(?:โครงการ)?\s*(?:ใน)?\s*(?:เพียงแค่|เพียง)?\s*([1-9]|[12]\d)\s*วัน|(?:ระยะเวลา|กรอบเวลา|ใช้เวลา|ดำเนินงาน|ภายใน)?\s*(?:โครงการ)?\s*(?:ใน)?\s*([1-3])\s*(?:สัปดาห์|อาทิตย์)|(?:ชั่วข้ามคืน|3\s*วันจบ|เสร็จใน\s*1\s*วัน|แก้ปัญหาได้ใน\s*1\s*สัปดาห์|เสร็จสิ้นใน\s*3\s*วัน|1-3\s*วัน|2-3\s*วัน|3-5\s*วัน|1-7\s*วัน|ไม่กี่วัน)/i;
+  // ตรวจจับว่าโครงการมีกรอบเวลารวมที่สมเหตุสมผลระบุอยู่แล้วหรือไม่ (เช่น ตลอดช่วง 6 เดือน, 3-12 เดือน, 1 ปี)
+  const hasRealisticOverallDuration = /(?:ตลอด(?:ช่วง|ระยะเวลา)?|ระยะเวลา(?:โครงการ|ดำเนินงาน)?|กรอบเวลา|ภายใน|ต่อเนื่อง(?:เป็นเวลา)?|ใช้เวลา)\s*(?:[2-9]|1[0-8])\s*เดือน|(?:ระยะเวลา(?:โครงการ|ดำเนินงาน)?|กรอบเวลา|ตลอด)\s*[12]\s*ปี(?:งบประมาณ)?/i.test(maskedFullText);
+
+  // บังคับต้องมีบริบทบ่งชี้ว่าเป็น "ระยะเวลารวมทั้งโครงการหรือเห็นผลทั้งหมด" เท่านั้น (ไม่จับคำว่า "X วัน" ลอยๆ อีก)
+  const shortTimelineRegex = /(?:(?:ระยะเวลา(?:ดำเนินงาน|โครงการ|ทั้งสิ้น)?|กรอบเวลา(?:โครงการ)?|ใช้เวลา(?:เพียง|แค่)?|ดำเนินงาน(?:เพียง|แค่)?|เสร็จ(?:สิ้น)?(?:ภายใน|ใน)|จบ(?:โครงการ)?ใน|เห็นผล(?:ชัดเจน)?(?:ภายใน|ใน)|ได้ผล(?:ชัดเจน)?(?:ภายใน|ใน)|สำเร็จ(?:ได้)?(?:ภายใน|ใน)|แก้ปัญหา(?:ได้)?(?:ภายใน|ใน)|ปรับเปลี่ยนพฤติกรรม(?:ได้)?(?:ภายใน|ใน)|เปลี่ยนพฤติกรรม(?:ได้)?(?:ภายใน|ใน))\s*(?:เพียงแค่|เพียง|แค่)?\s*(?:[1-9]|1\d|2[0-5])\s*วัน|(?:ระยะเวลา(?:ดำเนินงาน|โครงการ)?|กรอบเวลา(?:โครงการ)?|เสร็จ(?:สิ้น)?ภายใน|จบใน|เห็นผลภายใน|สำเร็จภายใน|แก้ปัญหาได้ภายใน)\s*(?:เพียงแค่|เพียง|แค่)?\s*[1-3]\s*(?:สัปดาห์|อาทิตย์)|(?:ชั่วข้ามคืน|3\s*วันจบ|เสร็จใน\s*1\s*วัน|แก้ปัญหาได้ใน\s*1\s*สัปดาห์|เสร็จสิ้นใน\s*3\s*วัน|ภายในไม่กี่วัน))/i;
+
+  const longTimelineRegex = /(?:(?:ระยะเวลา(?:ดำเนินงาน|โครงการ|ทั้งสิ้น)?|กรอบเวลา(?:โครงการ)?|ใช้เวลา(?:ดำเนินงาน)?|ดำเนินงาน(?:ต่อเนื่อง)?|แผน(?:การ)?ดำเนินงาน)\s*(?:รวม|ทั้งสิ้น|ประมาณ|ยาว)?\s*(?<!\d)(?:[3-9]|\d{2,})\s*(?:ปี|years?|yrs?)(?!\s*(?:พ\.ศ\.|ค\.ศ\.|ขึ้นไป))|(?:โครงการระยะยาว\s*(?:[3-9]|\d{2,})\s*ปี)|(?:แผน\s*(?:[3-9]|\d{2,})\s*ปี))/i;
 
   let matchedTimelineText = '';
   let isTooShort = false;
   let isTooLong = false;
 
-  const matchShort = kpi.match(shortTimelineRegex) || plan.match(shortTimelineRegex) || details.match(shortTimelineRegex) || name.match(shortTimelineRegex) || fullText.match(shortTimelineRegex);
-  const matchLong = plan.match(longTimelineRegex) || details.match(longTimelineRegex) || kpi.match(longTimelineRegex) || fullText.match(longTimelineRegex);
+  const matchShort =
+    maskedKpi.match(shortTimelineRegex) ||
+    maskedPlan.match(shortTimelineRegex) ||
+    maskedDetails.match(shortTimelineRegex) ||
+    maskedName.match(shortTimelineRegex);
+  const matchLong =
+    maskedPlan.match(longTimelineRegex) ||
+    maskedDetails.match(longTimelineRegex) ||
+    maskedKpi.match(longTimelineRegex);
 
-  if (matchShort) {
+  if (matchShort && (!hasRealisticOverallDuration || /ชั่วข้ามคืน|3\s*วันจบ|เสร็จใน\s*1\s*วัน|แก้ปัญหาได้ใน\s*1\s*สัปดาห์|เสร็จสิ้นใน\s*3\s*วัน/i.test(matchShort[0]))) {
     matchedTimelineText = matchShort[0];
     isTooShort = true;
   } else if (matchLong) {
@@ -6866,22 +6937,27 @@ export function assessProjectFeasibility(
   }
 
   if (matchedTimelineText) {
+    const loc = locateFieldAndFullQuote(labeledFields, matchedTimelineText);
     if (isTooShort) {
       issues.push({
         type: 'unrealistic_timeline',
         severity: 'high',
-        title: 'ผลลัพธ์หรือระยะเวลาสั้นเกินจริง ไม่สามารถปรับเปลี่ยนพฤติกรรมมนุษย์ได้ในไม่กี่วัน',
-        description: `คุณระบุว่าจะสร้างผลลัพธ์หรือปรับเปลี่ยนพฤติกรรมได้ "${matchedTimelineText.trim()}" ในทางพฤติกรรมศาสตร์ การสร้างนิสัยและการปรับเปลี่ยนพฤติกรรมของคนในชุมชน (เช่น การคัดแยกขยะ วินัยจราจร หรือการลดละเลิกอบายมุข) ไม่สามารถสำเร็จได้ในเวลาเพียงไม่กี่วัน การจัดกิจกรรมสั้นๆ แค่นี้จะเป็นแค่งานอีเวนต์ชั่วคราวจัดแล้วเลิกรากันไป ไม่เกิดการปรับเปลี่ยนพฤติกรรมที่ยั่งยืน`,
-        detectedText: matchedTimelineText.trim(),
-        recommendation: 'ควรขยายเวลาดำเนินงานและติดตามผลเป็น 3 - 6 เดือน หรือ 1 ปี เพื่อให้คนในชุมชนค่อยๆ ฝึกสร้างนิสัยใหม่ มีกิจกรรมกระตุ้นต่อเนื่อง และมีกลไกเพื่อนช่วยเตือนเพื่อน จะได้คะแนน 20 แต้มกลับคืนมาครับ'
+        title: 'ระยะเวลารวมของโครงการสั้นเกินจริง ไม่สามารถปรับเปลี่ยนพฤติกรรมมนุษย์ได้ในไม่กี่วัน',
+        sourceField: loc.sourceField,
+        description: `ในหัวข้อ "${loc.sourceField}" มีข้อความที่ระบุว่าระยะเวลาทั้งโครงการหรือการเห็นผลสั้นเกินจริง ("${loc.quotedSentence}") ในทางพฤติกรรมศาสตร์ การสร้างนิสัยและปรับเปลี่ยนพฤติกรรมของคนในชุมชนไม่สามารถสำเร็จได้ในเวลาเพียงไม่กี่วัน`,
+        detectedText: loc.quotedSentence,
+        fullSectionText: loc.fullSectionText,
+        recommendation: 'ควรระบุระยะเวลาดำเนินงานและติดตามผลรวมของโครงการให้ชัดเจนเป็น 3 - 6 เดือน หรือ 1 ปี เพื่อให้เกิดการฝึกสร้างนิสัยใหม่และติดตามผลได้จริงครับ'
       });
     } else if (isTooLong) {
       issues.push({
         type: 'unrealistic_timeline',
         severity: 'high',
         title: 'ระยะเวลายาวเกินไปสำหรับโครงการนำร่อง',
-        description: `คุณตั้งกรอบเวลาไว้ถึง "${matchedTimelineText.trim()}" โครงการนี้เป็นการแข่งขันแฮกกาธอนที่ต้องการทดสอบนวัตกรรมนำร่องเพื่อดูว่าปรับพฤติกรรมคนในชุมชนได้จริงไหม ซึ่งควรเห็นผลเบื้องต้นใน 6 เดือน ถึง 1 ปี การตั้งเวลายาวหลายปีถือเป็นแผนยุทธศาสตร์ชาติระยะยาวเกินไป ทำให้วัดผลความสำเร็จขั้นแรกไม่ได้และติดตามผลไม่ทันครับ`,
-        detectedText: matchedTimelineText.trim(),
+        sourceField: loc.sourceField,
+        description: `ในหัวข้อ "${loc.sourceField}" มีการตั้งกรอบระยะเวลาโครงการยาวเกินไป ("${loc.quotedSentence}") โครงการนำร่อง Hackathon ควรเห็นผลทดสอบเบื้องต้นได้ใน 6 เดือน ถึง 1 ปี การตั้งกรอบเวลายาวหลายปีทำให้วัดผลขั้นแรกและติดตามได้ยากครับ`,
+        detectedText: loc.quotedSentence,
+        fullSectionText: loc.fullSectionText,
         recommendation: 'ปรับระยะเวลาโครงการให้กระชับลงเหลือ 6 เดือน หรือ 1 ปี (หรือระบุเป็น "ระยะนำร่อง 6 เดือนแรก") ก็จะได้คะแนน 20 แต้มกลับคืนมาแล้วครับ'
       });
     }
@@ -6917,23 +6993,29 @@ export function assessProjectFeasibility(
       ? `ลองปรับลดกลุ่มเป้าหมายให้เป็นกลุ่มนำร่องระดับชาติระยะแรก เช่น 1,000 - ${provinceDemo.maxPilotHouseholds.toLocaleString()} ครัวเรือน หรือเลือกพื้นที่นำร่อง 2-3 จังหวัด แค่นี้ก็จะได้คะแนน 20 แต้มกลับคืนมาทันทีครับ`
       : `ลองปรับลดกลุ่มเป้าหมายให้เป็นกลุ่มนำร่องที่ดูแลได้ทั่วถึง เช่น 300 - ${provinceDemo.maxPilotHouseholds.toLocaleString()} ครัวเรือน หรือเลือกมา 1-2 ชุมชน/ตำบลนำร่อง แค่นี้ก็จะได้คะแนน 20 แต้มกลับคืนมาทันทีครับ`;
 
+    const locHh1 = locateFieldAndFullQuote(labeledFields, householdData.raw.trim());
     issues.push({
       type: 'unrealistic_audience_scale',
       severity: 'high',
       title: `กลุ่มเป้าหมายเยอะเกินจริง (มากกว่าจำนวนครัวเรือน${areaTitle})`,
+      sourceField: locHh1.sourceField,
       description: desc,
-      detectedText: householdData.raw.trim(),
+      detectedText: locHh1.quotedSentence,
+      fullSectionText: locHh1.fullSectionText,
       recommendation: rec
     });
   } else if (householdData && ((!isNational && householdData.count > 15000) || (isNational && householdData.count > 30000))) {
     // กรณีที่ 2: จำนวนครัวเรือนระดับหลายหมื่นครัวเรือน ใหญ่เกินศักยภาพโครงการนำร่อง
     const scopeLabel = isNational ? 'ระดับประเทศ' : 'ระดับจังหวัด';
+    const locHh2 = locateFieldAndFullQuote(labeledFields, householdData.raw.trim());
     issues.push({
       type: 'unrealistic_audience_scale',
       severity: 'high',
       title: `สเกลกลุ่มเป้าหมายใหญ่เกินกว่าจะเป็นโครงการนำร่อง${scopeLabel}`,
-      description: `คุณระบุกลุ่มเป้าหมาย ${householdData.count.toLocaleString()} ครัวเรือน ซึ่งมีขนาดใหญ่เกินกว่าศักยภาพของโครงการทดลองนำร่องเชิงพฤติกรรม โดยยังไม่มีกลไกงบประมาณและเจ้าหน้าที่โครงสร้างขนาดใหญ่รองรับ`,
-      detectedText: householdData.raw.trim(),
+      sourceField: locHh2.sourceField,
+      description: `ในหัวข้อ "${locHh2.sourceField}" คุณระบุกลุ่มเป้าหมาย ${householdData.count.toLocaleString()} ครัวเรือน ซึ่งมีขนาดใหญ่เกินกว่าศักยภาพของโครงการทดลองนำร่องเชิงพฤติกรรม โดยยังไม่มีกลไกงบประมาณและเจ้าหน้าที่โครงสร้างขนาดใหญ่รองรับ`,
+      detectedText: locHh2.quotedSentence,
+      fullSectionText: locHh2.fullSectionText,
       recommendation: `ควรปรับลดสเกลลงมาเป็นกลุ่มนำร่องระยะแรก เช่น 300 - ${provinceDemo.maxPilotHouseholds.toLocaleString()} ครัวเรือน เพื่อทดสอบกลไกให้เห็นผลก่อนขยายผล จะได้รับคะแนน 20 แต้มคืนครับ`
     });
   } else if (peopleData && peopleData.count > provinceDemo.population) {
@@ -6946,33 +7028,42 @@ export function assessProjectFeasibility(
       ? `ลองปรับลดกลุ่มเป้าหมายให้เป็นกลุ่มนำร่อง เช่น 2,000 - ${provinceDemo.maxPilotAudience.toLocaleString()} คน เพื่อให้สามารถกำกับติดตามและวัดผลได้อย่างมีประสิทธิภาพ จะได้คะแนน 20 แต้มคืนครับ`
       : `ลองปรับลดกลุ่มเป้าหมายให้เป็นกลุ่มนำร่อง เช่น 500 - ${provinceDemo.maxPilotAudience.toLocaleString()} คน หรือเลือกกลุ่มเป้าหมายเฉพาะ เช่น เยาวชนใน 2-3 โรงเรียน เพื่อให้ดูแลและวัดผลได้จริง จะได้คะแนน 20 แต้มคืนครับ`;
 
+    const locP1 = locateFieldAndFullQuote(labeledFields, peopleData.raw.trim());
     issues.push({
       type: 'unrealistic_audience_scale',
       severity: 'high',
       title: `กลุ่มเป้าหมายเยอะเกินจริง (มากกว่าประชากร${areaTitle})`,
+      sourceField: locP1.sourceField,
       description: desc,
-      detectedText: peopleData.raw.trim(),
+      detectedText: locP1.quotedSentence,
+      fullSectionText: locP1.fullSectionText,
       recommendation: rec
     });
   } else if (peopleData && ((!isNational && peopleData.count > 40000) || (isNational && peopleData.count > 100000))) {
     // กรณีที่ 4: คนระดับหลายหมื่นคน ใหญ่เกินไปสำหรับนำร่อง
     const scopeLabel = isNational ? 'ระดับประเทศ' : 'ระดับจังหวัด';
+    const locP2 = locateFieldAndFullQuote(labeledFields, peopleData.raw.trim());
     issues.push({
       type: 'unrealistic_audience_scale',
       severity: 'high',
       title: `สเกลกลุ่มเป้าหมายใหญ่เกินกว่าจะเป็นโครงการนำร่อง${scopeLabel}`,
-      description: `คุณระบุกลุ่มเป้าหมาย ${peopleData.count.toLocaleString()} คน ซึ่งกว้างเกินขีดความสามารถของโครงการนำร่องเชิงพฤติกรรมในระยะแรก`,
-      detectedText: peopleData.raw.trim(),
+      sourceField: locP2.sourceField,
+      description: `ในหัวข้อ "${locP2.sourceField}" คุณระบุกลุ่มเป้าหมาย ${peopleData.count.toLocaleString()} คน ซึ่งกว้างเกินขีดความสามารถของโครงการนำร่องเชิงพฤติกรรมในระยะแรก`,
+      detectedText: locP2.quotedSentence,
+      fullSectionText: locP2.fullSectionText,
       recommendation: `ควรปรับลดสเกลลงมาเป็นกลุ่มนำร่องระยะแรก เช่น 500 - ${provinceDemo.maxPilotAudience.toLocaleString()} คน หรือเลือกพื้นที่นำร่อง 1-2 แห่ง เพื่อทดสอบความสำเร็จก่อน จะได้คะแนน 20 แต้มคืนครับ`
     });
   } else if (matchGeneralOver && !isNational) {
     // กรณีที่ 5: คนทั้งประเทศ / ล้านคน ในโครงการระดับจังหวัด
+    const locGen = locateFieldAndFullQuote(labeledFields, matchGeneralOver[0].trim());
     issues.push({
       type: 'unrealistic_audience_scale',
       severity: 'high',
       title: 'สเกลกลุ่มเป้าหมายเกินจริง (ระดับล้านคน/ทั้งประเทศ ในโครงการระดับจังหวัด)',
-      description: `คุณระบุกลุ่มเป้าหมาย "${matchGeneralOver[0].trim()}" ซึ่งเกินขอบเขตทรัพยากรและขีดความสามารถของโครงการนำร่องเชิงพฤติกรรมในระดับพื้นที่ โดยไม่มีโครงสร้างงบประมาณระดับชาติรองรับ`,
-      detectedText: matchGeneralOver[0].trim(),
+      sourceField: locGen.sourceField,
+      description: `ในหัวข้อ "${locGen.sourceField}" มีข้อความ "${locGen.quotedSentence}" ซึ่งเกินขอบเขตทรัพยากรและขีดความสามารถของโครงการนำร่องเชิงพฤติกรรมในระดับพื้นที่ โดยไม่มีโครงสร้างงบประมาณระดับชาติรองรับ`,
+      detectedText: locGen.quotedSentence,
+      fullSectionText: locGen.fullSectionText,
       recommendation: `ควรปรับสเกลกลุ่มเป้าหมายให้สอดคล้องกับบริบทนำร่อง เช่น ชุมชนนำร่อง 1 - 3 แห่ง หรือกลุ่มเป้าหมาย 200 - ${provinceDemo.maxPilotAudience.toLocaleString()} คน เพื่อให้สามารถดูแล ติดตาม และวัดผลพฤติกรรมได้อย่างทั่วถึง จะได้คะแนน 20 แต้มคืนครับ`
     });
   } else if (isTinyAudience || tinyAudienceMatch || isParsedTinyPeople || isParsedTinyHouseholds) {
@@ -6982,13 +7073,16 @@ export function assessProjectFeasibility(
       || (householdData && householdData.count <= 2 ? householdData.raw : null)
       || tinyAudienceMatch?.[0]
       || audience;
+    const locTiny = locateFieldAndFullQuote(labeledFields, detectedTiny.trim());
 
     issues.push({
       type: 'insignificant_impact',
       severity: 'high',
       title: 'กลุ่มเป้าหมายน้อยเกินจริง (ไม่มีประโยชน์ที่จะจัดสรรงบประมาณทำโครงการ)',
-      description: `คุณระบุกลุ่มเป้าหมายเพียง "${detectedTiny.trim()}" ซึ่งน้อยเกินจริงมากสำหรับการทำโครงการระดับชุมชนหรือสังคม การเปลี่ยนนิสัยคนเพียงไม่กี่คนแทบไม่สร้างการเปลี่ยนแปลงในระดับโครงสร้างหรือชุมชน และไม่มีความคุ้มค่าหรือประโยชน์ที่จะจัดสรรงบประมาณทำโครงการครับ`,
-      detectedText: detectedTiny.trim(),
+      sourceField: locTiny.sourceField,
+      description: `ในหัวข้อ "${locTiny.sourceField}" ระบุกลุ่มเป้าหมายเพียง "${locTiny.quotedSentence}" ซึ่งน้อยเกินจริงมากสำหรับการทำโครงการระดับชุมชนหรือสังคม การเปลี่ยนนิสัยคนเพียงไม่กี่คนแทบไม่สร้างการเปลี่ยนแปลงในระดับโครงสร้างหรือชุมชนครับ`,
+      detectedText: locTiny.quotedSentence,
+      fullSectionText: locTiny.fullSectionText,
       recommendation: 'ควรขยายกลุ่มเป้าหมายให้ครอบคลุมอย่างน้อย 30 - 100 คนขึ้นไป (หรือ 10 - 30 ครัวเรือน) เช่น แกนนำเยาวชนในโรงเรียน ชุมชน 1 คุ้มบ้าน หรือกลุ่มวิสาหกิจชุมชน เพื่อสร้างพลังการมีส่วนร่วมและให้เกิดผลลัพธ์ที่คุ้มค่าต่อสังคม จะได้รับคะแนน 20 แต้มคืนครับ'
     });
   }
@@ -10624,10 +10718,13 @@ export async function evaluatePreSubmissionWithOpenRouterLlm(
 3. ด้านที่ 3 (actionability): แผนการทำงานจริงและการร่วมมือกันทั้ง 3 ระดับ (เต็ม 25 คะแนน)
 4. ด้านที่ 4 (expected_impact): ผลลัพธ์ที่คาดหวังและสิ่งที่วัดผลได้จริง (เต็ม 20 คะแนน)
 
-[กฎการตรวจความสมจริงของโครงการ]:
-- หากโครงการตั้งเวลาสั้นเกินจริง (< 30 วัน เช่น 1 วัน, 3 วัน) หรือยาวเกินไป (>= 3 ปี) ให้หักคะแนน 20 คะแนนทันที และอธิบายเหตุผลเป็นภาษาไทยเข้าใจง่าย
-- หากตั้งเป้าหมายเป็นไปไม่ได้ เช่น สำเร็จ 100%, ลดปัญหาเหลือศูนย์ถาวร, ไม่มีอุบัติเหตุเลยแม้แต่ครั้งเดียว ให้หักคะแนน 20 คะแนนทันที
-- หากจำนวนกลุ่มเป้าหมายไม่สมจริง (มากกว่าประชากรทั้งจังหวัด หรือน้อยกว่า 5 คน) ให้หักคะแนน 20 คะแนนทันที
+[กฎการตรวจความสมจริงของโครงการ (ห้ามสับสนระหว่างความถี่กับระยะเวลารวม)]:
+- **แยกความถี่กิจกรรมออกจากระยะเวลารวมของโครงการเสมอ**: คำบอกความถี่ เช่น *"อย่างน้อย 4 วันต่อสัปดาห์ ตลอดช่วง 6 เดือน"*, *"สัปดาห์ละ 2 ครั้ง"*, *"วันละ 20 บาท"*, *"อบรม 2 วัน"* เป็น **ความถี่หรือกิจกรรมย่อยที่สมเหตุสมผล ห้ามหักคะแนนเด็ดขาด**
+- หักคะแนน 20 คะแนนเฉพาะเมื่อพบปัญหาที่ชัดเจนจริง ได้แก่:
+  1) **ระยะเวลารวมทั้งโครงการ** สั้นเกินจริง (< 30 วัน เช่น ดำเนินโครงการทั้งสิ้น 3 วันจบ) หรือยาวเกินไป (>= 3 ปี)
+  2) ตั้งเป้าหมายปาฏิหาริย์ 100% เช่น สำเร็จ 100%, ลดปัญหาเหลือศูนย์ถาวร, ไม่มีอุบัติเหตุเลยแม้แต่ครั้งเดียว
+  3) จำนวนกลุ่มเป้าหมายไม่สมจริง (มากกว่าประชากรทั้งจังหวัด หรือน้อยกว่า 5 คน)
+- **กฎเหล็กการอธิบายเมื่อพบข้อความไม่สมเหตุสมผล**: ใน \`feasibility.issues[]\` ทุกข้อ **ต้องระบุชื่อหัวข้อต้นทาง (\`sourceField\`)** และ **ยกมาทั้งประโยคและทั้งเนื้อหาของหัวข้อที่มีปัญหา (\`quotedSentence\` และ \`fullSectionText\`)** พร้อมอธิบายชัดเจนว่าเพราะเหตุใดประโยคนั้นจึงไม่สมเหตุสมผล (ห้ามตัดมาแค่คำสั้นๆ ลอยๆ เช่น "4 วัน" โดยไม่มีที่มา)
 
 [หัวข้อพิเศษ: การวิเคราะห์สิ่งที่ปรับเพิ่ม/แก้ไขเทียบกับโครงการก่อนหน้าที่แตกต่างน้อยที่สุด (เมื่อมีหัวข้อ 3 ในข้อมูลที่ส่งมา)]:
 - หากมี "โครงการก่อนหน้าที่แตกต่างจากรอบนี้น้อยที่สุด" (คัดมาจากประวัติ 5 ครั้งล่าสุด) ให้อ้างอิงคะแนนของโครงการนั้นเป็นฐานตั้งต้น แล้วตรวจสอบ **ทุกสิ่งที่ผู้ใช้เพิ่มหรือปรับแก้ใหม่** ในหัวข้อ 3.2 (โดยเฉพาะใน "แนวคิดโครงการและเหตุผลที่เปลี่ยนพฤติกรรม" และหัวข้ออื่นๆ)
@@ -10654,7 +10751,17 @@ export async function evaluatePreSubmissionWithOpenRouterLlm(
   "feasibility": {
     "isFeasible": true,
     "penaltyScore": 0,
-    "issues": []
+    "issues": [
+      {
+        "type": "unrealistic_timeline",
+        "title": "สรุปประเด็นที่ไม่สมเหตุสมผล",
+        "sourceField": "ชื่อหัวข้อต้นทาง เช่น ผลลัพธ์ที่คาดหวัง หรือ แนวคิดโครงการ",
+        "quotedSentence": "ยกทั้งประโยค/ข้อย่อยที่มีปัญหามาแบบเต็มๆ",
+        "fullSectionText": "ยกเนื้อหาทั้งหัวข้อที่มีปัญหามาแสดงบริบท",
+        "description": "อธิบายเหตุผลชัดเจนว่าทำไมประโยค/หัวข้อนี้จึงไม่สมเหตุสมผลหรือเกินจริง",
+        "recommendation": "คำแนะนำวิธีปรับแก้ให้สมเหตุสมผล"
+      }
+    ]
   },
   "reflectiveCoaching": {
     "strengths": ["ข้อดีข้อที่ 1 (เขียนเป็นภาษาไทยธรรมดา อ่านเข้าใจง่าย)", "ข้อดีข้อที่ 2"],
@@ -10763,9 +10870,52 @@ export async function evaluatePreSubmissionWithOpenRouterLlm(
     // ------------------------------------------------------------------------
     // CLIENT-SIDE SAFETY GUARDRAILS (บังคับใช้ Invariants เพื่อความปลอดภัย 100%)
     // ------------------------------------------------------------------------
-    const isLocalInfeasible = localResult.feasibilityAssessment && !localResult.feasibilityAssessment.isFeasible;
-    const isLlmInfeasible = parsed.feasibility && parsed.feasibility.isFeasible === false;
+    const isLocalInfeasible = Boolean(localResult.feasibilityAssessment && !localResult.feasibilityAssessment.isFeasible);
+    const isLlmInfeasible = Boolean(parsed.feasibility && parsed.feasibility.isFeasible === false);
     const isInfeasible = isLocalInfeasible || isLlmInfeasible;
+
+    // ผสานรายการปัญหาความสมเหตุสมผลจาก OpenRouter AI (พร้อมชื่อหัวข้อ + ยกประโยคเต็ม/ทั้งหัวข้อ)
+    if (isLlmInfeasible && Array.isArray(parsed.feasibility.issues) && parsed.feasibility.issues.length > 0) {
+      const validIssueTypes = new Set<FeasibilityIssue['type']>([
+        'unrealistic_target',
+        'unrealistic_timeline',
+        'unrealistic_audience_scale',
+        'insignificant_impact'
+      ]);
+      const aiFeasIssues: FeasibilityIssue[] = parsed.feasibility.issues
+        .filter((it: any) => it && typeof it === 'object')
+        .map((it: any) => {
+          const iType: FeasibilityIssue['type'] = validIssueTypes.has(it.type)
+            ? it.type
+            : 'unrealistic_target';
+          const quoted = String(it.quotedSentence || it.detectedText || '').trim();
+          const fullSec = String(it.fullSectionText || '').trim();
+          const srcField = String(it.sourceField || '').trim() || 'รายละเอียดโครงการ';
+          return {
+            type: iType,
+            severity: 'high',
+            title: String(it.title || 'พบข้อความที่ไม่สมเหตุสมผลหรือเกินจริง'),
+            sourceField: srcField,
+            detectedText: quoted || fullSec || '-',
+            fullSectionText: fullSec || undefined,
+            description: String(it.description || 'ข้อความที่ยกมามีความไม่สมเหตุสมผลเมื่อเทียบกับความเป็นจริงในพื้นที่'),
+            recommendation: String(it.recommendation || 'ควรปรับแก้ข้อความในหัวข้อดังกล่าวให้สมจริงและปฏิบัติได้ในบริบทพื้นที่')
+          };
+        });
+
+      if (aiFeasIssues.length > 0) {
+        const aiPenalty = typeof parsed.feasibility.penaltyScore === 'number' && parsed.feasibility.penaltyScore >= 20
+          ? Number(parsed.feasibility.penaltyScore.toFixed(2))
+          : 20.00;
+        localResult.feasibilityAssessment = {
+          isFeasible: false,
+          penaltyScore: aiPenalty,
+          issues: aiFeasIssues,
+          feasibilityBadgeText: `⚠️ ไม่ผ่านเกณฑ์ความเป็นไปได้จริง (หัก ${aiPenalty.toFixed(2)} แต้ม)`,
+          feasibilitySummary: `ระบบ AI ตรวจพบเงื่อนไขที่ไม่สมเหตุสมผลหรือเกินจริง (หัก ${aiPenalty.toFixed(2)} คะแนน): ${aiFeasIssues.map((i) => i.title).join(', ')}`
+        };
+      }
+    }
 
     const prevScore = typeof localResult.previousScore === 'number'
       ? localResult.previousScore
