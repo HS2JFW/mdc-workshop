@@ -6684,6 +6684,35 @@
   color: #b91c1c;
 }
 
+.btn-admin-export-all-pdf {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1.5px solid #dc2626;
+  background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+  color: #ffffff;
+  font-family: 'Kanit', sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(220, 38, 38, 0.25);
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.btn-admin-export-all-pdf:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(220, 38, 38, 0.36);
+}
+
+.btn-admin-export-all-pdf:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .full-grant-action-btn.is-copied {
   background: #10b981;
   border-color: #059669;

@@ -189,6 +189,7 @@ import {
   exportGrantProposalToPdf,
   type GovGrantAgencyItem
 } from '../data/govGrantProposalService';
+import { exportAllHackathonProjectsToPdf } from '../utils/hackathonProjectsPdfExport';
 import '../styles/PilotHackathon.css';
 import '../styles/PilotCriteriaModals.css';
 
@@ -1545,6 +1546,8 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
   const [isFullProposalCopied, setIsFullProposalCopied] = useState<boolean>(false);
   const [isExportingDocx, setIsExportingDocx] = useState<boolean>(false);
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
+  const [isExportingAllProjectsPdf, setIsExportingAllProjectsPdf] = useState<boolean>(false);
+  const [exportAllPdfProgress, setExportAllPdfProgress] = useState<{ current: number; total: number } | null>(null);
   const fullProposalSectionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -5608,20 +5611,72 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
               </p>
             </div>
 
-            {/* Live Sync Status Badge for Step 5 */}
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '999px', fontSize: '12.5px', color: '#166534', fontWeight: 600, boxShadow: '0 1px 3px rgba(0,0,0,0.05)', marginLeft: 'auto' }}>
-              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#22c55e', display: 'inline-block', boxShadow: '0 0 6px #22c55e' }} />
-              <span>ซิงค์ผลสดอัตโนมัติ (5s)</span>
-              {lastSyncTime && <span style={{ color: '#15803d', fontSize: '11px', opacity: 0.85 }}>• {lastSyncTime}</span>}
-              <button
-                type="button"
-                onClick={() => triggerLiveSync(true)}
-                disabled={isSyncing}
-                title="คลิกเพื่อดึงข้อมูลโครงการและคะแนนล่าสุดทันที"
-                style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '2px', display: 'inline-flex', alignItems: 'center', color: '#166534' }}
-              >
-                <RefreshCw size={13} className={isSyncing ? 'animate-spin' : ''} />
-              </button>
+            {/* Right Action Group: Admin Export All Projects PDF + Live Sync Status Badge */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginLeft: 'auto' }}>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="btn-admin-export-all-pdf"
+                  disabled={isExportingAllProjectsPdf || allProjects.length === 0}
+                  onClick={async () => {
+                    if (isExportingAllProjectsPdf || allProjects.length === 0) return;
+                    setIsExportingAllProjectsPdf(true);
+                    setExportAllPdfProgress(null);
+                    try {
+                      const groupMap: Record<string, string> = {};
+                      coffeeGroups.forEach((g) => {
+                        groupMap[g.key] = g.name;
+                      });
+                      await exportAllHackathonProjectsToPdf({
+                        province,
+                        projects: allProjects,
+                        groupNameMap: groupMap,
+                        onProgress: (cur, tot) => setExportAllPdfProgress({ current: cur, total: tot })
+                      });
+                    } catch (err) {
+                      console.error('Export all projects PDF failed:', err);
+                      alert('เกิดข้อผิดพลาดระหว่างสร้างไฟล์ PDF กรุณาลองใหม่อีกครั้ง');
+                    } finally {
+                      setIsExportingAllProjectsPdf(false);
+                      setExportAllPdfProgress(null);
+                    }
+                  }}
+                  title={
+                    allProjects.length === 0
+                      ? 'ยังไม่มีโครงการในระบบสำหรับส่งออก PDF'
+                      : `ส่งออกสรุปคะแนนและรายละเอียดฉบับเต็มของทุกโครงการใน จ.${province} (${allProjects.length} โครงการ) เป็นไฟล์ PDF ขนาด A4 (เฉพาะ Admin)`
+                  }
+                >
+                  {isExportingAllProjectsPdf ? (
+                    <Loader2 size={15} className="spin-animation" />
+                  ) : (
+                    <Download size={15} />
+                  )}
+                  <span>
+                    {isExportingAllProjectsPdf
+                      ? exportAllPdfProgress
+                        ? `กำลังสร้าง PDF (${exportAllPdfProgress.current}/${exportAllPdfProgress.total} หน้า)...`
+                        : 'กำลังสร้าง PDF...'
+                      : `Export PDF ทุกโครงการ (${allProjects.length})`}
+                  </span>
+                </button>
+              )}
+
+              {/* Live Sync Status Badge for Step 5 */}
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '999px', fontSize: '12.5px', color: '#166534', fontWeight: 600, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#22c55e', display: 'inline-block', boxShadow: '0 0 6px #22c55e' }} />
+                <span>ซิงค์ผลสดอัตโนมัติ (5s)</span>
+                {lastSyncTime && <span style={{ color: '#15803d', fontSize: '11px', opacity: 0.85 }}>• {lastSyncTime}</span>}
+                <button
+                  type="button"
+                  onClick={() => triggerLiveSync(true)}
+                  disabled={isSyncing}
+                  title="คลิกเพื่อดึงข้อมูลโครงการและคะแนนล่าสุดทันที"
+                  style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '2px', display: 'inline-flex', alignItems: 'center', color: '#166534' }}
+                >
+                  <RefreshCw size={13} className={isSyncing ? 'animate-spin' : ''} />
+                </button>
+              </div>
             </div>
           </div>
 
