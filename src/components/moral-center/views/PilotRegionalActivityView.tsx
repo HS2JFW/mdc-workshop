@@ -5635,7 +5635,8 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
                       });
                     } catch (err) {
                       console.error('Export all projects PDF failed:', err);
-                      alert('เกิดข้อผิดพลาดระหว่างสร้างไฟล์ PDF กรุณาลองใหม่อีกครั้ง');
+                      const detail = err instanceof Error ? err.message : String(err || '');
+                      alert(`เกิดข้อผิดพลาดระหว่างสร้างไฟล์ PDF${detail ? ` (${detail})` : ''} กรุณาลองใหม่อีกครั้ง`);
                     } finally {
                       setIsExportingAllProjectsPdf(false);
                       setExportAllPdfProgress(null);

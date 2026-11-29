@@ -538,9 +538,10 @@ export async function exportAllHackathonProjectsToPdf(
       badgesRow.appendChild(makePill(`อันดับที่ #${rank} / ${sortedProjects.length}`, '#1e3a8a', '#ffffff', '#1e3a8a'));
       badgesRow.appendChild(makePill(`คุณธรรม: ${p.targetMoralVirtue || '-'}`, '#eff6ff', '#1d4ed8', '#bfdbfe'));
       badgesRow.appendChild(makePill(groupLabel, '#fef3c7', '#92400e', '#fde68a'));
-      if (p.evaluatedCriteriaVirtues && p.evaluatedCriteriaVirtues.length > 0) {
+      const criteriaList = Array.isArray(p.evaluatedCriteriaVirtues) ? p.evaluatedCriteriaVirtues : [];
+      if (criteriaList.length > 0) {
         badgesRow.appendChild(
-          makePill(`เกณฑ์ประเมิน: ${p.evaluatedCriteriaVirtues.join(', ')}`, '#ecfdf5', '#065f46', '#a7f3d0')
+          makePill(`เกณฑ์ประเมิน: ${criteriaList.join(', ')}`, '#ecfdf5', '#065f46', '#a7f3d0')
         );
       }
       heroLeft.appendChild(badgesRow);
@@ -695,14 +696,22 @@ export async function exportAllHackathonProjectsToPdf(
       }
     }
 
-    // Render all paginated A4 pages to jsPDF
+    // Render all paginated A4 pages to jsPDF (ใช้ JPEG + compress เพื่อไม่ให้หน่วยความจำ/ความยาวสตริงเกินขีดจำกัดเมื่อมีหลายสิบหน้า)
     const totalPages = pages.length;
-    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const renderScale = totalPages > 12 ? 1.5 : 1.75;
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+      compress: true
+    });
 
     for (let idx = 0; idx < totalPages; idx += 1) {
       if (onProgress) {
         onProgress(idx + 1, totalPages);
       }
+      // ปล่อยให้ UI อัปเดตข้อความความคืบหน้าและคืนหน่วยความจำระหว่างหน้า
+      await new Promise((resolve) => setTimeout(resolve, 0));
 
       const { page } = pages[idx];
       const footer = document.createElement('div');
@@ -736,21 +745,39 @@ export async function exportAllHackathonProjectsToPdf(
       page.appendChild(footer);
 
       const canvas = await domToCanvas(page, {
-        scale: 2,
+        scale: renderScale,
         backgroundColor: '#ffffff'
       });
-      const imgData = canvas.toDataURL('image/png');
+      const imgData = canvas.toDataURL('image/jpeg', 0.88);
+      // คืนหน่วยความจำ GPU/RAM ของ Canvas และ DOM หน้าที่เรนเดอร์เสร็จทันที
+      canvas.width = 0;
+      canvas.height = 0;
+      if (page.parentNode) {
+        page.parentNode.removeChild(page);
+      }
+
       if (idx > 0) {
         pdf.addPage('a4', 'portrait');
       }
-      pdf.addImage(imgData, 'PNG', 0, 0, 210, 297);
+      pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
     }
 
     const todayStamp = new Date()
       .toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
       .replace(/-/g, '');
     const safeProvince = sanitizeFilenameSegment(cleanProvince);
-    pdf.save(`สรุปทุกโครงการ_Hackathon_จ.${safeProvince}_${todayStamp}.pdf`);
+    const filename = `สรุปทุกโครงการ_Hackathon_จ.${safeProvince}_${todayStamp}.pdf`;
+
+    // ส่งออกผ่าน Blob URL เพื่อรองรับไฟล์หลายสิบหน้าได้อย่างเสถียรในทุกเบราว์เซอร์
+    const pdfBlob = pdf.output('blob');
+    const blobUrl = URL.createObjectURL(pdfBlob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
   } finally {
     if (stagingRoot.parentNode) {
       stagingRoot.parentNode.removeChild(stagingRoot);

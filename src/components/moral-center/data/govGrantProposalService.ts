@@ -1550,7 +1550,8 @@ export async function exportGrantProposalToPdf(
     }
 
     const totalPages = pages.length;
-    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const renderScale = totalPages > 12 ? 1.5 : 1.75;
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
 
     for (let idx = 0; idx < totalPages; idx += 1) {
       const { page } = pages[idx];
@@ -1587,17 +1588,24 @@ export async function exportGrantProposalToPdf(
       page.appendChild(footer);
 
       const canvas = await domToCanvas(page, {
-        scale: 2,
+        scale: renderScale,
         backgroundColor: '#ffffff'
       });
-      const imgData = canvas.toDataURL('image/png');
+      const imgData = canvas.toDataURL('image/jpeg', 0.9);
+      canvas.width = 0;
+      canvas.height = 0;
+      if (page.parentNode) {
+        page.parentNode.removeChild(page);
+      }
+
       if (idx > 0) {
         pdf.addPage('a4', 'portrait');
       }
-      pdf.addImage(imgData, 'PNG', 0, 0, 210, 297);
+      pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
     }
 
-    pdf.save(`${safeName}_ข้อเสนอโครงการขอทุนรัฐ.pdf`);
+    const pdfBlob = pdf.output('blob');
+    triggerBlobDownload(pdfBlob, `${safeName}_ข้อเสนอโครงการขอทุนรัฐ.pdf`);
   } finally {
     if (stagingRoot.parentNode) {
       stagingRoot.parentNode.removeChild(stagingRoot);
