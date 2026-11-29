@@ -1343,7 +1343,7 @@ export async function exportGrantProposalToPdf(
   stagingRoot.style.width = `${A4_WIDTH_PX}px`;
   stagingRoot.style.background = '#ffffff';
   stagingRoot.style.color = '#0f172a';
-  stagingRoot.style.fontFamily = "'TH Sarabun New', 'Sarabun', 'Kanit', 'Noto Sans Thai', sans-serif";
+  stagingRoot.style.fontFamily = "'Noto Sans Thai', 'Prompt', 'Kanit', sans-serif";
   stagingRoot.style.zIndex = '-1';
   stagingRoot.style.pointerEvents = 'none';
   document.body.appendChild(stagingRoot);
@@ -1366,7 +1366,7 @@ export async function exportGrantProposalToPdf(
       page.style.display = 'flex';
       page.style.flexDirection = 'column';
       page.style.justifyContent = 'space-between';
-      page.style.fontFamily = "'TH Sarabun New', 'Sarabun', 'Kanit', 'Noto Sans Thai', sans-serif";
+      page.style.fontFamily = "'Noto Sans Thai', 'Prompt', 'Kanit', sans-serif";
 
       const body = document.createElement('div');
       body.style.width = `${CONTENT_WIDTH_PX}px`;
@@ -1393,27 +1393,55 @@ export async function exportGrantProposalToPdf(
       }
     };
 
-    // Cover header at top of page 1
+    // Cover header at top of page 1 (Flex column เพื่อไม่ให้ชื่อโครงการยาวซ้อนทับกับข้อความ "แหล่งทุนเป้าหมาย:")
     const headerBox = document.createElement('div');
+    headerBox.style.display = 'flex';
+    headerBox.style.flexDirection = 'column';
+    headerBox.style.gap = '10px';
+    headerBox.style.width = '100%';
+    headerBox.style.boxSizing = 'border-box';
     headerBox.style.borderBottom = '2px solid #1e3a8a';
-    headerBox.style.paddingBottom = '10px';
-    headerBox.style.marginBottom = '12px';
+    headerBox.style.paddingBottom = '12px';
+    headerBox.style.marginBottom = '14px';
 
-    const titleEl = document.createElement('h1');
-    titleEl.textContent = projectTitle || 'ข้อเสนอโครงการฉบับสมบูรณ์เพื่อขอรับการสนับสนุนงบประมาณจากหน่วยงานภาครัฐ';
-    titleEl.style.margin = '0 0 4px 0';
-    titleEl.style.fontSize = '19px';
+    const cleanHeaderTitle = (
+      projectTitle || 'ข้อเสนอโครงการฉบับสมบูรณ์เพื่อขอรับการสนับสนุนงบประมาณจากหน่วยงานภาครัฐ'
+    ).trim();
+    const titleFontSize =
+      cleanHeaderTitle.length > 95 ? '14.5px' : cleanHeaderTitle.length > 52 ? '16px' : '18px';
+
+    const titleEl = document.createElement('div');
+    titleEl.textContent = cleanHeaderTitle;
+    titleEl.style.margin = '0';
+    titleEl.style.padding = '0';
+    titleEl.style.display = 'block';
+    titleEl.style.width = '100%';
+    titleEl.style.height = 'auto';
+    titleEl.style.fontSize = titleFontSize;
     titleEl.style.fontWeight = '700';
-    titleEl.style.lineHeight = '1.35';
+    titleEl.style.lineHeight = '1.5';
     titleEl.style.color = '#1e3a8a';
+    titleEl.style.whiteSpace = 'normal';
+    titleEl.style.wordBreak = 'normal';
+    titleEl.style.overflowWrap = 'break-word';
+    (titleEl.style as CSSStyleDeclaration & { textWrap?: string }).textWrap = 'balance';
     headerBox.appendChild(titleEl);
 
     if (targetAgencyName) {
       const agencyEl = document.createElement('div');
       agencyEl.textContent = `แหล่งทุนเป้าหมาย: ${targetAgencyName}`;
-      agencyEl.style.fontSize = '13.5px';
+      agencyEl.style.margin = '0';
+      agencyEl.style.padding = '0';
+      agencyEl.style.display = 'block';
+      agencyEl.style.width = '100%';
+      agencyEl.style.height = 'auto';
+      agencyEl.style.fontSize = '13px';
       agencyEl.style.fontWeight = '600';
+      agencyEl.style.lineHeight = '1.45';
       agencyEl.style.color = '#334155';
+      agencyEl.style.whiteSpace = 'normal';
+      agencyEl.style.wordBreak = 'normal';
+      agencyEl.style.overflowWrap = 'break-word';
       headerBox.appendChild(agencyEl);
     }
     appendBlockWithPagination(headerBox);
@@ -1530,16 +1558,29 @@ export async function exportGrantProposalToPdf(
       footer.style.borderTop = '1px solid #e2e8f0';
       footer.style.paddingTop = '6px';
       footer.style.display = 'flex';
+      footer.style.alignItems = 'center';
       footer.style.justifyContent = 'space-between';
+      footer.style.gap = '16px';
+      footer.style.width = '100%';
+      footer.style.boxSizing = 'border-box';
       footer.style.fontSize = '10.5px';
+      footer.style.lineHeight = '1.4';
       footer.style.color = '#64748b';
 
       const leftSpan = document.createElement('span');
       leftSpan.textContent = projectTitle
-        ? projectTitle.slice(0, 80)
+        ? projectTitle.trim()
         : 'ข้อเสนอโครงการฉบับสมบูรณ์เพื่อขอรับการสนับสนุนงบประมาณจากหน่วยงานภาครัฐ';
+      leftSpan.style.flex = '1';
+      leftSpan.style.minWidth = '0';
+      leftSpan.style.overflow = 'hidden';
+      leftSpan.style.textOverflow = 'ellipsis';
+      leftSpan.style.whiteSpace = 'nowrap';
+
       const rightSpan = document.createElement('span');
       rightSpan.textContent = `หน้า ${idx + 1} / ${totalPages}`;
+      rightSpan.style.flexShrink = '0';
+      rightSpan.style.whiteSpace = 'nowrap';
 
       footer.appendChild(leftSpan);
       footer.appendChild(rightSpan);
