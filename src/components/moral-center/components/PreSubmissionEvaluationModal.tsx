@@ -8,7 +8,6 @@ import {
   ChevronUp,
   Copy,
   CheckCircle2,
-  Send,
   Edit3,
   Target,
   RefreshCw,
@@ -47,8 +46,6 @@ interface PreSubmissionEvaluationModalProps {
   onClose: () => void;
   evaluationResult: PreSubmissionEvaluationResult | null;
   isLoading: boolean;
-  onConfirmSubmit: () => void;
-  onWriteFullProposal?: () => void;
   isAdmin?: boolean;
   onResetHistory?: () => void;
   onOpenApiKeySettings?: () => void;
@@ -59,8 +56,6 @@ export const PreSubmissionEvaluationModal: React.FC<PreSubmissionEvaluationModal
   onClose,
   evaluationResult,
   isLoading,
-  onConfirmSubmit,
-  onWriteFullProposal,
   isAdmin: propIsAdmin,
   onResetHistory,
   onOpenApiKeySettings
@@ -1154,7 +1149,7 @@ export const PreSubmissionEvaluationModal: React.FC<PreSubmissionEvaluationModal
           )}
         </div>
 
-        {/* Footer Actions */}
+        {/* Footer Actions (เหลือเฉพาะปุ่มปิดหน้าต่าง — ปุ่มส่งโครงการและเลือกกองทุนเขียนโครงการฉบับสมบูรณ์อยู่ที่หน้าหลักด้านล่างส่วนที่ 2) */}
         <div className="criteria-modal-footer precheck-footer">
           <button
             type="button"
@@ -1162,44 +1157,8 @@ export const PreSubmissionEvaluationModal: React.FC<PreSubmissionEvaluationModal
             onClick={onClose}
           >
             <Edit3 size={16} />
-            <span>กลับไปแก้ไขข้อมูลโครงการ</span>
+            <span>ปิดหน้าต่าง / กลับไปหน้าโครงการ</span>
           </button>
-
-          <button
-            type="button"
-            className="btn-precheck-primary btn-precheck-submit-action"
-            onClick={onConfirmSubmit}
-            disabled={Boolean(evaluationResult?.isDuplicateSubmitter)}
-            style={
-              evaluationResult?.isDuplicateSubmitter
-                ? { opacity: 0.5, cursor: 'not-allowed', backgroundColor: '#94a3b8', borderColor: '#94a3b8' }
-                : {}
-            }
-            title={
-              evaluationResult?.isDuplicateSubmitter
-                ? 'ท่านเคยส่งโครงการแล้ว ไม่สามารถส่งซ้ำได้ (1 คนต่อ 1 โครงการ)'
-                : 'ยืนยันการส่งโครงการ'
-            }
-          >
-            <Send size={18} />
-            <span>
-              {evaluationResult?.isDuplicateSubmitter
-                ? 'ส่งโครงการแล้ว (ไม่สามารถส่งซ้ำได้)'
-                : 'ส่งโครงการ'}
-            </span>
-          </button>
-
-          {onWriteFullProposal && !isLoading && (
-            <button
-              type="button"
-              className="btn-precheck-grant-proposal"
-              onClick={onWriteFullProposal}
-              title="นำข้อมูลส่วนที่ 1 และส่วนที่ 2 มาเขียนเป็นข้อเสนอโครงการฉบับสมบูรณ์พร้อมยื่นขอทุนหน่วยงานภาครัฐ"
-            >
-              <FileText size={18} />
-              <span>เขียนโครงการฉบับสมบูรณ์</span>
-            </button>
-          )}
         </div>
       </div>
     </div>

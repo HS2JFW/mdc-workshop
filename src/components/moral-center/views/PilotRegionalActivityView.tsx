@@ -1513,7 +1513,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
   const [isAiPromptEmptyModalOpen, setIsAiPromptEmptyModalOpen] = useState<boolean>(false);
   const [isSubmittingDirectProject, setIsSubmittingDirectProject] = useState<boolean>(false);
 
-  // ส่วนที่ 3 และ ส่วนที่ 4: ข้อเสนอโครงการฉบับสมบูรณ์ขอทุนรัฐ + แหล่งทุนภาครัฐ
+  // ส่วนที่ 3 (แหล่งทุนภาครัฐ) และ ส่วนที่ 4 (ข้อเสนอโครงการฉบับสมบูรณ์ขอทุนรัฐ)
   const [isFullProposalSectionOpen, setIsFullProposalSectionOpen] = useState<boolean>(false);
   const [fullProposalText, setFullProposalText] = useState<string>(() => {
     if (typeof window !== 'undefined') {
@@ -1524,6 +1524,8 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
   const [isGeneratingFullProposal, setIsGeneratingFullProposal] = useState<boolean>(false);
   const [fullProposalSource, setFullProposalSource] = useState<'llm_api' | 'template' | null>(null);
   const [fullProposalModelName, setFullProposalModelName] = useState<string>('');
+  const [fullProposalWebStatus, setFullProposalWebStatus] = useState<'live_web' | 'cached_web' | 'curated_fallback' | null>(null);
+  const [fullProposalWebNote, setFullProposalWebNote] = useState<string>('');
   const [selectedGrantAgency, setSelectedGrantAgency] = useState<GovGrantAgencyItem | null>(null);
   const [isFullProposalCopied, setIsFullProposalCopied] = useState<boolean>(false);
   const [isExportingDocx, setIsExportingDocx] = useState<boolean>(false);
@@ -1533,6 +1535,8 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
   useEffect(() => {
     setIsFullProposalSectionOpen(false);
     setSelectedGrantAgency(null);
+    setFullProposalWebStatus(null);
+    setFullProposalWebNote('');
     if (typeof window !== 'undefined') {
       setFullProposalText(localStorage.getItem(`mdc_full_grant_proposal_v1_${province}`) || '');
     } else {
@@ -1558,6 +1562,8 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     setIsPreCheckModalOpen(false);
     setIsFullProposalSectionOpen(true);
     setIsGeneratingFullProposal(true);
+    setFullProposalWebStatus(null);
+    setFullProposalWebNote('');
 
     setTimeout(() => {
       fullProposalSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1584,6 +1590,8 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       setFullProposalText(result.text);
       setFullProposalSource(result.source);
       setFullProposalModelName(result.modelName);
+      setFullProposalWebStatus(result.agencyWebFetchStatus || null);
+      setFullProposalWebNote(result.agencyWebFetchNote || '');
     } catch (err) {
       console.error('handleWriteFullProposal error:', err);
     } finally {
@@ -2475,24 +2483,6 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     setScoreboardFilterTab('all');
     setDashboardViewMode('submitted_only');
     setCurrentStep(5);
-  };
-
-  const handleConfirmSubmitFromPreCheck = () => {
-    setIsPreCheckModalOpen(false);
-    if (preCheckResult) {
-      doSubmitProject({
-        aiScore: preCheckResult.finalScore,
-        aiScoreBreakdown: {
-          alignment: Number(((preCheckResult.finalScore * 0.3)).toFixed(1)),
-          feasibility: Number(((preCheckResult.finalScore * 0.3)).toFixed(1)),
-          innovation: Number(((preCheckResult.finalScore * 0.2)).toFixed(1)),
-          participation: Number(((preCheckResult.finalScore * 0.2)).toFixed(1))
-        },
-        aiRecommendations: preCheckResult.comparativeContext.comparativeRationale
-      });
-    } else {
-      doSubmitProject();
-    }
   };
 
   // ส่งโครงการล่าสุดที่เคยตรวจคะแนนแล้วเข้าสู่ขั้นตอนที่ 5 ทันที
@@ -5323,16 +5313,115 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
           </form>
 
           {/* =================================================================
-              ส่วนที่ 3: ข้อเสนอโครงการฉบับสมบูรณ์พร้อมขอทุนหน่วยงานภาครัฐ (5 ส่วนหลัก / 16 หัวข้อย่อย)
+              ส่วนที่ 3: ข้อมูลหน่วยงานรัฐที่ให้ทุนสำหรับการขอโครงการ (แสดงเมื่อเคยตรวจคะแนนแล้ว)
+              ================================================================= */}
+          {(latestCheckedSnapshot || isFullProposalSectionOpen) && (
+            <div id="hackathon-section-3-gov-grants" className="gov-grant-directory-card">
+              <div>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '999px', background: '#0f172a', color: '#ffffff', fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>
+                  <Landmark size={14} />
+                  <span>ส่วนที่ 3: แหล่งทุนภาครัฐและองค์การมหาชน ({GOV_GRANT_AGENCIES_DIRECTORY.reduce((sum, g) => sum + g.agencies.length, 0)} หน่วยงาน)</span>
+                </span>
+                <h3 style={{ fontFamily: 'Kanit, sans-serif', fontSize: '21px', fontWeight: 800, color: '#0f172a', margin: 0 }}>
+                  ส่วนที่ 3: เลือกกองทุนภาครัฐเพื่อเขียนข้อเสนอโครงการฉบับสมบูรณ์
+                </h3>
+                <p style={{ margin: '4px 0 0', fontSize: '14px', color: '#475569' }}>
+                  เลือกแหล่งทุนภาครัฐหรือองค์การมหาชนที่ต้องการ แล้วกดปุ่ม <strong>&ldquo;เขียนโครงการฉบับสมบูรณ์&rdquo;</strong> ด้านหลังกองทุนนั้น เพื่อให้ AI นำข้อมูลส่วนที่ 1 + ส่วนที่ 2 ผสานกับนโยบาย วัตถุประสงค์ และเงื่อนไขจากเว็บไซต์ของกองทุนมาเขียนข้อเสนอฉบับสมบูรณ์แสดงในส่วนที่ 4 ด้านล่าง
+                </p>
+              </div>
+
+              {GOV_GRANT_AGENCIES_DIRECTORY.map((group) => (
+                <div key={group.id} className="gov-grant-group-block">
+                  <div className="gov-grant-group-header" style={{ background: group.bgTint, borderLeft: `5px solid ${group.accentColor}` }}>
+                    <h4 style={{ margin: 0, fontFamily: 'Kanit, sans-serif', fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>
+                      {group.number}. {group.title}
+                    </h4>
+                    <p style={{ margin: '4px 0 0', fontSize: '13.5px', color: '#334155', lineHeight: 1.5 }}>
+                      {group.subtitle}
+                    </p>
+                  </div>
+
+                  <div className="gov-grant-table-wrap">
+                    <table className="gov-grant-table">
+                      <thead>
+                        <tr>
+                          <th style={{ width: '24%' }}>หน่วยงาน / กองทุน</th>
+                          <th style={{ width: '39%' }}>ลักษณะทุนและผู้มีสิทธิ์ขอ</th>
+                          <th style={{ width: '17%' }}>เว็บไซต์หลัก</th>
+                          <th style={{ width: '20%', textAlign: 'center' }}>เขียนโครงการฉบับสมบูรณ์</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {group.agencies.map((ag) => {
+                          const isSelected = selectedGrantAgency?.id === ag.id;
+                          const isGeneratingThis = isGeneratingFullProposal && isSelected;
+                          return (
+                            <tr key={ag.id} className={isSelected ? 'is-selected-fund' : ''}>
+                              <td style={{ fontWeight: 700, color: '#0f172a' }}>{ag.name}</td>
+                              <td>{ag.description}</td>
+                              <td>
+                                <a
+                                  href={ag.website}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: group.accentColor, fontWeight: 600, wordBreak: 'break-all', textDecoration: 'underline' }}
+                                >
+                                  <span>{ag.website}</span>
+                                  <ExternalLink size={12} />
+                                </a>
+                              </td>
+                              <td style={{ textAlign: 'center' }}>
+                                <button
+                                  type="button"
+                                  className={`gov-grant-select-btn ${isSelected ? 'is-active' : ''}`}
+                                  disabled={isGeneratingFullProposal}
+                                  onClick={() => handleWriteFullProposal(ag)}
+                                  title={`ดึงข้อมูลนโยบาย วัตถุประสงค์ และเงื่อนไขของ ${ag.name} มาประกอบการเขียนโครงการฉบับสมบูรณ์ในส่วนที่ 4`}
+                                >
+                                  {isGeneratingThis ? (
+                                    <Loader2 size={13} className="spin-animation" />
+                                  ) : (
+                                    <FileText size={13} />
+                                  )}
+                                  <span>{isGeneratingThis ? 'กำลังเขียน...' : 'เขียนโครงการฉบับสมบูรณ์'}</span>
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ))}
+
+              <div className="gov-grant-tips-box">
+                <h4 style={{ margin: '0 0 8px', fontFamily: 'Kanit, sans-serif', fontSize: '16px', fontWeight: 800, color: '#92400e', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <AlertTriangle size={17} />
+                  <span>ข้อแนะนำเพิ่มเติมก่อนยื่นขอทุน</span>
+                </h4>
+                <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '14px', lineHeight: 1.65 }}>
+                  {GOV_GRANT_APPLICATION_TIPS.map((tip, idx) => (
+                    <li key={idx} style={{ marginBottom: idx === 0 ? '6px' : 0 }}>
+                      {tip}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {/* =================================================================
+              ส่วนที่ 4: ข้อเสนอโครงการฉบับสมบูรณ์พร้อมขอทุนหน่วยงานภาครัฐ (5 ส่วนหลัก / 16 หัวข้อย่อย)
               ================================================================= */}
           {isFullProposalSectionOpen && (
-            <div ref={fullProposalSectionRef} id="hackathon-section-3-full-proposal" className="full-grant-proposal-card">
+            <div ref={fullProposalSectionRef} id="hackathon-section-4-full-proposal" className="full-grant-proposal-card">
               <div className="full-grant-header">
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '999px', background: '#4f46e5', color: '#ffffff', fontSize: '12.5px', fontWeight: 700 }}>
                       <FileText size={14} />
-                      <span>ส่วนที่ 3: โครงการฉบับสมบูรณ์ (พร้อมยื่นขอทุนรัฐ 16 หัวข้อย่อย)</span>
+                      <span>ส่วนที่ 4: โครงการฉบับสมบูรณ์ (พร้อมยื่นขอทุนรัฐ 16 หัวข้อย่อย)</span>
                     </span>
                     {fullProposalSource && !isGeneratingFullProposal && (
                       <span style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '12px', fontWeight: 700, background: fullProposalSource === 'llm_api' ? '#ecfdf5' : '#fffbeb', color: fullProposalSource === 'llm_api' ? '#047857' : '#b45309', border: `1px solid ${fullProposalSource === 'llm_api' ? '#a7f3d0' : '#fde68a'}` }}>
@@ -5344,12 +5433,32 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
                         🎯 แหล่งทุนเป้าหมาย: {selectedGrantAgency.name}
                       </span>
                     )}
+                    {fullProposalWebStatus && !isGeneratingFullProposal && (
+                      <span
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '999px',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          background: fullProposalWebStatus === 'curated_fallback' ? '#f0f9ff' : '#ecfeff',
+                          color: fullProposalWebStatus === 'curated_fallback' ? '#0369a1' : '#0e7490',
+                          border: `1px solid ${fullProposalWebStatus === 'curated_fallback' ? '#bae6fd' : '#a5f3fc'}`
+                        }}
+                        title={fullProposalWebNote}
+                      >
+                        {fullProposalWebStatus === 'live_web'
+                          ? '🌐 ดึงนโยบายจากเว็บกองทุนสำเร็จ'
+                          : fullProposalWebStatus === 'cached_web'
+                            ? '🌐 อ้างอิงข้อมูลเว็บกองทุนล่าสุด'
+                            : '📘 อ้างอิงเกณฑ์นโยบายทางการของกองทุน'}
+                      </span>
+                    )}
                   </div>
                   <h3 style={{ fontFamily: 'Kanit, sans-serif', fontSize: '21px', fontWeight: 800, color: '#0f172a', margin: 0 }}>
-                    ส่วนที่ 3: เอกสารข้อเสนอโครงการฉบับสมบูรณ์ (แก้ไขได้อิสระ)
+                    ส่วนที่ 4: เอกสารข้อเสนอโครงการฉบับสมบูรณ์ (แก้ไขได้อิสระ)
                   </h3>
                   <p style={{ margin: '4px 0 0', fontSize: '13.5px', color: '#475569' }}>
-                    นำข้อมูลส่วนที่ 1 และส่วนที่ 2 ด้านบนมาเรียบเรียงตามโครงสร้างมาตรฐานขอรับงบประมาณจากหน่วยงานภาครัฐ ครบทั้ง 16 หัวข้อย่อย (บันทึกร่างอัตโนมัติในเครื่อง)
+                    นำข้อมูลส่วนที่ 1 และส่วนที่ 2 ผสานกับนโยบาย วัตถุประสงค์ และเงื่อนไขของกองทุนที่เลือกในส่วนที่ 3 มาเรียบเรียงครบ 16 หัวข้อย่อย (บันทึกร่างอัตโนมัติในเครื่อง)
                   </p>
                 </div>
 
@@ -5359,7 +5468,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
                     className="full-grant-action-btn is-primary"
                     onClick={() => handleWriteFullProposal()}
                     disabled={isGeneratingFullProposal}
-                    title="ให้ AI เขียนเรียบเรียงโครงการฉบับสมบูรณ์ใหม่อีกครั้งจากข้อมูลส่วนที่ 1 และ 2 ปัจจุบัน"
+                    title="ให้ AI เขียนเรียบเรียงโครงการฉบับสมบูรณ์ใหม่อีกครั้งตามข้อมูลปัจจุบันและกองทุนที่เลือก"
                   >
                     {isGeneratingFullProposal ? <Loader2 size={15} className="spin-animation" /> : <Sparkles size={15} />}
                     <span>{isGeneratingFullProposal ? 'กำลังเขียนโครงการ...' : 'ให้ AI เขียนใหม่'}</span>
@@ -5425,7 +5534,11 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
               {isGeneratingFullProposal && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 16px', borderRadius: '10px', background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: '14px', fontWeight: 600 }}>
                   <Loader2 size={18} className="spin-animation" />
-                  <span>AI กำลังเรียบเรียงข้อเสนอโครงการฉบับสมบูรณ์ครบ 16 หัวข้อย่อย จากข้อมูลส่วนที่ 1 และส่วนที่ 2 กรุณารอสักครู่...</span>
+                  <span>
+                    {selectedGrantAgency
+                      ? `AI กำลังดึงข้อมูลนโยบาย/เงื่อนไขจาก ${selectedGrantAgency.name} และเรียบเรียงข้อเสนอโครงการฉบับสมบูรณ์ครบ 16 หัวข้อย่อย กรุณารอสักครู่...`
+                      : 'AI กำลังเรียบเรียงข้อเสนอโครงการฉบับสมบูรณ์ครบ 16 หัวข้อย่อย จากข้อมูลส่วนที่ 1 และส่วนที่ 2 กรุณารอสักครู่...'}
+                  </span>
                 </div>
               )}
 
@@ -5437,100 +5550,6 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
                 placeholder="ข้อมูลข้อเสนอโครงการฉบับสมบูรณ์ทั้ง 16 หัวข้อย่อยจะแสดงที่นี่..."
                 rows={24}
               />
-            </div>
-          )}
-
-          {/* =================================================================
-              ส่วนที่ 4: ข้อมูลหน่วยงานรัฐที่ให้ทุนสำหรับการขอโครงการ
-              ================================================================= */}
-          {isFullProposalSectionOpen && (
-            <div id="hackathon-section-4-gov-grants" className="gov-grant-directory-card">
-              <div>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '999px', background: '#0f172a', color: '#ffffff', fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>
-                  <Landmark size={14} />
-                  <span>ส่วนที่ 4: แหล่งทุนภาครัฐและองค์การมหาชน ({GOV_GRANT_AGENCIES_DIRECTORY.reduce((sum, g) => sum + g.agencies.length, 0)} หน่วยงาน)</span>
-                </span>
-                <h3 style={{ fontFamily: 'Kanit, sans-serif', fontSize: '21px', fontWeight: 800, color: '#0f172a', margin: 0 }}>
-                  ส่วนที่ 4: ข้อมูลหน่วยงานรัฐที่ให้ทุนสำหรับการขอโครงการ
-                </h3>
-                <p style={{ margin: '4px 0 0', fontSize: '14px', color: '#475569' }}>
-                  แหล่งทุนภาครัฐและองค์การมหาชนในประเทศไทยที่เปิดให้บุคคลทั่วไป กลุ่มวิสาหกิจ ผู้ประกอบการ (SME/Startup) รวมถึงหน่วยงานรัฐด้วยกัน เขียนข้อเสนอโครงการเพื่อขอรับงบประมาณสนับสนุน แบ่งตามหมวดหมู่ภารกิจและกลุ่มเป้าหมายหลัก (สามารถกด <strong>"เลือกเป็นแหล่งทุนเป้าหมาย"</strong> เพื่อให้ AI ช่วยปรับร่างส่วนที่ 3 ให้ตรงเกณฑ์กองทุนนั้นได้ทันที)
-                </p>
-              </div>
-
-              {GOV_GRANT_AGENCIES_DIRECTORY.map((group) => (
-                <div key={group.id} className="gov-grant-group-block">
-                  <div className="gov-grant-group-header" style={{ background: group.bgTint, borderLeft: `5px solid ${group.accentColor}` }}>
-                    <h4 style={{ margin: 0, fontFamily: 'Kanit, sans-serif', fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>
-                      {group.number}. {group.title}
-                    </h4>
-                    <p style={{ margin: '4px 0 0', fontSize: '13.5px', color: '#334155', lineHeight: 1.5 }}>
-                      {group.subtitle}
-                    </p>
-                  </div>
-
-                  <div className="gov-grant-table-wrap">
-                    <table className="gov-grant-table">
-                      <thead>
-                        <tr>
-                          <th style={{ width: '25%' }}>หน่วยงาน / กองทุน</th>
-                          <th style={{ width: '43%' }}>ลักษณะทุนและผู้มีสิทธิ์ขอ</th>
-                          <th style={{ width: '17%' }}>เว็บไซต์หลัก</th>
-                          <th style={{ width: '15%', textAlign: 'center' }}>ปรับร่างตามทุน</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {group.agencies.map((ag) => {
-                          const isSelected = selectedGrantAgency?.id === ag.id;
-                          return (
-                            <tr key={ag.id} className={isSelected ? 'is-selected-fund' : ''}>
-                              <td style={{ fontWeight: 700, color: '#0f172a' }}>{ag.name}</td>
-                              <td>{ag.description}</td>
-                              <td>
-                                <a
-                                  href={ag.website}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: group.accentColor, fontWeight: 600, wordBreak: 'break-all', textDecoration: 'underline' }}
-                                >
-                                  <span>{ag.website}</span>
-                                  <ExternalLink size={12} />
-                                </a>
-                              </td>
-                              <td style={{ textAlign: 'center' }}>
-                                <button
-                                  type="button"
-                                  className={`gov-grant-select-btn ${isSelected ? 'is-active' : ''}`}
-                                  disabled={isGeneratingFullProposal}
-                                  onClick={() => handleWriteFullProposal(ag)}
-                                  title={`เลือก ${ag.name} และให้ AI ปรับร่างโครงการในส่วนที่ 3 ให้สอดคล้องกับกองทุนนี้`}
-                                >
-                                  <Sparkles size={13} />
-                                  <span>{isSelected ? 'เลือกแล้ว / ปรับใหม่' : 'ปรับตามทุนนี้'}</span>
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              ))}
-
-              <div className="gov-grant-tips-box">
-                <h4 style={{ margin: '0 0 8px', fontFamily: 'Kanit, sans-serif', fontSize: '16px', fontWeight: 800, color: '#92400e', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <AlertTriangle size={17} />
-                  <span>ข้อแนะนำเพิ่มเติมก่อนยื่นขอทุน</span>
-                </h4>
-                <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '14px', lineHeight: 1.65 }}>
-                  {GOV_GRANT_APPLICATION_TIPS.map((tip, idx) => (
-                    <li key={idx} style={{ marginBottom: idx === 0 ? '6px' : 0 }}>
-                      {tip}
-                    </li>
-                  ))}
-                </ul>
-              </div>
             </div>
           )}
           </>
@@ -5893,8 +5912,6 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
         onClose={() => setIsPreCheckModalOpen(false)}
         evaluationResult={preCheckResult}
         isLoading={isPreChecking}
-        onConfirmSubmit={handleConfirmSubmitFromPreCheck}
-        onWriteFullProposal={() => handleWriteFullProposal()}
         isAdmin={isAdmin}
         onResetHistory={() => {
           clearTempEvaluationHistory(province);
