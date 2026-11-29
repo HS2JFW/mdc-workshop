@@ -6169,7 +6169,7 @@ export interface EvaluatedDimensionDetail {
 }
 
 export interface DiffDetailItem {
-  field: 'projectName' | 'proposalDetails' | 'activityPlan' | 'behavioralKpi';
+  field: 'projectName' | 'targetMoralVirtue' | 'targetArea' | 'targetAudience' | 'proposalDetails' | 'activityPlan' | 'behavioralKpi';
   fieldNameThai: string;
   type: 'added' | 'removed' | 'modified';
   sentiment: 'positive' | 'negative' | 'neutral';
@@ -6178,6 +6178,9 @@ export interface DiffDetailItem {
   targetPillarTitle: string;
   scoreDelta: number;
   matchedKeywords?: string[];
+  addedExcerpt?: string;
+  meetsRubricCriteria?: boolean;
+  criteriaReason?: string;
 }
 
 export interface ProposalDiffAnalysis {
@@ -6190,6 +6193,9 @@ export interface ProposalDiffAnalysis {
   negativeDiffs: DiffDetailItem[];
   neutralDiffs: DiffDetailItem[];
   isIdentical: boolean;
+  comparedProjectName?: string;
+  aiChangeImpactOverview?: string;
+  evaluatedBy?: 'openrouter_ai' | 'deterministic_engine';
 }
 
 export interface FeasibilityIssue {
@@ -6274,12 +6280,14 @@ export function normalizeProposalText(text?: string | null): string {
  * ตรวจสอบว่าโครงการสองชุดเหมือนกันทุกประการ 100% หรือไม่
  */
 export function isProjectExactMatch(
-  p1?: { projectName?: string; proposalDetails?: string; activityPlan?: string; behavioralKpi?: string; targetAudience?: string } | null,
-  p2?: { projectName?: string; proposalDetails?: string; activityPlan?: string; behavioralKpi?: string; targetAudience?: string } | null
+  p1?: { projectName?: string; targetMoralVirtue?: string; targetArea?: string; proposalDetails?: string; activityPlan?: string; behavioralKpi?: string; targetAudience?: string } | null,
+  p2?: { projectName?: string; targetMoralVirtue?: string; targetArea?: string; proposalDetails?: string; activityPlan?: string; behavioralKpi?: string; targetAudience?: string } | null
 ): boolean {
   if (!p1 || !p2) return false;
   return (
     normalizeProposalText(p1.projectName) === normalizeProposalText(p2.projectName) &&
+    normalizeProposalText(p1.targetMoralVirtue) === normalizeProposalText(p2.targetMoralVirtue) &&
+    normalizeProposalText(p1.targetArea) === normalizeProposalText(p2.targetArea) &&
     normalizeProposalText(p1.proposalDetails) === normalizeProposalText(p2.proposalDetails) &&
     normalizeProposalText(p1.activityPlan) === normalizeProposalText(p2.activityPlan) &&
     normalizeProposalText(p1.behavioralKpi) === normalizeProposalText(p2.behavioralKpi) &&
@@ -6418,8 +6426,9 @@ export function auditAndRepairHistorySnapshots(
       }
       lastFeasibleScore = snap.finalScore;
     } else if (feas.isFeasible) {
-      // If current is feasible and was dragged down below lastFeasibleScore without substantive reason:
-      if (lastFeasibleScore !== null && snap.finalScore < lastFeasibleScore - 5.0) {
+      // ป้องกันการดึงคะแนนผิดเพี้ยนเฉพาะเมื่อเป็นโครงการเดียวกัน (คล้ายกัน >= 65%) ไม่ไปแก้ไขคะแนนของโครงการคนละเรื่องในประวัติ 5 รอบ
+      const simWithPrev = prevSnap?.projectData ? computeProjectSimilarity(snap.projectData, prevSnap.projectData) : 0;
+      if (simWithPrev >= 0.65 && lastFeasibleScore !== null && snap.finalScore < lastFeasibleScore - 8.0) {
         snap.finalScore = lastFeasibleScore;
         didRepair = true;
       } else {
@@ -7016,9 +7025,147 @@ export function assessProjectFeasibility(
   };
 }
 
+export interface FieldTextDiffEntry {
+  field: 'projectName' | 'targetMoralVirtue' | 'targetArea' | 'targetAudience' | 'proposalDetails' | 'activityPlan' | 'behavioralKpi';
+  fieldNameThai: string;
+  status: 'unchanged' | 'added' | 'removed' | 'modified';
+  addedSegments: string[];
+  removedSegments: string[];
+  charDelta: number;
+  currentValue: string;
+  previousValue: string;
+}
+
+function splitToMeaningfulSegments(text: string): string[] {
+  return (text || '')
+    .split(/\r?\n+|(?<=[\.\!\?])\s+|\s+[•\-–—]\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 2);
+}
+
+function extractAddedAndRemovedSegments(currText: string, prevText: string): {
+  added: string[];
+  removed: string[];
+} {
+  const c = (currText || '').trim();
+  const p = (prevText || '').trim();
+  if (c === p) return { added: [], removed: [] };
+  if (!p && c) return { added: [c], removed: [] };
+  if (p && !c) return { added: [], removed: [p] };
+
+  // กรณีผู้ใช้พิมพ์ต่อท้ายข้อความเดิมโดยตรง (common case ในช่องแนวคิดโครงการ)
+  if (c.startsWith(p) && c.length > p.length) {
+    const tail = c.slice(p.length).trim();
+    if (tail) return { added: [tail], removed: [] };
+  }
+  if (p.startsWith(c) && p.length > c.length) {
+    const tail = p.slice(c.length).trim();
+    if (tail) return { added: [], removed: [tail] };
+  }
+
+  // กรณีแทรกข้อความตรงกลาง (prefix + added + suffix)
+  let prefixLen = 0;
+  const minLen = Math.min(c.length, p.length);
+  while (prefixLen < minLen && c[prefixLen] === p[prefixLen]) {
+    prefixLen += 1;
+  }
+  let suffixLen = 0;
+  while (
+    suffixLen < minLen - prefixLen &&
+    c[c.length - 1 - suffixLen] === p[p.length - 1 - suffixLen]
+  ) {
+    suffixLen += 1;
+  }
+
+  const cMid = c.slice(prefixLen, c.length - suffixLen).trim();
+  const pMid = p.slice(prefixLen, p.length - suffixLen).trim();
+
+  const currSegs = splitToMeaningfulSegments(c);
+  const prevSegs = splitToMeaningfulSegments(p);
+  const addedSegs = currSegs.filter((seg) => !prevSegs.some((ps) => ps === seg || p.includes(seg)));
+  const removedSegs = prevSegs.filter((seg) => !currSegs.some((cs) => cs === seg || c.includes(seg)));
+
+  const finalAdded = addedSegs.length > 0 ? addedSegs : (cMid ? [cMid] : []);
+  const finalRemoved = removedSegs.length > 0 ? removedSegs : (pMid ? [pMid] : []);
+  return { added: finalAdded, removed: finalRemoved };
+}
+
+export function extractProposalFieldDiffs(
+  current: {
+    projectName?: string;
+    targetMoralVirtue?: string;
+    targetArea?: string;
+    targetAudience?: string;
+    proposalDetails?: string;
+    activityPlan?: string;
+    behavioralKpi?: string;
+  },
+  previous: {
+    projectName?: string;
+    targetMoralVirtue?: string;
+    targetArea?: string;
+    targetAudience?: string;
+    proposalDetails?: string;
+    activityPlan?: string;
+    behavioralKpi?: string;
+  }
+): FieldTextDiffEntry[] {
+  const fields: {
+    field: FieldTextDiffEntry['field'];
+    fieldNameThai: string;
+    curr: string;
+    prev: string;
+  }[] = [
+    { field: 'projectName', fieldNameThai: 'ชื่อโครงการ', curr: (current.projectName || '').trim(), prev: (previous.projectName || '').trim() },
+    { field: 'targetMoralVirtue', fieldNameThai: 'คุณธรรมเป้าหมายหลัก', curr: (current.targetMoralVirtue || '').trim(), prev: (previous.targetMoralVirtue || '').trim() },
+    { field: 'targetArea', fieldNameThai: 'พื้นที่ดำเนินการ', curr: (current.targetArea || '').trim(), prev: (previous.targetArea || '').trim() },
+    { field: 'targetAudience', fieldNameThai: 'กลุ่มเป้าหมาย', curr: (current.targetAudience || '').trim(), prev: (previous.targetAudience || '').trim() },
+    { field: 'proposalDetails', fieldNameThai: 'แนวคิดโครงการและเหตุผลที่เปลี่ยนพฤติกรรม', curr: (current.proposalDetails || '').trim(), prev: (previous.proposalDetails || '').trim() },
+    { field: 'activityPlan', fieldNameThai: 'กลไกการมีส่วนร่วม 3 ระดับ', curr: (current.activityPlan || '').trim(), prev: (previous.activityPlan || '').trim() },
+    { field: 'behavioralKpi', fieldNameThai: 'ผลลัพธ์และตัวชี้วัดพฤติกรรม', curr: (current.behavioralKpi || '').trim(), prev: (previous.behavioralKpi || '').trim() }
+  ];
+
+  return fields.map((item) => {
+    if (normalizeProposalText(item.curr) === normalizeProposalText(item.prev)) {
+      return {
+        field: item.field,
+        fieldNameThai: item.fieldNameThai,
+        status: 'unchanged',
+        addedSegments: [],
+        removedSegments: [],
+        charDelta: 0,
+        currentValue: item.curr,
+        previousValue: item.prev
+      };
+    }
+
+    const { added, removed } = extractAddedAndRemovedSegments(item.curr, item.prev);
+    const charDelta = item.curr.length - item.prev.length;
+    const status: FieldTextDiffEntry['status'] =
+      added.length > 0 && removed.length === 0
+        ? 'added'
+        : removed.length > 0 && added.length === 0
+          ? 'removed'
+          : 'modified';
+
+    return {
+      field: item.field,
+      fieldNameThai: item.fieldNameThai,
+      status,
+      addedSegments: added,
+      removedSegments: removed,
+      charDelta,
+      currentValue: item.curr,
+      previousValue: item.prev
+    };
+  });
+}
+
 export function computeProjectProposalDiff(
   current: {
     projectName: string;
+    targetMoralVirtue?: string;
+    targetArea?: string;
     proposalDetails: string;
     activityPlan: string;
     behavioralKpi?: string;
@@ -7026,6 +7173,8 @@ export function computeProjectProposalDiff(
   },
   previous: {
     projectName: string;
+    targetMoralVirtue?: string;
+    targetArea?: string;
     proposalDetails: string;
     activityPlan: string;
     behavioralKpi?: string;
@@ -7048,6 +7197,10 @@ export function computeProjectProposalDiff(
 
   const currName = (current.projectName || '').trim();
   const prevName = (previous.projectName || '').trim();
+  const currVirtue = (current.targetMoralVirtue || '').trim();
+  const prevVirtue = (previous.targetMoralVirtue || '').trim();
+  const currArea = (current.targetArea || '').trim();
+  const prevArea = (previous.targetArea || '').trim();
   const currDetails = (current.proposalDetails || '').trim();
   const prevDetails = (previous.proposalDetails || '').trim();
   const currPlan = (current.activityPlan || '').trim();
@@ -7057,12 +7210,15 @@ export function computeProjectProposalDiff(
   const currAudience = (current.targetAudience || '').trim();
   const prevAudience = (previous.targetAudience || '').trim();
 
-  // 0. ตรวจสอบความเหมือน 100% ทุกตัวอักษร
-  const isIdentical = currName === prevName &&
-    currDetails === prevDetails &&
-    currPlan === prevPlan &&
-    currKpi === prevKpi &&
-    currAudience === prevAudience;
+  // 0. ตรวจสอบความเหมือน 100% ทุกหัวข้อ
+  const isIdentical =
+    normalizeProposalText(currName) === normalizeProposalText(prevName) &&
+    normalizeProposalText(currVirtue) === normalizeProposalText(prevVirtue) &&
+    normalizeProposalText(currArea) === normalizeProposalText(prevArea) &&
+    normalizeProposalText(currDetails) === normalizeProposalText(prevDetails) &&
+    normalizeProposalText(currPlan) === normalizeProposalText(prevPlan) &&
+    normalizeProposalText(currKpi) === normalizeProposalText(prevKpi) &&
+    normalizeProposalText(currAudience) === normalizeProposalText(prevAudience);
 
   if (isIdentical) {
     return {
@@ -7074,9 +7230,18 @@ export function computeProjectProposalDiff(
       positiveDiffs,
       negativeDiffs,
       neutralDiffs,
-      isIdentical: true
+      isIdentical: true,
+      comparedProjectName: prevName,
+      evaluatedBy: 'deterministic_engine'
     };
   }
+
+  const fieldDiffs = extractProposalFieldDiffs(current, previous);
+  const detailsDiffEntry = fieldDiffs.find((f) => f.field === 'proposalDetails');
+  const planDiffEntry = fieldDiffs.find((f) => f.field === 'activityPlan');
+  const kpiDiffEntry = fieldDiffs.find((f) => f.field === 'behavioralKpi');
+  const audienceDiffEntry = fieldDiffs.find((f) => f.field === 'targetAudience');
+  const areaDiffEntry = fieldDiffs.find((f) => f.field === 'targetArea');
 
   // 0.1 วิเคราะห์การเปลี่ยนแปลงด้านความสมจริงและความเป็นไปได้ (Feasibility & Realism Transition Analysis)
   const prevFeas = assessProjectFeasibility(previous, challengeStatement);
@@ -7278,32 +7443,61 @@ export function computeProjectProposalDiff(
     });
   }
 
-  // 3. วิเคราะห์กลไกสะกิดพฤติกรรมและนวัตกรรม (เสาหลักที่ 2: Creative Nudge)
+  // 3. วิเคราะห์กลไกสะกิดพฤติกรรม แนวคิด และเหตุผลการเปลี่ยนพฤติกรรม (เสาหลักที่ 2: Creative Nudge)
   const nudgeKeywords = [
     'สะกิดพฤติกรรม', 'nudge', 'default', 'social proof', 'บรรทัดฐาน', 'แรงจูงใจ',
     'ป้ายสัญลักษณ์', 'feedback', 'สภาพแวดล้อม', 'กระตุ้น', 'ยกย่อง', 'เชิดชู',
     'บันทึกความดี', 'ธนาคารความดี', 'กลไก', 'สร้างนิสัย', 'กิจวัตร', 'ชวนกันทำ',
-    'แรงเสริมเชิงบวก', 'การตั้งค่าเริ่มต้น', 'จุดบริการสะดวก'
+    'แรงเสริมเชิงบวก', 'การตั้งค่าเริ่มต้น', 'จุดบริการสะดวก',
+    'เปลี่ยนพฤติกรรม', 'ปรับพฤติกรรม', 'รางวัล', 'คะแนนสะสม', 'แต้ม', 'สะสมแต้ม',
+    'กติกา', 'ข้อตกลง', 'เพื่อนช่วยเพื่อน', 'ต้นแบบ', 'แจ้งเตือน', 'ทำให้ง่าย',
+    'ลดขั้นตอน', 'เห็นผลทันที', 'สะท้อนผล', 'ต่อเนื่อง', 'ยั่งยืน', 'จิตสำนึก'
   ];
   const combinedCurr = `${currDetails} ${currPlan}`.toLowerCase();
   const combinedPrev = `${prevDetails} ${prevPlan}`.toLowerCase();
   const addedNudge = nudgeKeywords.filter(k => combinedCurr.includes(k) && !combinedPrev.includes(k));
   const removedNudge = nudgeKeywords.filter(k => !combinedCurr.includes(k) && combinedPrev.includes(k));
+  const addedDetailsSnippet = (detailsDiffEntry?.addedSegments || []).join(' / ').slice(0, 180);
 
   if (addedNudge.length > 0) {
-    const delta = Math.min(2.00, Number((0.80 + addedNudge.length * 0.40).toFixed(2)));
+    const delta = Math.min(2.60, Number((0.90 + addedNudge.length * 0.45).toFixed(2)));
     pillarDeltas.creative_nudge += delta;
     positiveDiffs.push({
       field: 'proposalDetails',
-      fieldNameThai: 'แนวคิดและกิจกรรมสะกิดพฤติกรรม',
+      fieldNameThai: 'แนวคิดโครงการและเหตุผลที่เปลี่ยนพฤติกรรม',
       type: 'added',
       sentiment: 'positive',
-      impactDescription: `เสริมกลไกสะกิดพฤติกรรม (Behavioral Nudge) และการปรับสภาพแวดล้อมเพื่อสร้างนิสัยต่อเนื่อง (${addedNudge.slice(0, 3).join(', ')})`,
+      impactDescription: `เสริมกลไกและเหตุผลการปรับเปลี่ยนพฤติกรรมให้ชัดเจนและทำได้จริงยิ่งขึ้น (${addedNudge.slice(0, 4).join(', ')})`,
       targetPillar: 'creative_nudge',
       targetPillarTitle: 'เสาหลักที่ 2: นวัตกรรมและกลไกสะกิดพฤติกรรม (Creative Nudge)',
       scoreDelta: delta,
-      matchedKeywords: addedNudge
+      matchedKeywords: addedNudge,
+      addedExcerpt: addedDetailsSnippet || undefined,
+      meetsRubricCriteria: true,
+      criteriaReason: 'เข้าเกณฑ์เสาหลักที่ 2 เพราะเพิ่มกลไกและเหตุผลที่อธิบายได้ว่ากิจกรรมจะช่วยให้กลุ่มเป้าหมายเปลี่ยนพฤติกรรมต่อเนื่องได้อย่างไร'
     });
+  } else if (detailsDiffEntry && detailsDiffEntry.addedSegments.length > 0 && detailsDiffEntry.charDelta >= 20) {
+    // ตรวจจับการเพิ่มแนวคิดโครงการหรือเหตุผลอธิบายการเปลี่ยนพฤติกรรมด้วยภาษาธรรมชาติ
+    const addedLower = addedDetailsSnippet.toLowerCase();
+    const hasCausalOrMethodReasoning = /เพราะ|เนื่องจาก|ทำให้|ส่งผลให้|ช่วยให้|เพื่อ|โดยใช้|ขั้นตอน|วิธี|กิจกรรม|แก้ปัญหา|ต้นเหตุ|ระบบ|แอป|ชุมชน|ครอบครัว|เยาวชน|คนในพื้นที่|ลด|เพิ่ม/.test(addedLower);
+    if (hasCausalOrMethodReasoning) {
+      const delta = Math.min(2.20, Number((0.75 + Math.min(1.45, detailsDiffEntry.charDelta / 90)).toFixed(2)));
+      pillarDeltas.creative_nudge += Number((delta * 0.65).toFixed(2));
+      pillarDeltas.challenge_fit += Number((delta * 0.35).toFixed(2));
+      positiveDiffs.push({
+        field: 'proposalDetails',
+        fieldNameThai: 'แนวคิดโครงการและเหตุผลที่เปลี่ยนพฤติกรรม',
+        type: 'added',
+        sentiment: 'positive',
+        impactDescription: `ขยายแนวคิดโครงการและเหตุผลอธิบายการปรับเปลี่ยนพฤติกรรมเพิ่มเติม (+${detailsDiffEntry.charDelta} ตัวอักษร)`,
+        targetPillar: 'creative_nudge',
+        targetPillarTitle: 'เสาหลักที่ 2: นวัตกรรมและกลไกสะกิดพฤติกรรม (Creative Nudge)',
+        scoreDelta: delta,
+        addedExcerpt: addedDetailsSnippet,
+        meetsRubricCriteria: true,
+        criteriaReason: 'เข้าเกณฑ์เสาหลักที่ 1 และ 2 เพราะมีการอธิบายเหตุผลและแนวทางการปรับพฤติกรรมเพิ่มเติมให้เห็นภาพการทำงานชัดเจนขึ้น'
+      });
+    }
   }
 
   if (removedNudge.length > 0 && currDetails.length < prevDetails.length) {
@@ -7362,11 +7556,52 @@ export function computeProjectProposalDiff(
     }
   }
 
+  // 4.5 ตรวจสอบการปรับเพิ่มความชัดเจนในพื้นที่และกลุ่มเป้าหมาย
+  if (audienceDiffEntry && audienceDiffEntry.addedSegments.length > 0 && audienceDiffEntry.charDelta >= 8) {
+    const delta = 0.60;
+    pillarDeltas.challenge_fit += delta;
+    positiveDiffs.push({
+      field: 'targetAudience',
+      fieldNameThai: 'กลุ่มเป้าหมาย',
+      type: 'added',
+      sentiment: 'positive',
+      impactDescription: `ระบุกลุ่มเป้าหมายชัดเจนและเฉพาะเจาะจงยิ่งขึ้น`,
+      targetPillar: 'challenge_fit',
+      targetPillarTitle: 'เสาหลักที่ 1: การตอบโจทย์ปัญหาพื้นที่ (Problem Fit)',
+      scoreDelta: delta,
+      addedExcerpt: audienceDiffEntry.addedSegments.join(' / ').slice(0, 140),
+      meetsRubricCriteria: true,
+      criteriaReason: 'เข้าเกณฑ์เสาหลักที่ 1 เพราะระบุกลุ่มเป้าหมายที่จะได้รับผลกระทบโดยตรงได้ชัดเจนขึ้น'
+    });
+  }
+  if (areaDiffEntry && areaDiffEntry.addedSegments.length > 0 && areaDiffEntry.charDelta >= 6) {
+    const delta = 0.50;
+    pillarDeltas.actionability += delta;
+    positiveDiffs.push({
+      field: 'targetArea',
+      fieldNameThai: 'พื้นที่ดำเนินการ',
+      type: 'added',
+      sentiment: 'positive',
+      impactDescription: `ระบุขอบเขตพื้นที่ดำเนินการชัดเจนและเจาะจงมากขึ้น`,
+      targetPillar: 'actionability',
+      targetPillarTitle: 'เสาหลักที่ 3: แผนงานและพลังเครือข่ายพื้นที่ (Actionability)',
+      scoreDelta: delta,
+      addedExcerpt: areaDiffEntry.addedSegments.join(' / ').slice(0, 140),
+      meetsRubricCriteria: true,
+      criteriaReason: 'เข้าเกณฑ์เสาหลักที่ 3 เพราะระบุขอบเขตพื้นที่ลงมือปฏิบัติจริงได้ชัดเจนขึ้น'
+    });
+  }
+
   // 5. ปรับคะแนนจุดเล็กจากการขยายความหรือการตัดทอนเนื้อหาทั่วไป (Micro-Adjustments)
   if (positiveDiffs.length === 0 && negativeDiffs.length === 0) {
     const totalCurrLen = currDetails.length + currPlan.length + currKpi.length;
     const totalPrevLen = prevDetails.length + prevPlan.length + prevKpi.length;
     const lengthDiff = totalCurrLen - totalPrevLen;
+    const addedAnyExcerpt = [
+      ...(detailsDiffEntry?.addedSegments || []),
+      ...(planDiffEntry?.addedSegments || []),
+      ...(kpiDiffEntry?.addedSegments || [])
+    ].join(' / ').slice(0, 180);
 
     if (lengthDiff > 25) {
       neutralDiffs.push({
@@ -7374,10 +7609,13 @@ export function computeProjectProposalDiff(
         fieldNameThai: 'รายละเอียดโครงการ',
         type: 'modified',
         sentiment: 'neutral',
-        impactDescription: `ขยายความและเพิ่มคำอธิบายขั้นตอนการดำเนินงาน (+${lengthDiff} ตัวอักษร) แต่ยังไม่พบกลไกสะกิดพฤติกรรมหรือบทบาทภาคีใหม่ที่สร้างประโยชน์เพิ่มขึ้น`,
+        impactDescription: `ขยายความและเพิ่มคำอธิบาย (+${lengthDiff} ตัวอักษร) แต่ยังไม่ได้เพิ่มกลไกเปลี่ยนพฤติกรรม ภาคี 3 ระดับ หรือตัวชี้วัดใหม่ที่เข้าเกณฑ์ Rubric เพิ่มเติม`,
         targetPillar: 'actionability',
         targetPillarTitle: 'เสาหลักที่ 3: แผนงานและพลังเครือข่ายพื้นที่ (Actionability)',
-        scoreDelta: 0
+        scoreDelta: 0,
+        addedExcerpt: addedAnyExcerpt || undefined,
+        meetsRubricCriteria: false,
+        criteriaReason: 'ข้อความที่เพิ่มยังเป็นคำอธิบายทั่วไป ยังไม่ระบุกลไกเปลี่ยนพฤติกรรมที่เป็นรูปธรรมหรือตัวชี้วัดใหม่ จึงยังไม่ส่งผลเพิ่มคะแนน'
       });
     } else if (lengthDiff < -30) {
       const delta = Math.min(2.00, Number((0.60 + Math.floor(Math.abs(lengthDiff) / 50) * 0.40).toFixed(2)));
@@ -7390,7 +7628,9 @@ export function computeProjectProposalDiff(
         impactDescription: `ตัดทอนเนื้อหาและคำอธิบายการดำเนินงานให้สั้นลง (${lengthDiff} ตัวอักษร)`,
         targetPillar: 'actionability',
         targetPillarTitle: 'เสาหลักที่ 3: แผนงานและพลังเครือข่ายพื้นที่ (Actionability)',
-        scoreDelta: -delta
+        scoreDelta: -delta,
+        meetsRubricCriteria: false,
+        criteriaReason: 'สาระสำคัญของการดำเนินงานลดลงเมื่อเทียบกับโครงการตัวตั้งต้น'
       });
     } else {
       neutralDiffs.push({
@@ -7401,7 +7641,10 @@ export function computeProjectProposalDiff(
         impactDescription: 'ปรับปรุงสำนวนหรือจัดวรรคตอนเล็กน้อยโดยไม่เปลี่ยนสาระสำคัญของโครงการ',
         targetPillar: 'actionability',
         targetPillarTitle: 'เสาหลักที่ 3: แผนงานและพลังเครือข่ายพื้นที่ (Actionability)',
-        scoreDelta: 0
+        scoreDelta: 0,
+        addedExcerpt: addedAnyExcerpt || undefined,
+        meetsRubricCriteria: false,
+        criteriaReason: 'เป็นการปรับถ้อยคำเล็กน้อยที่ยังไม่เพิ่มน้ำหนักตามเกณฑ์ Rubric 4 ด้าน คะแนนรวมจึงคงเดิม'
       });
     }
   }
@@ -7449,7 +7692,9 @@ export function computeProjectProposalDiff(
     positiveDiffs,
     negativeDiffs,
     neutralDiffs,
-    isIdentical: false
+    isIdentical: false,
+    comparedProjectName: prevName,
+    evaluatedBy: 'deterministic_engine'
   };
 }
 
@@ -7676,51 +7921,83 @@ export function buildPreSubmissionPromptPayload(
           const p2 = s.pillarScores?.creative_nudge ? s.pillarScores.creative_nudge.toFixed(2) : '-';
           const p3 = s.pillarScores?.actionability ? s.pillarScores.actionability.toFixed(2) : '-';
           const p4 = s.pillarScores?.expected_impact ? s.pillarScores.expected_impact.toFixed(2) : '-';
-          return `| รอบที่ ${s.iteration} | **${s.finalScore.toFixed(2)}** | ${p1} | ${p2} | ${p3} | ${p4} | ระดับ${s.qualityTier} |`;
+          const simPct = s.projectData ? Math.round(computeProjectSimilarity(projectData, s.projectData) * 100) : 0;
+          const isChosen = s.iteration === previousSnapshot.iteration;
+          const nameShort = (s.projectData?.projectName || '-').slice(0, 40);
+          return `| รอบที่ ${s.iteration}${isChosen ? ' ⭐(แตกต่างน้อยสุด)' : ''} | ${nameShort} | ${simPct}% | **${s.finalScore.toFixed(2)}** | ${p1} | ${p2} | ${p3} | ${p4} | ระดับ${s.qualityTier} |`;
         }).join('\n')
       : '';
 
     const historySection = historyRows ? [
-      `## 3.1 ประวัติการตรวจประเมินโครงการใน Temp File ย้อนหลัง (${historySnapshots?.length} ครั้งล่าสุด)`,
-      `| รอบการตรวจ | คะแนนรวม (100) | Problem Fit (30) | Creative Nudge (25) | Actionability (25) | Expected Impact (20) | ระดับคุณภาพ |`,
-      `| :---: | :---: | :---: | :---: | :---: | :---: | :---: |`,
+      `## 3.1 ตารางเปรียบเทียบกับประวัติโครงการก่อนหน้า (${historySnapshots?.length} ครั้งล่าสุด — เลือกฉบับที่แตกต่างน้อยที่สุดเป็นฐานเทียบคะแนน)`,
+      `| รอบการตรวจ | ชื่อโครงการ | ความคล้ายกับรอบนี้ | คะแนนรวม (100) | Problem Fit (30) | Creative Nudge (25) | Actionability (25) | Expected Impact (20) | ระดับคุณภาพ |`,
+      `| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |`,
       historyRows,
       ''
     ].join('\n') : '';
 
-    const diffSection = diffAnalysis ? [
-      `## 3.2 ผลการวิเคราะห์เปรียบเทียบความแตกต่าง (Structural & Semantic Diff Analysis)`,
-      `- **ภาพรวมการเปลี่ยนแปลง:** ${diffAnalysis.summaryText}`,
-      `- **ผลต่างคะแนนตามการเปลี่ยนแปลง (Score Delta):** ${diffAnalysis.totalDelta > 0 ? `+${diffAnalysis.totalDelta.toFixed(2)}` : diffAnalysis.totalDelta.toFixed(2)} คะแนน`,
-      diffAnalysis.positiveDiffs.length > 0 ? `\n- **🟢 จุดที่ได้รับการปรับปรุงและพัฒนาขึ้น (Positive Enhancements):**\n` + diffAnalysis.positiveDiffs.map(p => `  • [${p.fieldNameThai}] ${p.impactDescription} (+${p.scoreDelta.toFixed(2)} ใน${p.targetPillarTitle})`).join('\n') : '',
-      diffAnalysis.negativeDiffs.length > 0 ? `\n- **🔴 จุดที่ตัดทอนหรือควรระวัง (Negative Regressions):**\n` + diffAnalysis.negativeDiffs.map(n => `  • [${n.fieldNameThai}] ${n.impactDescription} (${n.scoreDelta.toFixed(2)} ใน${n.targetPillarTitle})`).join('\n') : '',
-      diffAnalysis.isIdentical ? `\n- **⚖️ ความเหมือน 100%:** ข้อความโครงการเหมือนกับรอบก่อนหน้าทุกตัวอักษร คะแนนได้รับเท่าเดิมเป๊ะ` : '',
-      ''
-    ].join('\n') : '';
+    const fieldTextDiffs = previousSnapshot.projectData
+      ? extractProposalFieldDiffs(projectData, previousSnapshot.projectData)
+      : [];
+    const changedFields = fieldTextDiffs.filter((f) => f.status !== 'unchanged');
+
+    const diffSection = changedFields.length > 0
+      ? [
+          `## 3.2 รายการข้อความที่ผู้ใช้ปรับเพิ่มหรือแก้ไขใหม่ (เทียบคำต่อคำกับโครงการรอบที่ ${previousSnapshot.iteration} ที่แตกต่างน้อยที่สุด)`,
+          ...changedFields.map((cf) => {
+            const parts: string[] = [
+              `- **หัวข้อ "${cf.fieldNameThai}"** (สถานะ: ${cf.status === 'added' ? 'เพิ่มเนื้อหาใหม่' : cf.status === 'removed' ? 'ตัดเนื้อหาออก' : 'แก้ไขปรับปรุง'}, เปลี่ยนแปลง ${cf.charDelta >= 0 ? `+${cf.charDelta}` : cf.charDelta} ตัวอักษร)`
+            ];
+            if (cf.addedSegments.length > 0) {
+              parts.push(`  • 🟢 **ข้อความที่เพิ่ม/ปรับใหม่:** ${cf.addedSegments.join(' | ')}`);
+            }
+            if (cf.removedSegments.length > 0) {
+              parts.push(`  • 🔴 **ข้อความเดิมที่ถูกแก้ไข/ตัดออก:** ${cf.removedSegments.join(' | ')}`);
+            }
+            return parts.join('\n');
+          }),
+          ''
+        ].join('\n')
+      : [
+          `## 3.2 รายการข้อความที่ผู้ใช้ปรับเพิ่มหรือแก้ไขใหม่`,
+          `- **⚖️ ความเหมือน 100%:** ข้อความโครงการปัจจุบันเหมือนกับรอบที่ ${previousSnapshot.iteration} ทุกหัวข้อและทุกตัวอักษร (ไม่มีการแก้ไขเนื้อหา คะแนนต้องเท่าเดิมเป๊ะที่ ${previousSnapshot.finalScore.toFixed(2)} คะแนน)`,
+          ''
+        ].join('\n');
+
+    const chosenSimPct = previousSnapshot.projectData
+      ? Math.round(computeProjectSimilarity(projectData, previousSnapshot.projectData) * 100)
+      : 100;
 
     previousRevisionMarkdown = [
-      `# 3. ข้อมูลข้อเสนอโครงการและคะแนนจากรอบก่อนหน้า (Previous Draft & Score from Temp File - ตรวจรอบที่ ${previousSnapshot.iteration})`,
-      `- **สถานะ:** โครงการนี้เคยผ่านการตรวจสอบมาแล้ว ${previousSnapshot.iteration} ครั้ง (บันทึกไว้ใน Temp File ล่าสุด)`,
-      `- **คะแนนที่ได้ในรอบก่อนหน้า:** ${previousSnapshot.finalScore.toFixed(2)} / 100.00 คะแนน (ระดับ${previousSnapshot.qualityTier})`,
-      `- **คะแนนรายเสาหลักในรอบก่อนหน้า:**`,
-      `  • เสาหลักที่ 1 (Problem Fit): ${previousSnapshot.pillarScores?.challenge_fit ? previousSnapshot.pillarScores.challenge_fit.toFixed(2) : '-'} / 30.00 คะแนน`,
-      `  • เสาหลักที่ 2 (Creative Nudge): ${previousSnapshot.pillarScores?.creative_nudge ? previousSnapshot.pillarScores.creative_nudge.toFixed(2) : '-'} / 25.00 คะแนน`,
-      `  • เสาหลักที่ 3 (Actionability): ${previousSnapshot.pillarScores?.actionability ? previousSnapshot.pillarScores.actionability.toFixed(2) : '-'} / 25.00 คะแนน`,
-      `  • เสาหลักที่ 4 (Expected Impact): ${previousSnapshot.pillarScores?.expected_impact ? previousSnapshot.pillarScores.expected_impact.toFixed(2) : '-'} / 20.00 คะแนน`,
-      `- **สาระสำคัญโครงการฉบับก่อนหน้า (Draft #${previousSnapshot.iteration}):**`,
-      `  • ชื่อโครงการ: "${previousSnapshot.projectData.projectName}"`,
-      `  • แนวคิดกิจกรรม: ${previousSnapshot.projectData.proposalDetails.slice(0, 300)}...`,
-      `  • แผนงาน 3 ระดับ: ${previousSnapshot.projectData.activityPlan.slice(0, 200)}...`,
-      `  • ตัวชี้วัดพฤติกรรม: ${previousSnapshot.projectData.behavioralKpi || '-'}`,
+      `# 3. โครงการก่อนหน้าที่แตกต่างจากรอบนี้น้อยที่สุด (คัดเลือกจากประวัติ 5 ครั้งล่าสุด: รอบที่ ${previousSnapshot.iteration}, คล้ายกัน ${chosenSimPct}%)`,
+      `- **โครงการตัวตั้งต้นที่ใช้เทียบคะแนน:** รอบที่ ${previousSnapshot.iteration} — "${previousSnapshot.projectData.projectName}" (คล้ายกัน ${chosenSimPct}% จึงเป็นฉบับที่แตกต่างน้อยที่สุดจากประวัติไม่เกิน 5 โครงการล่าสุด)`,
+      `- **คะแนนฐานของโครงการตัวตั้งต้น (รอบที่ ${previousSnapshot.iteration}):** ${previousSnapshot.finalScore.toFixed(2)} / 100.00 คะแนน (ระดับ${previousSnapshot.qualityTier})`,
+      `- **คะแนนรายด้านของโครงการตัวตั้งต้น:**`,
+      `  • ด้านที่ 1 (challenge_fit): ${previousSnapshot.pillarScores?.challenge_fit ? previousSnapshot.pillarScores.challenge_fit.toFixed(2) : '-'} / 30.00 คะแนน`,
+      `  • ด้านที่ 2 (creative_nudge): ${previousSnapshot.pillarScores?.creative_nudge ? previousSnapshot.pillarScores.creative_nudge.toFixed(2) : '-'} / 25.00 คะแนน`,
+      `  • ด้านที่ 3 (actionability): ${previousSnapshot.pillarScores?.actionability ? previousSnapshot.pillarScores.actionability.toFixed(2) : '-'} / 25.00 คะแนน`,
+      `  • ด้านที่ 4 (expected_impact): ${previousSnapshot.pillarScores?.expected_impact ? previousSnapshot.pillarScores.expected_impact.toFixed(2) : '-'} / 20.00 คะแนน`,
+      `- **เนื้อหาฉบับเต็มของโครงการตัวตั้งต้น (รอบที่ ${previousSnapshot.iteration} — ไม่ตัดข้อความ):**`,
+      `  • ชื่อโครงการ: ${previousSnapshot.projectData.projectName || '-'}`,
+      `  • คุณธรรมเป้าหมาย: ${previousSnapshot.projectData.targetMoralVirtue || '-'}`,
+      `  • พื้นที่ดำเนินการ: ${previousSnapshot.projectData.targetArea || '-'}`,
+      `  • กลุ่มเป้าหมาย: ${previousSnapshot.projectData.targetAudience || '-'}`,
+      `  • แนวคิดโครงการและเหตุผลที่เปลี่ยนพฤติกรรม (ฉบับเดิม):`,
+      `${previousSnapshot.projectData.proposalDetails || '-'}`,
+      `  • กลไกการมีส่วนร่วม 3 ระดับ (ฉบับเดิม):`,
+      `${previousSnapshot.projectData.activityPlan || '-'}`,
+      `  • ผลลัพธ์และตัวชี้วัดพฤติกรรม (ฉบับเดิม):`,
+      `${previousSnapshot.projectData.behavioralKpi || '-'}`,
       '',
       historySection,
       diffSection,
-      `# 4. คำสั่งเปรียบเทียบพัฒนาการ (Revision Progression & Improvement Directive):`,
-      `1. ให้ AI นำข้อเสนอโครงการปัจจุบันในส่วนที่ 2 มาเปรียบเทียบกับข้อเสนอฉบับก่อนหน้าใน Temp File นี้ตามเกณฑ์ Rubric 4 เสาหลักอย่างละเอียด`,
-      `2. หากส่วนที่มีการปรับแก้ (เช่น การเพิ่มกลไก Nudge, การลงลึกรากเหง้าปัญหา, การระบุเครือข่าย 3 ประสาน, หรือตัวชี้วัดเชิงประจักษ์) ทำให้โครงการ "ดีขึ้น" -> คะแนนรอบนี้จะต้อง "สูงกว่ารอบก่อน" (${previousSnapshot.finalScore.toFixed(2)}) ตามสัดส่วนของคุณภาพที่เพิ่มขึ้น`,
-      `3. หากส่วนที่มีการปรับแก้ทำให้เนื้อหา "ด้อยลง" หรือตัดสาระสำคัญออก -> คะแนนจะต้อง "ต่ำกว่ารอบก่อน"`,
-      `4. หากไม่มีการปรับแก้เนื้อหาใด ๆ เลย (ข้อความเหมือนเดิมเป๊ะ) -> คะแนนจะต้อง "เท่าเดิมเป๊ะทุกทศนิยม" (${previousSnapshot.finalScore.toFixed(2)})`,
-      `5. ระบุข้อเสนอแนะสะท้อนพัฒนาการ ว่าจุดใดปรับปรุงดีขึ้นและจุดใดยังสามารถยกระดับเพิ่มเติมได้อีก`
+      `# 4. คำสั่งวิเคราะห์ผลกระทบของสิ่งที่ปรับเพิ่ม/แก้ไข (บังคับพิจารณาทุกจุดที่เพิ่มเข้ามาในหัวข้อ 3.2):`,
+      `1. ใช้คะแนนของโครงการรอบที่ ${previousSnapshot.iteration} (${previousSnapshot.finalScore.toFixed(2)} คะแนน) ซึ่งแตกต่างจากรอบนี้น้อยที่สุดเป็น "ฐานเทียบคะแนน"`,
+      `2. ตรวจสอบ **ทุกหัวข้อที่มีการปรับเพิ่ม/แก้ไขในหัวข้อ 3.2** โดยเฉพาะสิ่งที่ผู้ใช้เพิ่มเข้าไปใน **"แนวคิดโครงการและเหตุผลที่เปลี่ยนพฤติกรรม"** และหัวข้ออื่นๆ`,
+      `3. วิเคราะห์ทีละจุดว่า: สิ่งที่เพิ่มเข้าไปใหม่นี้ **เข้าเกณฑ์การตรวจสอบ (Rubric 4 ด้าน) ข้อใดหรือไม่ เพราะอะไร** และทำให้คะแนนด้านนั้นเพิ่มขึ้นหรือลดลงมากน้อยแค่ไหน`,
+      `4. หากสิ่งที่ปรับเพิ่มเข้ามาช่วยอธิบายเหตุผลที่ทำให้คนเปลี่ยนพฤติกรรมได้จริง แก้ปัญหาตรงจุดขึ้น ชวนภาคีชัดเจนขึ้น หรือวัดผลชัดขึ้น -> **ต้องปรับคะแนนเพิ่มขึ้นจากฐาน ${previousSnapshot.finalScore.toFixed(2)} ตามคุณค่าจริงที่เพิ่มขึ้นอย่างเป็นธรรม** (ห้ามให้คะแนนเท่าเดิมโดยไม่พิจารณาข้อความใหม่)`,
+      `5. หากสิ่งที่เพิ่มเข้าไปเป็นเพียงคำฟุ่มเฟือยที่ยังไม่เข้าเกณฑ์ Rubric -> ให้คะแนนส่วนนั้น 0.00 พร้อมอธิบายเหตุผลชัดเจนว่าทำไมจึงยังไม่เพิ่มคะแนน และหากตัดสาระสำคัญออกหรือขัดความสมจริงให้ลดคะแนนตามสัดส่วน`,
+      `6. หากข้อความเหมือนเดิม 100% ทุกหัวข้อ (ไม่มีการแก้ไขใดๆ) -> คะแนนต้องเท่าเดิมเป๊ะที่ ${previousSnapshot.finalScore.toFixed(2)} คะแนน`
     ].filter(Boolean).join('\n');
   }
 
@@ -9266,21 +9543,31 @@ export function computeStringSimilarity(s1: string = '', s2: string = ''): numbe
 }
 
 export function computeProjectSimilarity(
-  p1: { projectName?: string; proposalDetails?: string; activityPlan?: string; behavioralKpi?: string; targetAudience?: string },
-  p2: { projectName?: string; proposalDetails?: string; activityPlan?: string; behavioralKpi?: string; targetAudience?: string }
+  p1: { projectName?: string; targetMoralVirtue?: string; targetArea?: string; proposalDetails?: string; activityPlan?: string; behavioralKpi?: string; targetAudience?: string },
+  p2: { projectName?: string; targetMoralVirtue?: string; targetArea?: string; proposalDetails?: string; activityPlan?: string; behavioralKpi?: string; targetAudience?: string }
 ): number {
   if (isProjectExactMatch(p1, p2)) {
     return 1.0;
   }
 
   const nameSim = computeStringSimilarity(normalizeProposalText(p1.projectName), normalizeProposalText(p2.projectName));
+  const virtueSim = computeStringSimilarity(normalizeProposalText(p1.targetMoralVirtue), normalizeProposalText(p2.targetMoralVirtue));
+  const areaSim = computeStringSimilarity(normalizeProposalText(p1.targetArea), normalizeProposalText(p2.targetArea));
   const detailsSim = computeStringSimilarity(normalizeProposalText(p1.proposalDetails), normalizeProposalText(p2.proposalDetails));
   const planSim = computeStringSimilarity(normalizeProposalText(p1.activityPlan), normalizeProposalText(p2.activityPlan));
   const kpiSim = computeStringSimilarity(normalizeProposalText(p1.behavioralKpi), normalizeProposalText(p2.behavioralKpi));
   const audSim = computeStringSimilarity(normalizeProposalText(p1.targetAudience), normalizeProposalText(p2.targetAudience));
 
-  // Weighted average: details (30%), plan (30%), kpi (25%), audience (10%), name (5%)
-  return Number((nameSim * 0.05 + detailsSim * 0.30 + planSim * 0.30 + kpiSim * 0.25 + audSim * 0.10).toFixed(4));
+  // Weighted average across all Section 2 fields: details (34%), plan (24%), kpi (20%), audience (8%), name (6%), area (4%), virtue (4%)
+  return Number((
+    detailsSim * 0.34 +
+    planSim * 0.24 +
+    kpiSim * 0.20 +
+    audSim * 0.08 +
+    nameSim * 0.06 +
+    areaSim * 0.04 +
+    virtueSim * 0.04
+  ).toFixed(4));
 }
 
 export interface BestMatchingSnapshotResult {
@@ -9291,7 +9578,7 @@ export interface BestMatchingSnapshotResult {
 }
 
 export function findBestMatchingPriorSnapshot(
-  current: { projectName?: string; proposalDetails?: string; activityPlan?: string; behavioralKpi?: string; targetAudience?: string },
+  current: { projectName?: string; targetMoralVirtue?: string; targetArea?: string; proposalDetails?: string; activityPlan?: string; behavioralKpi?: string; targetAudience?: string },
   snapshots: TempEvaluationSnapshot[] = []
 ): BestMatchingSnapshotResult | null {
   if (!snapshots || snapshots.length === 0) return null;
@@ -10342,6 +10629,15 @@ export async function evaluatePreSubmissionWithOpenRouterLlm(
 - หากตั้งเป้าหมายเป็นไปไม่ได้ เช่น สำเร็จ 100%, ลดปัญหาเหลือศูนย์ถาวร, ไม่มีอุบัติเหตุเลยแม้แต่ครั้งเดียว ให้หักคะแนน 20 คะแนนทันที
 - หากจำนวนกลุ่มเป้าหมายไม่สมจริง (มากกว่าประชากรทั้งจังหวัด หรือน้อยกว่า 5 คน) ให้หักคะแนน 20 คะแนนทันที
 
+[หัวข้อพิเศษ: การวิเคราะห์สิ่งที่ปรับเพิ่ม/แก้ไขเทียบกับโครงการก่อนหน้าที่แตกต่างน้อยที่สุด (เมื่อมีหัวข้อ 3 ในข้อมูลที่ส่งมา)]:
+- หากมี "โครงการก่อนหน้าที่แตกต่างจากรอบนี้น้อยที่สุด" (คัดมาจากประวัติ 5 ครั้งล่าสุด) ให้อ้างอิงคะแนนของโครงการนั้นเป็นฐานตั้งต้น แล้วตรวจสอบ **ทุกสิ่งที่ผู้ใช้เพิ่มหรือปรับแก้ใหม่** ในหัวข้อ 3.2 (โดยเฉพาะใน "แนวคิดโครงการและเหตุผลที่เปลี่ยนพฤติกรรม" และหัวข้ออื่นๆ)
+- วิเคราะห์ทีละจุดในช่อง \`revisionChangeAnalysis.changeItems\` ว่า:
+  1. ผู้ใช้เพิ่มหรือปรับแก้อะไรเข้ามา (\`addedOrModifiedContent\`)
+  2. สิ่งที่เพิ่มเข้ามานั้น **เข้าเกณฑ์การตรวจสอบด้านใดหรือไม่ เพราะเหตุใด** (\`meetsCriteria\`, \`targetPillar\`, \`criteriaReason\`)
+  3. ส่งผลให้คะแนนด้านนั้นเพิ่ม/ลดลงกี่คะแนน (\`scoreImpact\` เช่น +2.5, +1.0, 0, -1.5)
+- สรุปใน \`revisionChangeAnalysis.overallImpactOnTotalScore\` ว่าการปรับเพิ่มทั้งหมดส่งผลต่อคะแนนรวมอย่างไรเมื่อเทียบกับฐานคะแนนเดิม
+- **กฎความยุติธรรม**: หากผู้ใช้เพิ่มแนวคิดโครงการหรือเหตุผลที่ช่วยให้คนเปลี่ยนพฤติกรรมได้ดีขึ้นจริงและเข้าเกณฑ์ ต้องปรับคะแนนรวมเพิ่มขึ้นจากคะแนนฐานเดิมอย่างสมเหตุสมผล (ห้ามคงคะแนนเท่าเดิมโดยละเลยเนื้อหาที่เพิ่ม) แต่หากไม่มีการแก้ข้อความเลย (เหมือนเดิม 100%) คะแนนรวมต้องเท่ากับคะแนนฐานเดิมเป๊ะ
+
 [การตอบกลับเป็น JSON STRICT]:
 ตอบกลับเป็น JSON ที่ถูกต้องตามโครงสร้างนี้เท่านั้น (ห้ามใส่ Markdown code block หรือข้อความอื่นนอก JSON):
 {
@@ -10370,6 +10666,21 @@ export async function evaluatePreSubmissionWithOpenRouterLlm(
     "creative_nudge": "อธิบายเหตุผลและคำแนะนำเรื่องวิธีปรับพฤติกรรมด้วยภาษาไทยอ่านง่าย",
     "actionability": "อธิบายเหตุผลและคำแนะนำเรื่องแผนการทำงานและคนร่วมทำด้วยภาษาไทยอ่านง่าย",
     "expected_impact": "อธิบายเหตุผลและคำแนะนำเรื่องตัวเลขและผลลัพธ์ที่วัดได้ด้วยภาษาไทยอ่านง่าย"
+  },
+  "revisionChangeAnalysis": {
+    "comparedToIteration": 1,
+    "overallImpactOnTotalScore": "สรุปว่าสิ่งที่ปรับเพิ่มในรอบนี้ส่งผลให้คะแนนรวมเปลี่ยนจากฐานเดิมอย่างไร เพราะเหตุใด (หากเป็นการตรวจครั้งแรกให้ใส่ค่าว่าง)",
+    "changeItems": [
+      {
+        "field": "proposalDetails",
+        "fieldNameThai": "แนวคิดโครงการและเหตุผลที่เปลี่ยนพฤติกรรม",
+        "addedOrModifiedContent": "สรุปสาระสำคัญที่ผู้ใช้เพิ่ม/แก้ไขเข้ามาใหม่ในหัวข้อนี้",
+        "meetsCriteria": true,
+        "targetPillar": "creative_nudge",
+        "criteriaReason": "อธิบายชัดเจนว่าเข้าเกณฑ์การตรวจสอบหรือไม่ เพราะอะไร",
+        "scoreImpact": 2.0
+      }
+    ]
   }
 }`;
 
@@ -10456,11 +10767,119 @@ export async function evaluatePreSubmissionWithOpenRouterLlm(
     const isLlmInfeasible = parsed.feasibility && parsed.feasibility.isFeasible === false;
     const isInfeasible = isLocalInfeasible || isLlmInfeasible;
 
+    const prevScore = typeof localResult.previousScore === 'number'
+      ? localResult.previousScore
+      : (typeof localResult.baseSnapshotScore === 'number' ? localResult.baseSnapshotScore : undefined);
+    const isExactPriorMatch = Boolean(localResult.diffAnalysis?.isIdentical && prevScore !== undefined);
+
     let aiFinalScore = typeof parsed.finalScore === 'number'
       ? parsed.finalScore
       : (parsed.pillarScores
           ? (parsed.pillarScores.challenge_fit || 0) + (parsed.pillarScores.creative_nudge || 0) + (parsed.pillarScores.actionability || 0) + (parsed.pillarScores.expected_impact || 0)
           : localResult.finalScore);
+
+    // 1. หากเนื้อหาเหมือนโครงการก่อนหน้า 100% เป๊ะ ให้ล็อกคะแนนเท่าเดิม 100% เพื่อความเที่ยงตรง
+    if (isExactPriorMatch && prevScore !== undefined) {
+      aiFinalScore = prevScore;
+    }
+
+    // 2. แปลงผลการวิเคราะห์สิ่งที่ปรับเพิ่มจาก OpenRouter AI (revisionChangeAnalysis) ลงใน diffAnalysis
+    const pillarTitleLookup: Record<'challenge_fit' | 'creative_nudge' | 'actionability' | 'expected_impact', string> = {
+      challenge_fit: 'เสาหลักที่ 1: ความตรงจุดกับการแก้ปัญหาในพื้นที่',
+      creative_nudge: 'เสาหลักที่ 2: ความคิดสร้างสรรค์และวิธีปรับเปลี่ยนพฤติกรรม',
+      actionability: 'เสาหลักที่ 3: แผนการทำงานจริงและพลังเครือข่าย 3 ระดับ',
+      expected_impact: 'เสาหลักที่ 4: ผลลัพธ์และตัวชี้วัดที่วัดผลได้จริง'
+    };
+
+    const validFieldKeys = new Set<DiffDetailItem['field']>([
+      'projectName',
+      'targetMoralVirtue',
+      'targetArea',
+      'targetAudience',
+      'proposalDetails',
+      'activityPlan',
+      'behavioralKpi'
+    ]);
+
+    if (!isExactPriorMatch && prevScore !== undefined && parsed.revisionChangeAnalysis && Array.isArray(parsed.revisionChangeAnalysis.changeItems)) {
+      const aiPositive: DiffDetailItem[] = [];
+      const aiNegative: DiffDetailItem[] = [];
+      const aiNeutral: DiffDetailItem[] = [];
+      const aiPillarDeltas: Record<'challenge_fit' | 'creative_nudge' | 'actionability' | 'expected_impact', number> = {
+        challenge_fit: 0,
+        creative_nudge: 0,
+        actionability: 0,
+        expected_impact: 0
+      };
+
+      for (const rawItem of parsed.revisionChangeAnalysis.changeItems) {
+        if (!rawItem || typeof rawItem !== 'object') continue;
+        const pillarKey: 'challenge_fit' | 'creative_nudge' | 'actionability' | 'expected_impact' =
+          rawItem.targetPillar === 'challenge_fit' ||
+          rawItem.targetPillar === 'creative_nudge' ||
+          rawItem.targetPillar === 'actionability' ||
+          rawItem.targetPillar === 'expected_impact'
+            ? rawItem.targetPillar
+            : 'creative_nudge';
+        const fieldKey: DiffDetailItem['field'] = validFieldKeys.has(rawItem.field)
+          ? rawItem.field
+          : 'proposalDetails';
+        const rawImpact = typeof rawItem.scoreImpact === 'number' && Number.isFinite(rawItem.scoreImpact)
+          ? Number(rawItem.scoreImpact.toFixed(2))
+          : 0;
+        const effectiveImpact = isInfeasible && rawImpact > 0 ? 0 : rawImpact;
+        const meetsCriteria = isInfeasible && rawImpact > 0 ? false : Boolean(rawItem.meetsCriteria ?? (effectiveImpact > 0));
+        const reasonText = String(rawItem.criteriaReason || rawItem.impactDescription || '').trim();
+        const addedText = String(rawItem.addedOrModifiedContent || '').trim();
+
+        const detailItem: DiffDetailItem = {
+          field: fieldKey,
+          fieldNameThai: String(rawItem.fieldNameThai || 'แนวคิดโครงการและเหตุผลที่เปลี่ยนพฤติกรรม'),
+          type: effectiveImpact < 0 ? 'removed' : 'added',
+          sentiment: effectiveImpact > 0 ? 'positive' : effectiveImpact < 0 ? 'negative' : 'neutral',
+          impactDescription: reasonText || addedText || 'ปรับปรุงรายละเอียดโครงการ',
+          targetPillar: pillarKey,
+          targetPillarTitle: pillarTitleLookup[pillarKey],
+          scoreDelta: effectiveImpact,
+          addedExcerpt: addedText || undefined,
+          meetsRubricCriteria: meetsCriteria,
+          criteriaReason: reasonText || undefined
+        };
+
+        aiPillarDeltas[pillarKey] = Number((aiPillarDeltas[pillarKey] + effectiveImpact).toFixed(2));
+        if (effectiveImpact > 0) aiPositive.push(detailItem);
+        else if (effectiveImpact < 0) aiNegative.push(detailItem);
+        else aiNeutral.push(detailItem);
+      }
+
+      const aiItemsSum = Number(
+        (aiPillarDeltas.challenge_fit + aiPillarDeltas.creative_nudge + aiPillarDeltas.actionability + aiPillarDeltas.expected_impact).toFixed(2)
+      );
+
+      // หาก AI วิเคราะห์ว่าส่วนที่เพิ่มเข้าเกณฑ์และมีผลบวก/ลบสุทธิ แต่คะแนนรวมของ AI ค้างเท่าฐานเดิมพอดี ให้ปรับสอดคล้องกับผลวิเคราะห์ของ AI เอง
+      if (!isInfeasible && Math.abs(aiFinalScore - prevScore) < 0.05 && Math.abs(aiItemsSum) >= 0.1) {
+        aiFinalScore = Number(Math.min(99.50, Math.max(15.00, prevScore + aiItemsSum)).toFixed(2));
+      }
+
+      const overviewText = String(parsed.revisionChangeAnalysis.overallImpactOnTotalScore || '').trim();
+      const totalDeltaFromAi = Number((aiFinalScore - prevScore).toFixed(2));
+      if (aiPositive.length > 0 || aiNegative.length > 0 || aiNeutral.length > 0) {
+        localResult.diffAnalysis = {
+          previousIteration: localResult.baseSnapshotIteration || localResult.diffAnalysis?.previousIteration || 1,
+          currentIteration: localResult.iteration || localResult.diffAnalysis?.currentIteration || 2,
+          totalDelta: totalDeltaFromAi,
+          pillarDeltas: aiPillarDeltas,
+          summaryText: overviewText || localResult.diffAnalysis?.summaryText || '',
+          positiveDiffs: aiPositive,
+          negativeDiffs: aiNegative,
+          neutralDiffs: aiNeutral,
+          isIdentical: false,
+          comparedProjectName: localResult.diffAnalysis?.comparedProjectName || localResult.previousSnapshot?.projectData?.projectName,
+          aiChangeImpactOverview: overviewText || undefined,
+          evaluatedBy: 'openrouter_ai'
+        };
+      }
+    }
 
     // Hard Ceiling: หากไม่ผ่านเกณฑ์ความเป็นไปได้ คะแนนต้องไม่เกิน 60.00 แต้มเด็ดขาด
     if (isInfeasible) {
@@ -10473,7 +10892,7 @@ export async function evaluatePreSubmissionWithOpenRouterLlm(
     const pScores = parsed.pillarScores || {};
     for (const dim of localResult.evaluatedDimensions) {
       const pKey = dim.virtueKey;
-      if (typeof pScores[pKey] === 'number') {
+      if (!isExactPriorMatch && typeof pScores[pKey] === 'number') {
         dim.score = Number(pScores[pKey].toFixed(2));
       }
       if (parsed.dimensionRationales && parsed.dimensionRationales[pKey]) {
@@ -10514,16 +10933,16 @@ export async function evaluatePreSubmissionWithOpenRouterLlm(
     localResult.openRouterLatencyMs = latency;
 
     // ซิงค์ scoreDelta, proximityBadgeText และ progressionSummary ให้ตรงกับคะแนนจริงของ OpenRouter AI
-    const prevScore = typeof localResult.previousScore === 'number'
-      ? localResult.previousScore
-      : (typeof localResult.baseSnapshotScore === 'number' ? localResult.baseSnapshotScore : undefined);
-
     if (prevScore !== undefined) {
       const newScoreDelta = Number((aiFinalScore - prevScore).toFixed(2));
       localResult.scoreDelta = newScoreDelta;
+      if (localResult.diffAnalysis) {
+        localResult.diffAnalysis.totalDelta = newScoreDelta;
+      }
 
       const baseIter = localResult.baseSnapshotIteration || 1;
       const simPct = Math.round((localResult.baseSnapshotSimilarity ?? 0.8) * 100);
+      const baseProjectName = localResult.diffAnalysis?.comparedProjectName || localResult.previousSnapshot?.projectData?.projectName || `โครงการครั้งที่ ${baseIter}`;
 
       if (newScoreDelta >= 0.05) {
         localResult.comparativeContext.proximityTarget = 'top1_better';
@@ -10539,12 +10958,13 @@ export async function evaluatePreSubmissionWithOpenRouterLlm(
         localResult.comparativeContext.proximityTarget = 'midway';
         localResult.comparativeContext.proximityRatio = 0.5;
         localResult.comparativeContext.proximityPercentage = 50;
-        localResult.comparativeContext.proximityBadgeText = `⚖️ คุณภาพเทียบเท่าโครงการตั้งต้น (${aiFinalScore.toFixed(2)} คะแนน)`;
+        localResult.comparativeContext.proximityBadgeText = `⚖️ คะแนนเท่าโครงการตั้งต้น (${aiFinalScore.toFixed(2)} คะแนน)`;
       }
 
-      if (localResult.progressionSummary) {
-        localResult.progressionSummary = `📈 ตรวจสอบพบโครงการนี้เหมือนกับโครงการครั้งที่ ${baseIter} มากที่สุด (${simPct}%): จึงใช้โครงการครั้งที่ ${baseIter} เป็นตัวตั้งต้นในการวัดคะแนนใหม่ (${prevScore.toFixed(2)} คะแนน) เคลียร์คะแนนที่เคยถูกหักในรอบที่ผ่านมาออก และผลการประเมินโดย OpenRouter AI (${model}) ให้คะแนนรวมเป็น ${aiFinalScore.toFixed(2)} คะแนน (${newScoreDelta >= 0 ? `+${newScoreDelta.toFixed(2)}` : newScoreDelta.toFixed(2)} คะแนนจากรอบก่อนหน้า)`;
-      }
+      const aiOverview = localResult.diffAnalysis?.aiChangeImpactOverview;
+      localResult.progressionSummary = aiOverview
+        ? `🔍 เทียบกับโครงการก่อนหน้าที่แตกต่างน้อยที่สุดใน 5 ครั้งล่าสุด (ครั้งที่ ${baseIter}: "${baseProjectName}", คล้ายกัน ${simPct}%, ฐานเดิม ${prevScore.toFixed(2)} คะแนน) ➔ รอบนี้ได้ ${aiFinalScore.toFixed(2)} คะแนน (${newScoreDelta >= 0 ? `+${newScoreDelta.toFixed(2)}` : newScoreDelta.toFixed(2)}) — ${aiOverview}`
+        : `🔍 เทียบกับโครงการก่อนหน้าที่แตกต่างน้อยที่สุดใน 5 ครั้งล่าสุด (ครั้งที่ ${baseIter}: "${baseProjectName}", คล้ายกัน ${simPct}%, ฐานเดิม ${prevScore.toFixed(2)} คะแนน) ➔ OpenRouter AI (${model}) ประเมินคะแนนรวมรอบนี้ ${aiFinalScore.toFixed(2)} คะแนน (${newScoreDelta >= 0 ? `+${newScoreDelta.toFixed(2)}` : newScoreDelta.toFixed(2)} คะแนน)`;
     }
 
     localResult.comparativeContext.proximityBadgeText = `${localResult.comparativeContext.proximityBadgeText} ⚡ [AI: ${model}]`;

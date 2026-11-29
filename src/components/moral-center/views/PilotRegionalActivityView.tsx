@@ -2207,9 +2207,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       const nowIdea = new Date();
       setStep4AutoSavedTime(nowIdea.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
 
-      // ล้าง Temp File ประวัติ 5 ครั้งล่าสุดของการตรวจคะแนนเดิมออกทันที และรีเซ็ตการตรวจกลับสู่รอบที่ 1
-      clearTempEvaluationHistory(province);
-      setPreCheckClickCount(0);
+      // คงประวัติการตรวจคะแนน 5 โครงการล่าสุดไว้ต่อเนื่องเพื่อใช้หาโครงการที่แตกต่างน้อยที่สุดมาเทียบคะแนน (ล้างเฉพาะเมื่อกด Reset ประวัติ)
       setPreCheckResult(null);
 
       // ซิงค์ชื่อโครงการแนะนำ (Suggested Titles) และกลยุทธ์ทางเลือกให้ไปในทิศทางเดียวกับบริบทส่วนที่ 2 ทันที
@@ -2460,7 +2458,6 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       customEval
     );
 
-    clearTempEvaluationHistory(province);
     setPreCheckResult(null);
     setPreCheckClickCount(0);
 
