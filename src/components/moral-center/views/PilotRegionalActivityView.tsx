@@ -722,6 +722,23 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
   const handleCopyChallengeTopic = useCallback(async (text: string) => {
     const value = (text || '').trim();
     if (!value) return;
+
+    // 1. นำหัวข้อโจทย์ไปแทนที่ในช่อง Prompt ส่วนที่ 1 ทันที และโฟกัสเคอร์เซอร์ไปยังท้ายข้อความ
+    setAiPromptInput(value);
+    if (typeof window !== 'undefined') {
+      setTimeout(() => {
+        const el = document.getElementById('hackathon-ai-prompt-textarea') as HTMLTextAreaElement | null;
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus();
+          try {
+            el.setSelectionRange(value.length, value.length);
+          } catch {}
+        }
+      }, 60);
+    }
+
+    // 2. คัดลอกลง Clipboard ควบคู่กันด้วย
     let copied = false;
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -743,22 +760,20 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
         document.body.appendChild(ta);
         ta.select();
         ta.setSelectionRange(0, ta.value.length);
-        copied = document.execCommand('copy');
+        document.execCommand('copy');
         document.body.removeChild(ta);
       } catch {
-        copied = false;
+        // Ignore clipboard errors; prompt insertion already succeeded
       }
     }
 
-    if (copied) {
-      setIsChallengeCopied(true);
-      if (copyChallengeTimerRef.current) {
-        clearTimeout(copyChallengeTimerRef.current);
-      }
-      copyChallengeTimerRef.current = setTimeout(() => {
-        setIsChallengeCopied(false);
-      }, 2000);
+    setIsChallengeCopied(true);
+    if (copyChallengeTimerRef.current) {
+      clearTimeout(copyChallengeTimerRef.current);
     }
+    copyChallengeTimerRef.current = setTimeout(() => {
+      setIsChallengeCopied(false);
+    }, 2000);
   }, []);
 
   const normalizeVirtueName = (v: string): string => {
@@ -4650,11 +4665,11 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
                     type="button"
                     className={`btn-copy-challenge-topic ${isChallengeCopied ? 'is-copied' : ''}`}
                     onClick={() => handleCopyChallengeTopic(hackathonChallenge || defaultChallenge)}
-                    title="คัดลอกหัวข้อโจทย์เพื่อนำไปวางใน Prompt"
-                    aria-label="คัดลอกหัวข้อโจทย์"
+                    title="คัดลอกหัวข้อโจทย์และนำไปใส่ในช่อง Prompt ส่วนที่ 1 ทันที"
+                    aria-label="คัดลอกหัวข้อโจทย์และใส่ในช่อง Prompt"
                   >
                     {isChallengeCopied ? <Check size={15} /> : <Copy size={15} />}
-                    <span>{isChallengeCopied ? 'คัดลอกแล้ว' : 'คัดลอก'}</span>
+                    <span>{isChallengeCopied ? 'ใส่ใน Prompt แล้ว' : 'คัดลอก'}</span>
                   </button>
                 </h1>
 
