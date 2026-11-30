@@ -698,11 +698,22 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
 
   const [hackathonChallenge, setHackathonChallenge] = useState<string>(() => {
     if (typeof window !== 'undefined') {
+      try {
+        const latestRaw = localStorage.getItem(`mdc_step4_draft_latest_${province || 'อยุธยา'}`);
+        if (latestRaw) {
+          const parsedLatest = JSON.parse(latestRaw);
+          if (typeof parsedLatest?.challengeTopic === 'string' && parsedLatest.challengeTopic.trim().length > 0) {
+            return parsedLatest.challengeTopic;
+          }
+        }
+      } catch {}
       const saved = localStorage.getItem(`pilot_active_challenge_${province}`);
       if (saved) return saved;
     }
     return defaultChallenge;
   });
+  // Ref บอกว่าขั้นที่ 4 มีข้อมูลเดิมที่ผู้ใช้กรอก/บันทึกไว้อยู่แล้วหรือไม่ เพื่อป้องกันการทับค่าอัตโนมัติเวลาสลับขั้นตอนหรือรีเฟรชหน้า
+  const hasStep4ContentRef = useRef<boolean>(false);
   const [selectedCriteriaVirtues, setSelectedCriteriaVirtues] = useState<string[]>(() => defaultStep3Weaknesses);
   const [criteriaSaveFeedback, setCriteriaSaveFeedback] = useState<string | null>(null);
 
@@ -878,13 +889,15 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     }
   };
 
-  // Automatically sync criteria virtues whenever currentMatchingChallenge changes
+  // Automatically sync criteria virtues whenever currentMatchingChallenge changes (ไม่ทับคุณธรรมเป้าหมายเดิมถ้าผู้ใช้มีข้อมูลในขั้นที่ 4 อยู่แล้ว)
   useEffect(() => {
     if (currentMatchingChallenge) {
       const matchedVirtues = parseVirtuesFromCoreVirtue(currentMatchingChallenge.coreVirtue);
       if (matchedVirtues.length > 0) {
         setSelectedCriteriaVirtues(matchedVirtues);
-        setPropTargetVirtue(matchedVirtues[0]);
+        if (!hasStep4ContentRef.current) {
+          setPropTargetVirtue(matchedVirtues[0]);
+        }
         if (typeof window !== 'undefined') {
           const activeChal = hackathonChallenge || formatChallengeTopicFromProblemTitle(currentMatchingChallenge.title);
           localStorage.setItem(`pilot_active_challenge_${province}`, activeChal);
@@ -904,7 +917,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       if (matchedVirtues.length > 0) {
         setSelectedCriteriaVirtues(matchedVirtues);
         const primaryVirtue = matchedVirtues[0] || 'พอเพียง';
-        if (!propTargetVirtue || !matchedVirtues.includes(normalizeVirtueName(propTargetVirtue))) {
+        if (!hasStep4ContentRef.current && (!propTargetVirtue || !matchedVirtues.includes(normalizeVirtueName(propTargetVirtue)))) {
           setPropTargetVirtue(primaryVirtue);
         }
         if (typeof window !== 'undefined') {
@@ -918,7 +931,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     const safeVirtues = rawVirtues.map(normalizeVirtueName);
     setSelectedCriteriaVirtues(safeVirtues);
     const primaryVirtue = safeVirtues[0] || 'พอเพียง';
-    if (!propTargetVirtue || !safeVirtues.includes(normalizeVirtueName(propTargetVirtue))) {
+    if (!hasStep4ContentRef.current && (!propTargetVirtue || !safeVirtues.includes(normalizeVirtueName(propTargetVirtue)))) {
       setPropTargetVirtue(primaryVirtue);
     }
     if (typeof window !== 'undefined') {
@@ -959,19 +972,29 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     };
   }, [province, research.weaknessVirtue, defaultStep3Weaknesses, currentMatchingChallenge, parseVirtuesFromCoreVirtue]);
 
-  // When Step 3 weaknesses update, keep Step 4 criteria default synchronized (only if not customized by challenge)
+  // When Step 3 weaknesses update, keep Step 4 criteria default synchronized (ไม่ทับคุณธรรมเป้าหมายเดิมหากมีข้อมูลในขั้นที่ 4 อยู่แล้ว)
   useEffect(() => {
     if (currentMatchingChallenge) return;
     const norm = selectedWeaknessVirtues.map(normalizeVirtueName);
     setSelectedCriteriaVirtues(norm);
-    if (!propTargetVirtue || !norm.includes(normalizeVirtueName(propTargetVirtue))) {
+    if (!hasStep4ContentRef.current && (!propTargetVirtue || !norm.includes(normalizeVirtueName(propTargetVirtue)))) {
       setPropTargetVirtue(norm[0] || 'พอเพียง');
     }
   }, [selectedWeaknessVirtues, currentMatchingChallenge]);
 
-  // Sync default challenge when province changes
+  // Sync default challenge when province changes (ไม่ทับโจทย์ที่บันทึกอยู่ใน Step 4 draft)
   useEffect(() => {
     if (typeof window !== 'undefined') {
+      try {
+        const latestRaw = localStorage.getItem(`mdc_step4_draft_latest_${province || 'อยุธยา'}`);
+        if (latestRaw) {
+          const parsedLatest = JSON.parse(latestRaw);
+          if (typeof parsedLatest?.challengeTopic === 'string' && parsedLatest.challengeTopic.trim().length > 0) {
+            setHackathonChallenge(parsedLatest.challengeTopic);
+            return;
+          }
+        }
+      } catch {}
       const savedChallenge = localStorage.getItem(`pilot_active_challenge_${province}`);
       if (savedChallenge) {
         setHackathonChallenge(savedChallenge);
@@ -1085,10 +1108,13 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     return `mdc_step4_draft_${prov || 'อยุธยา'}_${userTag}`;
   };
 
-  const loadStep4Draft = (prov: string, first: string, last: string): Step4DraftData | null => {
+  const getStep4LatestStorageKey = (prov: string) => {
+    return `mdc_step4_draft_latest_${prov || 'อยุธยา'}`;
+  };
+
+  const loadStep4DraftByExactKey = (key: string): Step4DraftData | null => {
     if (typeof window === 'undefined') return null;
     try {
-      const key = getStep4DraftStorageKey(prov, first, last);
       const raw = localStorage.getItem(key);
       if (!raw) return null;
       return JSON.parse(raw);
@@ -1098,17 +1124,31 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     }
   };
 
+  const loadStep4Draft = (prov: string, first: string, last: string, allowLatestFallback: boolean = true): Step4DraftData | null => {
+    const userDraft = loadStep4DraftByExactKey(getStep4DraftStorageKey(prov, first, last));
+    if (userDraft) return userDraft;
+    if (!allowLatestFallback) return null;
+    return (
+      loadStep4DraftByExactKey(getStep4LatestStorageKey(prov)) ||
+      loadStep4DraftByExactKey(getStep4DraftStorageKey(prov, '', ''))
+    );
+  };
+
   const saveStep4Draft = (prov: string, first: string, last: string, data: Omit<Step4DraftData, 'savedAt'>) => {
     if (typeof window === 'undefined') return;
     try {
-      const key = getStep4DraftStorageKey(prov, first, last);
-      const existing = loadStep4Draft(prov, first, last);
+      const userKey = getStep4DraftStorageKey(prov, first, last);
+      const latestKey = getStep4LatestStorageKey(prov);
+      const existing = loadStep4DraftByExactKey(userKey) || loadStep4DraftByExactKey(latestKey);
       const payload: Step4DraftData = {
         ...(existing || {}),
         ...data,
         savedAt: new Date().toISOString()
       };
-      localStorage.setItem(key, JSON.stringify(payload));
+      const serialized = JSON.stringify(payload);
+      localStorage.setItem(userKey, serialized);
+      // บันทึกสำเนาล่าสุดแยกตามจังหวัดเสมอ เพื่อให้รีเฟรชหน้าหรือสลับขั้นตอนกลับมาดูได้ครบทุกส่วนแม้ช่องชื่อขั้นที่ 1 จะเริ่มว่าง
+      localStorage.setItem(latestKey, serialized);
     } catch (err) {
       console.warn('Error saving step 4 draft:', err);
     }
@@ -1117,8 +1157,10 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
   const clearStep4Draft = (prov: string, first: string, last: string) => {
     if (typeof window === 'undefined') return;
     try {
-      const key = getStep4DraftStorageKey(prov, first, last);
-      localStorage.removeItem(key);
+      localStorage.removeItem(getStep4DraftStorageKey(prov, first, last));
+      localStorage.removeItem(getStep4DraftStorageKey(prov, '', ''));
+      localStorage.removeItem(getStep4LatestStorageKey(prov));
+      localStorage.removeItem(`mdc_full_grant_proposal_v1_${prov}`);
     } catch (err) {
       console.warn('Error clearing step 4 draft:', err);
     }
@@ -1126,7 +1168,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
 
   // กู้คืนแบบร่าง/ข้อมูลเดิมของขั้นที่ 4 ทั้งหมดจาก localStorage (ส่วนที่ 1, ส่วนที่ 2, ส่วนที่ 3-4)
   const initialStep4Draft = useMemo(() => {
-    return loadStep4Draft(province, regFirstName, regLastName) || loadStep4Draft(province, '', '');
+    return loadStep4Draft(province, regFirstName, regLastName, true);
   }, [province]);
 
   // ส่วนที่ 1: Prompt ที่ผู้ใช้กรอกเพื่อให้ AI ช่วยคิดโครงการ (กู้คืนจาก draft อัตโนมัติ)
@@ -1188,9 +1230,22 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     return false;
   });
 
-  // ป้องกันการดึงข้อมูลจาก PostgreSQL มาทับทันทีหลังจากผู้ใช้กดปุ่ม "ล้างฟอร์ม" ด้วยตัวเอง
+  // ป้องกันการดึงข้อมูลจาก PostgreSQL มาทับทันทีหลังจากผู้ใช้กดปุ่ม "รีเซ็ตข้อมูลขั้นที่ 4" ด้วยตัวเอง
   const userClearedFormRef = useRef<boolean>(false);
   const restoredFromDbProjectIdRef = useRef<string | null>(null);
+
+  // อัปเดต ref แบบ synchronous ระหว่าง render เพื่อกันไม่ให้ useEffect ตอน mount/เปลี่ยนขั้นมาทับค่าในขั้นที่ 4
+  hasStep4ContentRef.current = Boolean(
+    aiPromptInput.trim() ||
+    propProjectName.trim() ||
+    propTargetAudience.trim() ||
+    propTargetArea.trim() ||
+    propProposalDetails.trim() ||
+    propActivityPlan.trim() ||
+    propBehavioralKpi.trim() ||
+    fullProposalText.trim() ||
+    initialStep4Draft?.targetVirtue
+  );
 
   // Sync propTargetVirtue when province / weakness changes
   useEffect(() => {
@@ -1244,38 +1299,24 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     }
   };
 
-  // User/Province change: restore Step 4 draft for the current participant (ครบทุกส่วน: โจทย์, ส่วนที่ 1, ส่วนที่ 2, ส่วนที่ 3-4)
-  const prevUserDraftRef = useRef<string>(`${province}_${regFirstName}_${regLastName}`);
+  // Province/User change: กู้คืนข้อมูลขั้นที่ 4 เฉพาะเมื่อสลับจังหวัด หรือเมื่อฟอร์มปัจจุบันยังว่างอยู่ (ห้ามล้างข้อมูลที่ผู้ใช้กรอกค้างไว้เมื่อเปลี่ยนชื่อผู้เสนอ!)
+  const prevProvinceDraftRef = useRef<string>(province);
+  const prevUserDraftRef = useRef<string>(`${province}_${(regFirstName || '').trim()}_${(regLastName || '').trim()}`);
   useEffect(() => {
     const userTag = `${province}_${(regFirstName || '').trim()}_${(regLastName || '').trim()}`;
-    if (prevUserDraftRef.current === userTag) return;
-    prevUserDraftRef.current = userTag;
-    userClearedFormRef.current = false;
-    restoredFromDbProjectIdRef.current = null;
+    const isProvinceChanged = prevProvinceDraftRef.current !== province;
+    const isUserTagChanged = prevUserDraftRef.current !== userTag;
+    if (!isProvinceChanged && !isUserTagChanged) return;
 
-    let draft = loadStep4Draft(province, regFirstName, regLastName);
-    // If specific user has no draft yet, migrate unassigned default draft if present
-    if (!draft && (regFirstName.trim() || regLastName.trim())) {
-      const defaultDraft = loadStep4Draft(province, '', '');
-      if (defaultDraft && (
-        defaultDraft.aiPromptInput ||
-        defaultDraft.projectName ||
-        defaultDraft.proposalDetails ||
-        defaultDraft.activityPlan ||
-        defaultDraft.behavioralKpi ||
-        defaultDraft.fullProposalText
-      )) {
-        draft = defaultDraft;
-        saveStep4Draft(province, regFirstName, regLastName, defaultDraft);
-        clearStep4Draft(province, '', '');
-      }
+    prevProvinceDraftRef.current = province;
+    prevUserDraftRef.current = userTag;
+
+    if (isProvinceChanged) {
+      userClearedFormRef.current = false;
+      restoredFromDbProjectIdRef.current = null;
     }
 
-    const legacyFullText = typeof window !== 'undefined'
-      ? (localStorage.getItem(`mdc_full_grant_proposal_v1_${province}`) || '')
-      : '';
-
-    if (draft) {
+    const applyDraftToStep4 = (draft: Step4DraftData, fallbackLegacyFullText: string) => {
       setAiPromptInput(typeof draft.aiPromptInput === 'string' ? draft.aiPromptInput : '');
       if (typeof draft.projectName === 'string') setPropProjectName(draft.projectName);
       if (typeof draft.targetVirtue === 'string') setPropTargetVirtue(draft.targetVirtue);
@@ -1289,7 +1330,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       }
       const restoredFullText = typeof draft.fullProposalText === 'string' && draft.fullProposalText.length > 0
         ? draft.fullProposalText
-        : legacyFullText;
+        : fallbackLegacyFullText;
       setFullProposalText(restoredFullText);
       setSelectedGrantAgency(findGrantAgencyById(draft.selectedGrantAgencyId));
       setIsFullProposalSectionOpen(Boolean(draft.isFullProposalSectionOpen || restoredFullText.trim().length > 0));
@@ -1302,22 +1343,63 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
           setStep4AutoSavedTime(d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
         }
       }
-    } else {
-      setAiPromptInput('');
-      setPropProjectName('');
-      setPropTargetVirtue(selectedWeaknessVirtues[0] || 'พอเพียง');
-      setPropTargetAudience('');
-      setPropTargetArea('');
-      setPropProposalDetails('');
-      setPropActivityPlan('');
-      setPropBehavioralKpi('');
-      setSelectedGrantAgency(null);
-      setFullProposalText(legacyFullText);
-      setIsFullProposalSectionOpen(legacyFullText.trim().length > 0);
-      saveAiSnapshot(null);
-      setStep4AutoSavedTime(null);
+    };
+
+    const legacyFullText = typeof window !== 'undefined'
+      ? (localStorage.getItem(`mdc_full_grant_proposal_v1_${province}`) || '')
+      : '';
+
+    if (isProvinceChanged) {
+      // เปลี่ยนจังหวัด -> โหลดแบบร่างล่าสุดของจังหวัดใหม่ (หากจังหวัดใหม่ยังไม่เคยมีร่างเลยจึงแสดงค่าว่าง)
+      const draft = loadStep4Draft(province, regFirstName, regLastName, true);
+      if (draft) {
+        applyDraftToStep4(draft, legacyFullText);
+      } else {
+        setAiPromptInput('');
+        setPropProjectName('');
+        setPropTargetVirtue(selectedWeaknessVirtues[0] || 'พอเพียง');
+        setPropTargetAudience('');
+        setPropTargetArea('');
+        setPropProposalDetails('');
+        setPropActivityPlan('');
+        setPropBehavioralKpi('');
+        setSelectedGrantAgency(null);
+        setFullProposalText(legacyFullText);
+        setIsFullProposalSectionOpen(legacyFullText.trim().length > 0);
+        saveAiSnapshot(null);
+        setStep4AutoSavedTime(null);
+      }
+      return;
     }
-  }, [province, regFirstName, regLastName, selectedWeaknessVirtues]);
+
+    // กรณีอยู่จังหวัดเดิมแต่ชื่อ-นามสกุลผู้เสนอเปลี่ยน: ห้ามล้างข้อมูลเดิมที่ผู้ใช้กรอกไว้เด็ดขาด!
+    // จะกู้คืนเฉพาะเมื่อฟอร์มขั้นที่ 4 ปัจจุบันยังว่างอยู่และมีแบบร่างของชื่อนั้นบันทึกไว้
+    const hasCurrentFormInput = Boolean(
+      aiPromptInput.trim() ||
+      propProjectName.trim() ||
+      propProposalDetails.trim() ||
+      propActivityPlan.trim() ||
+      propBehavioralKpi.trim() ||
+      fullProposalText.trim()
+    );
+    if (!hasCurrentFormInput && !userClearedFormRef.current) {
+      const exactUserDraft = loadStep4Draft(province, regFirstName, regLastName, false);
+      if (exactUserDraft) {
+        applyDraftToStep4(exactUserDraft, legacyFullText);
+      }
+    }
+  }, [
+    province,
+    regFirstName,
+    regLastName,
+    selectedWeaknessVirtues,
+    aiPromptInput,
+    propProjectName,
+    propProposalDetails,
+    propActivityPlan,
+    propBehavioralKpi,
+    fullProposalText
+  ]);
 
   // Auto-Save Step 4 Form on change (Debounce 300ms — บันทึกครบทุกส่วนของขั้นที่ 4: โจทย์, ส่วนที่ 1, ส่วนที่ 2, ส่วนที่ 3-4)
   const isStep4InitialMount = useRef(true);
@@ -1433,14 +1515,18 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     }, 600);
   };
 
-  // ฟังก์ชันล้างข้อมูลฟอร์มส่วนที่ 2 ให้กลับเป็นค่าว่างเริ่มต้น (คุณธรรมเป้าหมายกลับเป็นจุดอ่อน default)
+  // ฟังก์ชันรีเซ็ตข้อมูลขั้นที่ 4 ทั้งหมด (ทำงานเฉพาะเมื่อผู้ใช้กดปุ่มรีเซ็ตด้วยตัวเองเท่านั้น)
   const handleClearSection2Form = (skipConfirm: boolean = false) => {
     if (!skipConfirm) {
-      const confirmClear = window.confirm('คุณต้องการล้างข้อมูลโครงการที่กรอกไว้ทั้งหมดใช่หรือไม่? (แบบร่างที่บันทึกไว้ในระบบจะถูกลบออก)');
+      const confirmClear = window.confirm(
+        'คุณต้องการรีเซ็ตข้อมูลขั้นที่ 4 ทั้งหมด (ส่วนที่ 1 Prompt, ส่วนที่ 2 ข้อมูลโครงการ, ส่วนที่ 3–4 โครงการฉบับสมบูรณ์ และประวัติ/Cache การตรวจคะแนน) ใช่หรือไม่?'
+      );
       if (!confirmClear) return;
     }
 
     userClearedFormRef.current = true;
+    hasStep4ContentRef.current = false;
+    setAiPromptInput('');
     setPropProjectName('');
     setPropTargetVirtue(selectedWeaknessVirtues[0] || 'พอเพียง');
     setPropTargetAudience('');
@@ -1448,9 +1534,18 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     setPropProposalDetails('');
     setPropActivityPlan('');
     setPropBehavioralKpi('');
+    setSelectedGrantAgency(null);
+    setFullProposalText('');
+    setIsFullProposalSectionOpen(false);
+    setFullProposalSource(null);
+    setFullProposalModelName('');
+    setFullProposalWebStatus(null);
+    setFullProposalWebNote('');
+    clearTempEvaluationHistory(province);
     evalCacheMemoryRef.current = [];
     setPreCheckClickCount(0);
     setPreCheckResult(null);
+    setLastAiIdeationPayload(null);
     setSuggestedTitles([]);
     setSuggestedBehaviorStrategies([]);
     saveAiSnapshot(null);
@@ -3226,7 +3321,9 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
                           const matchedVirtues = parseVirtuesFromCoreVirtue(currentMatchingChallenge.coreVirtue);
                           if (matchedVirtues.length > 0) {
                             setSelectedCriteriaVirtues(matchedVirtues);
-                            setPropTargetVirtue(matchedVirtues[0]);
+                            if (!hasStep4ContentRef.current) {
+                              setPropTargetVirtue(matchedVirtues[0]);
+                            }
                             if (typeof window !== 'undefined') {
                               localStorage.setItem(`pilot_criteria_virtues_${province}`, JSON.stringify(matchedVirtues));
                             }
@@ -5320,10 +5417,10 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
                   type="button"
                   className="btn-clear-section2-form"
                   onClick={() => handleClearSection2Form(false)}
-                  title="ล้างข้อมูลในฟอร์มส่วนที่ 2 ให้กลับเป็นค่าว่างเริ่มต้น"
+                  title="รีเซ็ตข้อมูลขั้นที่ 4 ทั้งหมด (ส่วนที่ 1, ส่วนที่ 2, ส่วนที่ 3–4 และประวัติการตรวจคะแนน) เพื่อเริ่มใหม่"
                 >
                   <RotateCcw size={13} />
-                  <span>ล้างฟอร์ม</span>
+                  <span>รีเซ็ตข้อมูลขั้นที่ 4</span>
                 </button>
               </div>
             </div>
