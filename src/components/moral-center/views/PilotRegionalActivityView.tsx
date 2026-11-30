@@ -113,6 +113,10 @@ import {
   pushTempEvaluationSnapshot,
   clearTempEvaluationHistory,
   getLatestTempSnapshot,
+  createCompactCachedEvaluationResult,
+  findCachedPreSubmissionEvaluation,
+  isProjectExactMatch,
+  normalizeProposalText,
   type TempEvaluationHistory,
   type ProposalDiffAnalysis,
   calculatePreCheckPenalty,
@@ -842,6 +846,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
 
     // รีเซ็ตประวัติ Temp File ย้อนหลังและรอบการตรวจเมื่อเปลี่ยนโจทย์ความท้าทายใหม่
     clearTempEvaluationHistory(province);
+    evalCacheMemoryRef.current = [];
     setPreCheckClickCount(0);
     setPreCheckResult(null);
 
@@ -1038,25 +1043,9 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     });
   };
 
-    const [aiPromptInput, setAiPromptInput] = useState<string>('');
-
-  // คำนวณจังหวัดเป้าหมายที่แท้จริงของปัญหา โดยสืบหาจากข้อความโจทย์, จังหวัดที่เลือกในคลัง 77 จังหวัด หรือ Prompt
-  const effectiveProvince = useMemo(() => {
-    return detectProvinceFromText(
-      [
-        hackathonChallenge,
-        challengeOriginProvince,
-        aiPromptInput,
-        selectedChallengeTabProvince
-      ],
-      province || 'อยุธยา'
-    );
-  }, [hackathonChallenge, challengeOriginProvince, aiPromptInput, selectedChallengeTabProvince, province]);
-  const [aiIdeationCount, setAiIdeationCount] = useState<number>(0);
-  const [isAiGenerating, setIsAiGenerating] = useState<boolean>(false);
-
-  // Helper functions and interface for Step 4 Session Auto-Save Draft
+  // Helper functions and interface for Step 4 Session Auto-Save Draft (ครอบคลุมทุกส่วนของขั้นที่ 4: โจทย์, ส่วนที่ 1, ส่วนที่ 2, ส่วนที่ 3-4)
   interface Step4DraftData {
+    aiPromptInput?: string;
     projectName: string;
     targetVirtue: string;
     targetAudience: string;
@@ -1065,6 +1054,11 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     activityPlan: string;
     behavioralKpi: string;
     challengeTopic?: string;
+    selectedGrantAgencyId?: string | null;
+    fullProposalText?: string;
+    isFullProposalSectionOpen?: boolean;
+    submittedProjectId?: string;
+    submittedAt?: string;
     lastAiGeneratedSnapshot?: {
       projectName: string;
       proposalDetails: string;
@@ -1074,6 +1068,15 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     } | null;
     savedAt: string;
   }
+
+  const findGrantAgencyById = (agencyId?: string | null): GovGrantAgencyItem | null => {
+    if (!agencyId) return null;
+    for (const group of GOV_GRANT_AGENCIES_DIRECTORY) {
+      const found = group.agencies.find((a) => a.id === agencyId);
+      if (found) return found;
+    }
+    return null;
+  };
 
   const getStep4DraftStorageKey = (prov: string, first: string, last: string) => {
     const cleanFirst = (first || '').trim().toLowerCase();
@@ -1099,7 +1102,9 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     if (typeof window === 'undefined') return;
     try {
       const key = getStep4DraftStorageKey(prov, first, last);
+      const existing = loadStep4Draft(prov, first, last);
       const payload: Step4DraftData = {
+        ...(existing || {}),
         ...data,
         savedAt: new Date().toISOString()
       };
@@ -1119,11 +1124,30 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     }
   };
 
-  // ส่วนที่ 2: ฟอร์มใส่ข้อมูลโครงการที่ต้องการนำเสนอ - เริ่มต้นคุณธรรมเป้าหมายให้เลือกตัวที่อ่อนเป็น default (กู้คืนจากแบบร่างอัตโนมัติถ้ามี)
+  // กู้คืนแบบร่าง/ข้อมูลเดิมของขั้นที่ 4 ทั้งหมดจาก localStorage (ส่วนที่ 1, ส่วนที่ 2, ส่วนที่ 3-4)
   const initialStep4Draft = useMemo(() => {
     return loadStep4Draft(province, regFirstName, regLastName) || loadStep4Draft(province, '', '');
   }, [province]);
 
+  // ส่วนที่ 1: Prompt ที่ผู้ใช้กรอกเพื่อให้ AI ช่วยคิดโครงการ (กู้คืนจาก draft อัตโนมัติ)
+  const [aiPromptInput, setAiPromptInput] = useState<string>(() => initialStep4Draft?.aiPromptInput || '');
+
+  // คำนวณจังหวัดเป้าหมายที่แท้จริงของปัญหา โดยสืบหาจากข้อความโจทย์, จังหวัดที่เลือกในคลัง 77 จังหวัด หรือ Prompt
+  const effectiveProvince = useMemo(() => {
+    return detectProvinceFromText(
+      [
+        hackathonChallenge,
+        challengeOriginProvince,
+        aiPromptInput,
+        selectedChallengeTabProvince
+      ],
+      province || 'อยุธยา'
+    );
+  }, [hackathonChallenge, challengeOriginProvince, aiPromptInput, selectedChallengeTabProvince, province]);
+  const [aiIdeationCount, setAiIdeationCount] = useState<number>(0);
+  const [isAiGenerating, setIsAiGenerating] = useState<boolean>(false);
+
+  // ส่วนที่ 2: ฟอร์มใส่ข้อมูลโครงการที่ต้องการนำเสนอ - เริ่มต้นคุณธรรมเป้าหมายให้เลือกตัวที่อ่อนเป็น default (กู้คืนจากแบบร่างอัตโนมัติถ้ามี)
   const [propProjectName, setPropProjectName] = useState<string>(() => initialStep4Draft?.projectName || '');
   const [propTargetVirtue, setPropTargetVirtue] = useState<string>(() => initialStep4Draft?.targetVirtue || research.weaknessVirtue || 'พอเพียง');
   const [propTargetAudience, setPropTargetAudience] = useState<string>(() => initialStep4Draft?.targetAudience || '');
@@ -1138,6 +1162,35 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     }
     return null;
   });
+
+  // ส่วนที่ 3 (แหล่งทุนภาครัฐ) และ ส่วนที่ 4 (ข้อเสนอโครงการฉบับสมบูรณ์ขอทุนรัฐ) — กู้คืนอัตโนมัติพร้อมขั้นที่ 4
+  const [fullProposalText, setFullProposalText] = useState<string>(() => {
+    if (typeof initialStep4Draft?.fullProposalText === 'string' && initialStep4Draft.fullProposalText.length > 0) {
+      return initialStep4Draft.fullProposalText;
+    }
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem(`mdc_full_grant_proposal_v1_${province}`) || '';
+    }
+    return '';
+  });
+  const [selectedGrantAgency, setSelectedGrantAgency] = useState<GovGrantAgencyItem | null>(() =>
+    findGrantAgencyById(initialStep4Draft?.selectedGrantAgencyId)
+  );
+  const [isFullProposalSectionOpen, setIsFullProposalSectionOpen] = useState<boolean>(() => {
+    if (initialStep4Draft?.isFullProposalSectionOpen) return true;
+    if (typeof initialStep4Draft?.fullProposalText === 'string' && initialStep4Draft.fullProposalText.trim().length > 0) {
+      return true;
+    }
+    if (typeof window !== 'undefined') {
+      const legacy = localStorage.getItem(`mdc_full_grant_proposal_v1_${province}`) || '';
+      if (legacy.trim().length > 0) return true;
+    }
+    return false;
+  });
+
+  // ป้องกันการดึงข้อมูลจาก PostgreSQL มาทับทันทีหลังจากผู้ใช้กดปุ่ม "ล้างฟอร์ม" ด้วยตัวเอง
+  const userClearedFormRef = useRef<boolean>(false);
+  const restoredFromDbProjectIdRef = useRef<string | null>(null);
 
   // Sync propTargetVirtue when province / weakness changes
   useEffect(() => {
@@ -1191,22 +1244,26 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     }
   };
 
-  // User/Province change: restore Step 4 draft for the current participant
+  // User/Province change: restore Step 4 draft for the current participant (ครบทุกส่วน: โจทย์, ส่วนที่ 1, ส่วนที่ 2, ส่วนที่ 3-4)
   const prevUserDraftRef = useRef<string>(`${province}_${regFirstName}_${regLastName}`);
   useEffect(() => {
     const userTag = `${province}_${(regFirstName || '').trim()}_${(regLastName || '').trim()}`;
     if (prevUserDraftRef.current === userTag) return;
     prevUserDraftRef.current = userTag;
+    userClearedFormRef.current = false;
+    restoredFromDbProjectIdRef.current = null;
 
     let draft = loadStep4Draft(province, regFirstName, regLastName);
     // If specific user has no draft yet, migrate unassigned default draft if present
     if (!draft && (regFirstName.trim() || regLastName.trim())) {
       const defaultDraft = loadStep4Draft(province, '', '');
       if (defaultDraft && (
+        defaultDraft.aiPromptInput ||
         defaultDraft.projectName ||
         defaultDraft.proposalDetails ||
         defaultDraft.activityPlan ||
-        defaultDraft.behavioralKpi
+        defaultDraft.behavioralKpi ||
+        defaultDraft.fullProposalText
       )) {
         draft = defaultDraft;
         saveStep4Draft(province, regFirstName, regLastName, defaultDraft);
@@ -1214,7 +1271,12 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       }
     }
 
+    const legacyFullText = typeof window !== 'undefined'
+      ? (localStorage.getItem(`mdc_full_grant_proposal_v1_${province}`) || '')
+      : '';
+
     if (draft) {
+      setAiPromptInput(typeof draft.aiPromptInput === 'string' ? draft.aiPromptInput : '');
       if (typeof draft.projectName === 'string') setPropProjectName(draft.projectName);
       if (typeof draft.targetVirtue === 'string') setPropTargetVirtue(draft.targetVirtue);
       if (typeof draft.targetAudience === 'string') setPropTargetAudience(draft.targetAudience);
@@ -1225,6 +1287,12 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       if (typeof draft.challengeTopic === 'string' && draft.challengeTopic.trim().length > 0) {
         setHackathonChallenge(draft.challengeTopic);
       }
+      const restoredFullText = typeof draft.fullProposalText === 'string' && draft.fullProposalText.length > 0
+        ? draft.fullProposalText
+        : legacyFullText;
+      setFullProposalText(restoredFullText);
+      setSelectedGrantAgency(findGrantAgencyById(draft.selectedGrantAgencyId));
+      setIsFullProposalSectionOpen(Boolean(draft.isFullProposalSectionOpen || restoredFullText.trim().length > 0));
       if (draft.lastAiGeneratedSnapshot !== undefined) {
         saveAiSnapshot(draft.lastAiGeneratedSnapshot);
       }
@@ -1235,6 +1303,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
         }
       }
     } else {
+      setAiPromptInput('');
       setPropProjectName('');
       setPropTargetVirtue(selectedWeaknessVirtues[0] || 'พอเพียง');
       setPropTargetAudience('');
@@ -1242,12 +1311,15 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       setPropProposalDetails('');
       setPropActivityPlan('');
       setPropBehavioralKpi('');
+      setSelectedGrantAgency(null);
+      setFullProposalText(legacyFullText);
+      setIsFullProposalSectionOpen(legacyFullText.trim().length > 0);
       saveAiSnapshot(null);
       setStep4AutoSavedTime(null);
     }
   }, [province, regFirstName, regLastName, selectedWeaknessVirtues]);
 
-  // Auto-Save Step 4 Form on change (Debounce 300ms)
+  // Auto-Save Step 4 Form on change (Debounce 300ms — บันทึกครบทุกส่วนของขั้นที่ 4: โจทย์, ส่วนที่ 1, ส่วนที่ 2, ส่วนที่ 3-4)
   const isStep4InitialMount = useRef(true);
   useEffect(() => {
     if (isStep4InitialMount.current) {
@@ -1256,18 +1328,23 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     }
 
     const hasAnyContent = Boolean(
+      aiPromptInput.trim() ||
       propProjectName.trim() ||
       propTargetAudience.trim() ||
       propTargetArea.trim() ||
       propProposalDetails.trim() ||
       propActivityPlan.trim() ||
-      propBehavioralKpi.trim()
+      propBehavioralKpi.trim() ||
+      fullProposalText.trim() ||
+      selectedGrantAgency?.id
     );
 
     if (!hasAnyContent) return;
+    userClearedFormRef.current = false;
 
     const timer = setTimeout(() => {
       saveStep4Draft(province, regFirstName, regLastName, {
+        aiPromptInput,
         projectName: propProjectName,
         targetVirtue: propTargetVirtue,
         targetAudience: propTargetAudience,
@@ -1276,6 +1353,9 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
         activityPlan: propActivityPlan,
         behavioralKpi: propBehavioralKpi,
         challengeTopic: hackathonChallenge,
+        selectedGrantAgencyId: selectedGrantAgency?.id || null,
+        fullProposalText,
+        isFullProposalSectionOpen: isFullProposalSectionOpen || fullProposalText.trim().length > 0,
         lastAiGeneratedSnapshot
       });
       const now = new Date();
@@ -1287,6 +1367,8 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     province,
     regFirstName,
     regLastName,
+    hackathonChallenge,
+    aiPromptInput,
     propProjectName,
     propTargetVirtue,
     propTargetAudience,
@@ -1294,6 +1376,9 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     propProposalDetails,
     propActivityPlan,
     propBehavioralKpi,
+    selectedGrantAgency,
+    fullProposalText,
+    isFullProposalSectionOpen,
     lastAiGeneratedSnapshot
   ]);
 
@@ -1326,6 +1411,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
         saveAiSnapshot(updatedSnap);
       }
       saveStep4Draft(province, regFirstName, regLastName, {
+        aiPromptInput,
         projectName: pickedTitle,
         targetVirtue: propTargetVirtue,
         targetAudience: propTargetAudience,
@@ -1333,6 +1419,10 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
         proposalDetails: propProposalDetails,
         activityPlan: propActivityPlan,
         behavioralKpi: propBehavioralKpi,
+        challengeTopic: hackathonChallenge,
+        selectedGrantAgencyId: selectedGrantAgency?.id || null,
+        fullProposalText,
+        isFullProposalSectionOpen,
         lastAiGeneratedSnapshot: updatedSnap
       });
       const nowTitle = new Date();
@@ -1350,6 +1440,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       if (!confirmClear) return;
     }
 
+    userClearedFormRef.current = true;
     setPropProjectName('');
     setPropTargetVirtue(selectedWeaknessVirtues[0] || 'พอเพียง');
     setPropTargetAudience('');
@@ -1357,6 +1448,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     setPropProposalDetails('');
     setPropActivityPlan('');
     setPropBehavioralKpi('');
+    evalCacheMemoryRef.current = [];
     setPreCheckClickCount(0);
     setPreCheckResult(null);
     setSuggestedTitles([]);
@@ -1409,6 +1501,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       };
       saveAiSnapshot(updatedStratSnap);
       saveStep4Draft(province, regFirstName, regLastName, {
+        aiPromptInput,
         projectName: propProjectName,
         targetVirtue: propTargetVirtue,
         targetAudience: propTargetAudience,
@@ -1416,6 +1509,10 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
         proposalDetails: generated,
         activityPlan: propActivityPlan,
         behavioralKpi: propBehavioralKpi,
+        challengeTopic: hackathonChallenge,
+        selectedGrantAgencyId: selectedGrantAgency?.id || null,
+        fullProposalText,
+        isFullProposalSectionOpen,
         lastAiGeneratedSnapshot: updatedStratSnap
       });
       const nowStrat = new Date();
@@ -1525,24 +1622,18 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
   const [isPreCheckModalOpen, setIsPreCheckModalOpen] = useState<boolean>(false);
   const [isPreChecking, setIsPreChecking] = useState<boolean>(false);
   const [preCheckResult, setPreCheckResult] = useState<PreSubmissionEvaluationResult | null>(null);
+  // In-memory fallback cache (สูงสุด 5 รอบล่าสุด) กรณี browser storage เต็มหรือถูกปิดใช้งาน
+  const evalCacheMemoryRef = useRef<TempEvaluationSnapshot[]>([]);
   const [latestCriteriaRecord, setLatestCriteriaRecord] = useState<PilotHackathonCriteriaRecord | null>(null);
   const [isAiPromptEmptyModalOpen, setIsAiPromptEmptyModalOpen] = useState<boolean>(false);
   const [isSubmittingDirectProject, setIsSubmittingDirectProject] = useState<boolean>(false);
 
-  // ส่วนที่ 3 (แหล่งทุนภาครัฐ) และ ส่วนที่ 4 (ข้อเสนอโครงการฉบับสมบูรณ์ขอทุนรัฐ)
-  const [isFullProposalSectionOpen, setIsFullProposalSectionOpen] = useState<boolean>(false);
-  const [fullProposalText, setFullProposalText] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem(`mdc_full_grant_proposal_v1_${province}`) || '';
-    }
-    return '';
-  });
+  // ส่วนที่ 3 (แหล่งทุนภาครัฐ) และ ส่วนที่ 4 (ข้อเสนอโครงการฉบับสมบูรณ์ขอทุนรัฐ) — state การสร้าง/ส่งออกไฟล์
   const [isGeneratingFullProposal, setIsGeneratingFullProposal] = useState<boolean>(false);
   const [fullProposalSource, setFullProposalSource] = useState<'llm_api' | 'template' | null>(null);
   const [fullProposalModelName, setFullProposalModelName] = useState<string>('');
   const [fullProposalWebStatus, setFullProposalWebStatus] = useState<'live_web' | 'cached_web' | 'curated_fallback' | null>(null);
   const [fullProposalWebNote, setFullProposalWebNote] = useState<string>('');
-  const [selectedGrantAgency, setSelectedGrantAgency] = useState<GovGrantAgencyItem | null>(null);
   const [isFullProposalCopied, setIsFullProposalCopied] = useState<boolean>(false);
   const [isExportingDocx, setIsExportingDocx] = useState<boolean>(false);
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
@@ -1550,16 +1641,13 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
   const [exportAllPdfProgress, setExportAllPdfProgress] = useState<{ current: number; total: number } | null>(null);
   const fullProposalSectionRef = useRef<HTMLDivElement | null>(null);
 
+  const prevFullProposalProvinceRef = useRef<string>(province);
   useEffect(() => {
-    setIsFullProposalSectionOpen(false);
-    setSelectedGrantAgency(null);
+    if (prevFullProposalProvinceRef.current === province) return;
+    prevFullProposalProvinceRef.current = province;
+    evalCacheMemoryRef.current = [];
     setFullProposalWebStatus(null);
     setFullProposalWebNote('');
-    if (typeof window !== 'undefined') {
-      setFullProposalText(localStorage.getItem(`mdc_full_grant_proposal_v1_${province}`) || '');
-    } else {
-      setFullProposalText('');
-    }
   }, [province]);
 
   useEffect(() => {
@@ -1610,6 +1698,23 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       setFullProposalModelName(result.modelName);
       setFullProposalWebStatus(result.agencyWebFetchStatus || null);
       setFullProposalWebNote(result.agencyWebFetchNote || '');
+      saveStep4Draft(province, regFirstName, regLastName, {
+        aiPromptInput,
+        projectName: propProjectName,
+        targetVirtue: propTargetVirtue,
+        targetAudience: propTargetAudience,
+        targetArea: propTargetArea,
+        proposalDetails: propProposalDetails,
+        activityPlan: propActivityPlan,
+        behavioralKpi: propBehavioralKpi,
+        challengeTopic: hackathonChallenge,
+        selectedGrantAgencyId: activeAgency?.id || null,
+        fullProposalText: result.text,
+        isFullProposalSectionOpen: true,
+        lastAiGeneratedSnapshot
+      });
+      const nowFullProp = new Date();
+      setStep4AutoSavedTime(nowFullProp.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     } catch (err) {
       console.error('handleWriteFullProposal error:', err);
     } finally {
@@ -2195,8 +2300,9 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       };
       saveAiSnapshot(initialAiSnap);
 
-      // บันทึกร่างโครงการลง Storage ของ Session ผู้ใช้ทันที
+      // บันทึกร่างโครงการลง Storage ของ Session ผู้ใช้ทันที (ครบทุกส่วนของขั้นที่ 4)
       saveStep4Draft(province, regFirstName, regLastName, {
+        aiPromptInput: promptInput || aiPromptInput,
         projectName: stripProvinceFromProjectTitle(idea.projectName || ''),
         targetVirtue: idea.targetMoralVirtue ? (idea.targetMoralVirtue.includes('วินัย') ? 'วินัย' : idea.targetMoralVirtue) : 'พอเพียง',
         targetAudience: idea.targetAudience || '',
@@ -2205,6 +2311,9 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
         activityPlan: idea.activityPlan || '',
         behavioralKpi: idea.behavioralKpi || '',
         challengeTopic: resolvedChallenge,
+        selectedGrantAgencyId: selectedGrantAgency?.id || null,
+        fullProposalText,
+        isFullProposalSectionOpen,
         lastAiGeneratedSnapshot: initialAiSnap
       });
       const nowIdea = new Date();
@@ -2212,6 +2321,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
 
       // ล้างประวัติการตรวจคะแนนก่อนหน้าทั้งหมดเมื่อให้ AI คิดโครงการใหม่ เพื่อให้การตรวจรอบถัดไปเริ่มนับตั้งแต่ครั้งที่ 1 ใหม่ (และเก็บ 5 ครั้งล่าสุดไว้เทียบ)
       clearTempEvaluationHistory(province);
+      evalCacheMemoryRef.current = [];
       setPreCheckClickCount(0);
       setPreCheckResult(null);
 
@@ -2273,6 +2383,78 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       return;
     }
 
+    const candFirst = regFirstName.trim();
+    const candLast = regLastName.trim();
+    const evaluatedProjectPayload = {
+      projectName: propProjectName,
+      targetMoralVirtue: propTargetVirtue || research.weaknessVirtue,
+      targetArea: propTargetArea || `จ.${province}`,
+      targetAudience: propTargetAudience || 'ประชาชนในพื้นที่',
+      proposalDetails: propProposalDetails,
+      activityPlan: propActivityPlan || 'กลไกการมีส่วนร่วมของ 3 ระดับ',
+      behavioralKpi: propBehavioralKpi || 'ร้อยละพฤติกรรมเชิงบวกที่เพิ่มขึ้นอย่างเป็นรูปธรรม',
+      challengeTopic: hackathonChallenge,
+      proposerName: regFullName || `${candFirst} ${candLast}`.trim() || 'ผู้ร่วมกิจกรรม Hackathon',
+      proposerFirstName: candFirst || undefined,
+      proposerLastName: candLast || undefined,
+      proposerPosition: regPosition || undefined,
+      proposerAgency: regAgency || `เครือข่ายคุณธรรม จ.${province}`,
+      proposerLevel: regLevel,
+      aiDraftSnapshot: aiDraftSnapshotRef.current || lastAiGeneratedSnapshot || (() => {
+        try {
+          const s = typeof window !== 'undefined' ? sessionStorage.getItem('last_ai_generated_snapshot') : null;
+          return s ? JSON.parse(s) : null;
+        } catch { return null; }
+      })() || undefined
+    };
+
+    // ตรวจสอบ Cache ก่อนส่งไปถาม AI: หากข้อมูลส่วนที่ 2 ทั้ง 7 ช่อง + โจทย์ความท้าทาย ไม่ได้มีการเปลี่ยนแปลงจากรอบล่าสุดหรือ 5 รอบล่าสุด ให้แสดงผลจาก Cache ทันที
+    let cachedLookup = findCachedPreSubmissionEvaluation(province, evaluatedProjectPayload, hackathonChallenge);
+    if (!cachedLookup && evalCacheMemoryRef.current.length > 0) {
+      const normChallenge = normalizeProposalText(hackathonChallenge);
+      for (let i = evalCacheMemoryRef.current.length - 1; i >= 0; i--) {
+        const memSnap = evalCacheMemoryRef.current[i];
+        if (
+          memSnap?.fullEvaluationResult &&
+          normalizeProposalText(memSnap.challengeTopic) === normChallenge &&
+          isProjectExactMatch(evaluatedProjectPayload, memSnap.projectData)
+        ) {
+          const matchedIter = memSnap.iteration || memSnap.fullEvaluationResult.iteration || 1;
+          cachedLookup = {
+            matchedIteration: matchedIter,
+            cachedAt: memSnap.timestamp,
+            result: {
+              ...memSnap.fullEvaluationResult,
+              iteration: matchedIter,
+              finalScore: memSnap.finalScore ?? memSnap.fullEvaluationResult.finalScore,
+              previousSnapshot: i > 0 ? evalCacheMemoryRef.current[i - 1] : undefined,
+              historySnapshots: [...evalCacheMemoryRef.current],
+              fromCache: true,
+              cachedAt: memSnap.timestamp,
+              cachedFromIteration: matchedIter
+            }
+          };
+          break;
+        }
+      }
+    }
+
+    if (cachedLookup) {
+      // อัปเดตสถานะชื่อผู้ส่งซ้ำแบบเรียลไทม์เผื่อมีการส่งโครงการระหว่างรอบ โดยไม่ส่งถาม AI และไม่นับรอบเพิ่ม
+      const dupCheck = checkDuplicateSubmitter(candFirst, candLast, allProjects);
+      setPreCheckResult({
+        ...cachedLookup.result,
+        isDuplicateSubmitter: dupCheck.isDuplicate,
+        existingProjectName: dupCheck.existingProject?.projectName,
+        fromCache: true,
+        cachedAt: cachedLookup.cachedAt,
+        cachedFromIteration: cachedLookup.matchedIteration
+      });
+      setIsPreChecking(false);
+      setIsPreCheckModalOpen(true);
+      return;
+    }
+
     setIsPreChecking(true);
     setIsPreCheckModalOpen(true);
 
@@ -2308,31 +2490,6 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     const prevSnap = getLatestTempSnapshot(province);
 
     try {
-      const candFirst = regFirstName.trim();
-      const candLast = regLastName.trim();
-      const evaluatedProjectPayload = {
-        projectName: propProjectName,
-        targetMoralVirtue: propTargetVirtue || research.weaknessVirtue,
-        targetArea: propTargetArea || `จ.${province}`,
-        targetAudience: propTargetAudience || 'ประชาชนในพื้นที่',
-        proposalDetails: propProposalDetails,
-        activityPlan: propActivityPlan || 'กลไกการมีส่วนร่วมของ 3 ระดับ',
-        behavioralKpi: propBehavioralKpi || 'ร้อยละพฤติกรรมเชิงบวกที่เพิ่มขึ้นอย่างเป็นรูปธรรม',
-        challengeTopic: hackathonChallenge,
-        proposerName: regFullName || `${candFirst} ${candLast}`.trim() || 'ผู้ร่วมกิจกรรม Hackathon',
-        proposerFirstName: candFirst || undefined,
-        proposerLastName: candLast || undefined,
-        proposerPosition: regPosition || undefined,
-        proposerAgency: regAgency || `เครือข่ายคุณธรรม จ.${province}`,
-        proposerLevel: regLevel,
-        aiDraftSnapshot: aiDraftSnapshotRef.current || lastAiGeneratedSnapshot || (() => {
-          try {
-            const s = typeof window !== 'undefined' ? sessionStorage.getItem('last_ai_generated_snapshot') : null;
-            return s ? JSON.parse(s) : null;
-          } catch { return null; }
-        })() || undefined
-      };
-
       // ประเมินข้อเสนอโครงการด้วย OpenRouter LLM (พร้อมระบบ 4 เสาหลัก, Safety Invariants & Fallback อัตโนมัติ)
       const result = await evaluatePreSubmissionWithOpenRouterLlm(
         evaluatedProjectPayload,
@@ -2344,8 +2501,9 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
         prevSnap,
         history
       );
+      result.fromCache = false;
 
-      // บันทึก/อัปเดตลงใน 5-Revision History Ring Buffer
+      // บันทึก/อัปเดตลงใน 5-Revision History Ring Buffer (พร้อมเก็บผลฉบับเต็มแบบกระชับไว้ใน Cache)
       const nextIteration = (prevSnap?.iteration || 0) + 1;
       const newSnap: TempEvaluationSnapshot = {
         iteration: nextIteration,
@@ -2364,10 +2522,15 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
         summaryHighlights: result.evaluatedDimensions.map(d => d.virtueName),
         diffAnalysis: result.diffAnalysis,
         feasibilityAssessment: result.feasibilityAssessment,
-        standoutVirtueAnalysis: result.standoutVirtueAnalysis
+        standoutVirtueAnalysis: result.standoutVirtueAnalysis,
+        fullEvaluationResult: createCompactCachedEvaluationResult(result)
       };
-      
+
       const updatedHistory = pushTempEvaluationSnapshot(province, newSnap, hackathonChallenge);
+      evalCacheMemoryRef.current = [
+        ...evalCacheMemoryRef.current.filter(s => s.iteration !== newSnap.iteration),
+        newSnap
+      ].slice(-5);
       result.historySnapshots = updatedHistory.snapshots;
 
       setPreCheckResult(result);
@@ -2393,6 +2556,92 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
   const latestCheckedSnapshot = useMemo(() => {
     return getLatestTempSnapshot(province);
   }, [province, preCheckResult, preCheckClickCount, isPreChecking, allProjects.length]);
+
+  // ตรวจสอบว่าผู้ลงทะเบียนคนปัจจุบันได้ส่งโครงการไปแล้วในจังหวัดนี้หรือไม่ (จาก PostgreSQL / allProjects)
+  const submittedProjectByCurrentUser = useMemo(() => {
+    const dup = checkDuplicateSubmitter(regFirstName, regLastName, allProjects);
+    return dup.isDuplicate && dup.existingProject ? dup.existingProject : null;
+  }, [regFirstName, regLastName, allProjects]);
+
+  // Auto-Restore Fallback จาก PostgreSQL: หากเปิดจากเครื่อง/เบราว์เซอร์ใหม่ที่ยังไม่มี localStorage draft แต่เคยส่งโครงการแล้ว
+  // ให้ดึงข้อมูลส่วนที่ 2 + โจทย์ความท้าทายของโครงการที่เคยส่งมาเติมลง text input ให้อัตโนมัติเพื่อให้กลับมาดูได้ตลอดเวลา
+  useEffect(() => {
+    if (!submittedProjectByCurrentUser || userClearedFormRef.current) return;
+    if (restoredFromDbProjectIdRef.current === submittedProjectByCurrentUser.id) return;
+
+    const existingDraft = loadStep4Draft(province, regFirstName, regLastName);
+    const hasLocalDraftContent = Boolean(
+      existingDraft && (
+        existingDraft.projectName?.trim() ||
+        existingDraft.proposalDetails?.trim() ||
+        existingDraft.activityPlan?.trim() ||
+        existingDraft.behavioralKpi?.trim()
+      )
+    );
+    const hasCurrentInputContent = Boolean(
+      propProjectName.trim() ||
+      propProposalDetails.trim() ||
+      propActivityPlan.trim() ||
+      propBehavioralKpi.trim()
+    );
+
+    if (hasLocalDraftContent || hasCurrentInputContent) {
+      restoredFromDbProjectIdRef.current = submittedProjectByCurrentUser.id;
+      return;
+    }
+
+    const restoredVirtue = submittedProjectByCurrentUser.targetMoralVirtue
+      ? (submittedProjectByCurrentUser.targetMoralVirtue.includes('วินัย') ? 'วินัย' : submittedProjectByCurrentUser.targetMoralVirtue)
+      : (research.weaknessVirtue || 'พอเพียง');
+
+    setPropProjectName(submittedProjectByCurrentUser.projectName || '');
+    setPropTargetVirtue(restoredVirtue);
+    setPropTargetAudience(submittedProjectByCurrentUser.targetAudience || '');
+    setPropTargetArea(submittedProjectByCurrentUser.targetArea || '');
+    setPropProposalDetails(submittedProjectByCurrentUser.proposalDetails || '');
+    setPropActivityPlan(submittedProjectByCurrentUser.activityPlan || '');
+    setPropBehavioralKpi(submittedProjectByCurrentUser.behavioralKpi || '');
+    if (submittedProjectByCurrentUser.challengeTopic?.trim()) {
+      setHackathonChallenge(submittedProjectByCurrentUser.challengeTopic);
+    }
+
+    saveStep4Draft(province, regFirstName, regLastName, {
+      aiPromptInput,
+      projectName: submittedProjectByCurrentUser.projectName || '',
+      targetVirtue: restoredVirtue,
+      targetAudience: submittedProjectByCurrentUser.targetAudience || '',
+      targetArea: submittedProjectByCurrentUser.targetArea || '',
+      proposalDetails: submittedProjectByCurrentUser.proposalDetails || '',
+      activityPlan: submittedProjectByCurrentUser.activityPlan || '',
+      behavioralKpi: submittedProjectByCurrentUser.behavioralKpi || '',
+      challengeTopic: submittedProjectByCurrentUser.challengeTopic || hackathonChallenge,
+      selectedGrantAgencyId: selectedGrantAgency?.id || null,
+      fullProposalText,
+      isFullProposalSectionOpen: isFullProposalSectionOpen || fullProposalText.trim().length > 0,
+      submittedProjectId: submittedProjectByCurrentUser.id,
+      submittedAt: submittedProjectByCurrentUser.createdAt || new Date().toISOString(),
+      lastAiGeneratedSnapshot
+    });
+    const nowRestored = new Date();
+    setStep4AutoSavedTime(nowRestored.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    restoredFromDbProjectIdRef.current = submittedProjectByCurrentUser.id;
+  }, [
+    submittedProjectByCurrentUser,
+    province,
+    regFirstName,
+    regLastName,
+    propProjectName,
+    propProposalDetails,
+    propActivityPlan,
+    propBehavioralKpi,
+    research.weaknessVirtue,
+    aiPromptInput,
+    hackathonChallenge,
+    selectedGrantAgency,
+    fullProposalText,
+    isFullProposalSectionOpen,
+    lastAiGeneratedSnapshot
+  ]);
 
   // Submit Logic (shared between Step 4 Submit, Direct Submit button, and PreCheck Confirm Submit)
   const doSubmitProject = async (
@@ -2463,9 +2712,48 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
       customEval
     );
 
-    clearTempEvaluationHistory(province);
-    setPreCheckResult(null);
-    setPreCheckClickCount(0);
+    // บันทึกข้อมูลเดิมในทุกส่วนของขั้นที่ 4 เก็บไว้ถาวรใน localStorage (ไม่ล้างฟอร์มและไม่ล้างประวัติ/Cache คะแนน)
+    // เพื่อให้ผู้ใช้สามารถย้อนกลับมาดูข้อมูลใน text input หรือเขียนโครงการฉบับสมบูรณ์ขอทุนรัฐ (ส่วนที่ 3-4) ต่อได้ตลอดเวลา
+    const persistedTargetVirtue = projectOverride?.targetMoralVirtue ?? (propTargetVirtue || research.weaknessVirtue);
+    const persistedTargetAudience = projectOverride?.targetAudience ?? propTargetAudience;
+    const persistedTargetArea = projectOverride?.targetArea ?? propTargetArea;
+    const persistedProposalDetails = projectOverride?.proposalDetails ?? propProposalDetails;
+    const persistedActivityPlan = projectOverride?.activityPlan ?? propActivityPlan;
+    const persistedBehavioralKpi = projectOverride?.behavioralKpi ?? propBehavioralKpi;
+    const persistedChallengeTopic = projectOverride?.challengeTopic ?? hackathonChallenge;
+
+    if (projectOverride) {
+      setPropProjectName(effectiveProjectName);
+      setPropTargetVirtue(persistedTargetVirtue);
+      setPropTargetAudience(persistedTargetAudience);
+      setPropTargetArea(persistedTargetArea);
+      setPropProposalDetails(persistedProposalDetails);
+      setPropActivityPlan(persistedActivityPlan);
+      setPropBehavioralKpi(persistedBehavioralKpi);
+      if (persistedChallengeTopic) setHackathonChallenge(persistedChallengeTopic);
+    }
+
+    userClearedFormRef.current = false;
+    restoredFromDbProjectIdRef.current = created.id;
+    saveStep4Draft(province, regFirstName, regLastName, {
+      aiPromptInput,
+      projectName: effectiveProjectName,
+      targetVirtue: persistedTargetVirtue,
+      targetAudience: persistedTargetAudience,
+      targetArea: persistedTargetArea,
+      proposalDetails: persistedProposalDetails,
+      activityPlan: persistedActivityPlan,
+      behavioralKpi: persistedBehavioralKpi,
+      challengeTopic: persistedChallengeTopic,
+      selectedGrantAgencyId: selectedGrantAgency?.id || null,
+      fullProposalText,
+      isFullProposalSectionOpen: isFullProposalSectionOpen || fullProposalText.trim().length > 0,
+      submittedProjectId: created.id,
+      submittedAt: created.createdAt || new Date().toISOString(),
+      lastAiGeneratedSnapshot
+    });
+    const savedOnSubmitTime = new Date();
+    setStep4AutoSavedTime(savedOnSubmitTime.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
 
     if (!dbResult.success) {
       alert(`คำเตือน: บันทึกโครงการลง PostgreSQL (DB-MDC) ไม่สำเร็จ: ${dbResult.error || 'กรุณาตรวจสอบการเชื่อมต่อ'}`);
@@ -2490,9 +2778,8 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
     setScoreboardFilterTab('all');
     setDashboardViewMode('submitted_only');
     setCurrentStep(5);
-    handleClearSection2Form(true);
-    setSubmitFeedback(`🚀 โครงการ "${created.projectName}" บันทึกลงฐานข้อมูล PostgreSQL (DB-MDC) และส่งเข้าสู่ Hackathon เรียบร้อยแล้ว! (คะแนนประเมิน AI: ${created.aiScore}/100)`);
-    setTimeout(() => setSubmitFeedback(null), 5000);
+    setSubmitFeedback(`🚀 โครงการ "${created.projectName}" บันทึกลงฐานข้อมูล PostgreSQL (DB-MDC) และส่งเข้าสู่ Hackathon เรียบร้อยแล้ว! (คะแนนประเมิน AI: ${created.aiScore}/100) — ข้อมูลในขั้นที่ 4 ยังถูกบันทึกเก็บไว้ให้กลับมาดูได้ตลอดเวลา`);
+    setTimeout(() => setSubmitFeedback(null), 6000);
   };
 
   // Handle Navigate to Submitted Projects Summary View from Post-Submission Dialog
@@ -4991,6 +5278,25 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
                 <span style={{ fontSize: '15.5px', color: '#64748b' }}>
                   กลุ่ม: <strong>{coffeeGroups.find((g) => g.key === selectedGroup)?.name || selectedGroup}</strong>
                 </span>
+                {submittedProjectByCurrentUser && (
+                  <span
+                    style={{
+                      fontSize: '12.5px',
+                      color: '#047857',
+                      background: '#d1fae5',
+                      border: '1px solid #34d399',
+                      padding: '3px 10px',
+                      borderRadius: '999px',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}
+                    title="โครงการของคุณถูกส่งเข้าสู่ระบบแล้ว แต่ข้อมูลในทุกส่วนของขั้นที่ 4 ยังคงถูกบันทึกเก็บไว้ให้กลับมาดูได้ตลอดเวลา"
+                  >
+                    <span>✓ ส่งโครงการแล้ว</span>
+                  </span>
+                )}
                 {step4AutoSavedTime && (
                   <span
                     style={{
@@ -5005,9 +5311,9 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
                       alignItems: 'center',
                       gap: '4px'
                     }}
-                    title="ระบบทำการบันทึกแบบร่างโครงการในเครื่องของคุณอัตโนมัติ"
+                    title="ระบบทำการบันทึกข้อมูลขั้นที่ 4 ในเครื่องของคุณอัตโนมัติ (สามารถกลับมาดูในช่องกรอกข้อมูลได้ตลอดเวลา)"
                   >
-                    <span>💾 ร่างอัตโนมัติ ({step4AutoSavedTime})</span>
+                    <span>💾 บันทึกเก็บไว้แล้ว ({step4AutoSavedTime})</span>
                   </span>
                 )}
                 <button
@@ -5022,43 +5328,44 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
               </div>
             </div>
 
-            {/* แจ้งเตือนกรณีตรวจพบว่าชื่อ-นามสกุลเคยส่งโครงการแล้ว (จำกัดสิทธิ์ 1 คนต่อ 1 โครงการ) */}
-            {(() => {
-              const dupCheck = checkDuplicateSubmitter(regFirstName, regLastName, allProjects);
-              if (dupCheck.isDuplicate && dupCheck.existingProject) {
-                return (
-                  <div
-                    id="duplicate-submitter-warning-banner"
-                    style={{
-                      backgroundColor: '#fef2f2',
-                      border: '2px solid #ef4444',
-                      borderRadius: '12px',
-                      padding: '14px 18px',
-                      color: '#991b1b',
-                      marginTop: '12px',
-                      marginBottom: '16px',
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: '12px',
-                      animation: 'fadeIn 0.25s ease-out'
-                    }}
-                  >
-                    <span style={{ fontSize: '24px', lineHeight: 1 }}>⛔</span>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: '15.5px', fontWeight: 800 }}>
-                        คุณ {regFirstName} {regLastName} ได้เคยส่งโครงการแล้วในระบบ
-                      </div>
-                      <div style={{ fontSize: '13px', marginTop: '4px', color: '#b91c1c', lineHeight: 1.5 }}>
-                        โครงการที่เคยส่ง: <strong>"{dupCheck.existingProject.projectName}"</strong> (คะแนน: {dupCheck.existingProject.aiScore} คะแนน)
-                        <br />
-                        🔒 <strong>กติกาการแข่งขัน:</strong> แต่ละคนส่งได้แค่หนึ่งโครงการถ้าส่งแล้วส่งอีกไม่ได้
-                      </div>
-                    </div>
+            {/* แสดงสถานะเมื่อผู้ลงทะเบียนเคยส่งโครงการเข้าสู่ระบบแล้ว พร้อมยืนยันว่าข้อมูลเดิมยังคงถูกบันทึกไว้ให้กลับมาดู/คัดลอก/เขียนโครงการฉบับสมบูรณ์ต่อได้ */}
+            {submittedProjectByCurrentUser && (
+              <div
+                id="duplicate-submitter-warning-banner"
+                style={{
+                  background: 'linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%)',
+                  border: '1.5px solid #10b981',
+                  borderRadius: '12px',
+                  padding: '14px 18px',
+                  color: '#065f46',
+                  marginTop: '12px',
+                  marginBottom: '16px',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '12px',
+                  animation: 'fadeIn 0.25s ease-out'
+                }}
+              >
+                <span style={{ fontSize: '22px', lineHeight: 1.1 }}>✅</span>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: '15.5px', fontWeight: 800, color: '#065f46' }}>
+                    ส่งโครงการเข้าสู่ระบบเรียบร้อยแล้ว — ข้อมูลเดิมในทุกส่วนของขั้นที่ 4 ยังคงถูกบันทึกเก็บไว้ให้กลับมาดูได้ตลอดเวลา
                   </div>
-                );
-              }
-              return null;
-            })()}
+                  <div style={{ fontSize: '13.5px', marginTop: '4px', color: '#0f172a', lineHeight: 1.55 }}>
+                    ผู้ส่ง: <strong>คุณ {regFirstName} {regLastName}</strong> | โครงการที่ส่งแล้ว:{' '}
+                    <strong>&ldquo;{submittedProjectByCurrentUser.projectName}&rdquo;</strong> (คะแนน: {submittedProjectByCurrentUser.aiScore} คะแนน)
+                    <br />
+                    <span style={{ color: '#047857' }}>
+                      💡 คุณสามารถกลับมาดู คัดลอกข้อความ หรือเขียนข้อเสนอโครงการฉบับสมบูรณ์ขอทุนรัฐ (ส่วนที่ 3–4) และส่งออก Word/PDF ต่อได้ตามปกติ
+                    </span>
+                    <br />
+                    <span style={{ color: '#b91c1c', fontWeight: 600 }}>
+                      🔒 กติกาการแข่งขัน: แต่ละคนส่งได้ 1 โครงการ (ไม่สามารถส่งโครงการซ้ำเข้าระบบได้อีก)
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* แถบข้อมูลผู้เสนอโครงการ (field ชื่อ และ field นามสกุล) */}
             <div
@@ -5331,9 +5638,9 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
           </form>
 
           {/* =================================================================
-              ส่วนที่ 3: ข้อมูลหน่วยงานรัฐที่ให้ทุนสำหรับการขอโครงการ (แสดงเมื่อเคยตรวจคะแนนแล้ว)
+              ส่วนที่ 3: ข้อมูลหน่วยงานรัฐที่ให้ทุนสำหรับการขอโครงการ (แสดงเมื่อเคยตรวจคะแนนแล้ว ส่งโครงการแล้ว หรือมีร่างส่วนที่ 4)
               ================================================================= */}
-          {(latestCheckedSnapshot || isFullProposalSectionOpen) && (
+          {(latestCheckedSnapshot || isFullProposalSectionOpen || Boolean(fullProposalText.trim()) || Boolean(submittedProjectByCurrentUser)) && (
             <div id="hackathon-section-3-gov-grants" className="gov-grant-directory-card">
               <div>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '999px', background: '#0f172a', color: '#ffffff', fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>
@@ -5986,6 +6293,7 @@ export const PilotRegionalActivityView: React.FC<PilotRegionalActivityViewProps>
         isAdmin={isAdmin}
         onResetHistory={() => {
           clearTempEvaluationHistory(province);
+          evalCacheMemoryRef.current = [];
           setPreCheckClickCount(0);
           setPreCheckResult(null);
           setIsPreCheckModalOpen(false);

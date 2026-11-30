@@ -27,7 +27,8 @@ import {
   Sprout,
   Scale,
   Heart,
-  HeartHandshake
+  HeartHandshake,
+  Zap
 } from 'lucide-react';
 import {
   type PreSubmissionEvaluationResult,
@@ -620,6 +621,104 @@ export const PreSubmissionEvaluationModal: React.FC<PreSubmissionEvaluationModal
                         </div>
                       );
                     })}
+                  </div>
+                </div>
+              )}
+
+              {/* Cache Hit Indicator Banner (แสดงเมื่อดึงคะแนนจาก Cache โดยไม่ส่งไปถาม AI ใหม่) */}
+              {evaluationResult.fromCache && (
+                <div
+                  className="precheck-cache-banner"
+                  style={{
+                    padding: '14px 18px',
+                    borderRadius: '12px',
+                    background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
+                    border: '1.5px solid #38bdf8',
+                    boxShadow: '0 2px 8px rgba(14, 165, 233, 0.12)',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '12px',
+                    marginBottom: '14px'
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '10px',
+                      background: '#0284c7',
+                      color: '#ffffff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      marginTop: '2px'
+                    }}
+                  >
+                    <Zap size={18} />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '8px',
+                        marginBottom: '4px'
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontFamily: "'Kanit', sans-serif",
+                          fontSize: '16.5px',
+                          fontWeight: 800,
+                          color: '#0369a1'
+                        }}
+                      >
+                        ⚡ แสดงผลคะแนนเดิมจาก Cache (รอบที่ {evaluationResult.cachedFromIteration || evaluationResult.iteration || 1})
+                      </span>
+                      {evaluationResult.cachedAt && (
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            fontSize: '13.5px',
+                            fontWeight: 600,
+                            color: '#0369a1',
+                            background: 'rgba(255, 255, 255, 0.78)',
+                            border: '1px solid #bae6fd',
+                            borderRadius: '999px',
+                            padding: '2px 10px'
+                          }}
+                        >
+                          <Clock size={13} />
+                          <span>
+                            ตรวจไว้เมื่อ{' '}
+                            {new Date(evaluationResult.cachedAt).toLocaleTimeString('th-TH', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              second: '2-digit'
+                            })}{' '}
+                            น.
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: '15px',
+                        color: '#0c4a6e',
+                        lineHeight: 1.55
+                      }}
+                    >
+                      ข้อมูลในส่วนที่ 2 ทั้งหมดยังไม่มีการเปลี่ยนแปลงจากรอบที่{' '}
+                      <strong>{evaluationResult.cachedFromIteration || evaluationResult.iteration || 1}</strong>{' '}
+                      ระบบจึงดึงผลคะแนนเดิมมาแสดงทันทีโดย<strong>ไม่ต้องส่งข้อมูลไปถาม AI ใหม่</strong> และไม่นับรอบตรวจเพิ่ม
+                      (หากต้องการให้ AI ประเมินคะแนนใหม่ กรุณาปรับแก้ไขข้อมูลในส่วนที่ 2 อย่างน้อย 1 จุด)
+                    </p>
                   </div>
                 </div>
               )}

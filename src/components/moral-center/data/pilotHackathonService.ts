@@ -6246,6 +6246,7 @@ export interface TempEvaluationSnapshot {
   diffAnalysis?: ProposalDiffAnalysis; // การวิเคราะห์ความแตกต่างจากรอบก่อนหน้า
   feasibilityAssessment?: ProjectFeasibilityAssessment; // ผลการประเมินความเป็นไปได้และความสมจริงของโครงการ
   standoutVirtueAnalysis?: MoralVirtuesHighlightAnalysis; // ผลวิเคราะห์จุดเด่นในดัชนีคุณธรรม 5 ด้าน (โดดเด่นเป็นพิเศษ)
+  fullEvaluationResult?: PreSubmissionEvaluationResult; // ผลประเมินฉบับสมบูรณ์แบบกระชับสำหรับแสดงผลจาก Cache ทันทีเมื่อข้อมูลส่วนที่ 2 ไม่เปลี่ยนแปลง
 }
 
 export interface TempEvaluationHistory {
@@ -6534,8 +6535,8 @@ export function pushTempEvaluationSnapshot(
   }
 
   if (typeof window !== 'undefined') {
-    try {
-      const serialized = JSON.stringify(history);
+    const writeHistoryToStorage = (hist: TempEvaluationHistory) => {
+      const serialized = JSON.stringify(hist);
       sessionStorage.setItem(`${TEMP_EVALUATION_HISTORY_PREFIX}${norm}`, serialized);
       localStorage.setItem(`${TEMP_EVALUATION_HISTORY_PREFIX}${norm}`, serialized);
       if (norm === 'พระนครศรีอยุธยา') {
@@ -6547,12 +6548,117 @@ export function pushTempEvaluationSnapshot(
       if (norm === 'พระนครศรีอยุธยา') {
         saveTempEvaluationSnapshot('อยุธยา', snapshot);
       }
+    };
+
+    try {
+      writeHistoryToStorage(history);
     } catch (e) {
-      console.warn('Failed to save temp evaluation history:', e);
+      // Fallback when storage quota is tight: strip verbose markdownPromptSent from cached results and retry
+      try {
+        const compacted: TempEvaluationHistory = {
+          ...history,
+          snapshots: history.snapshots.map((s) =>
+            s.fullEvaluationResult
+              ? {
+                  ...s,
+                  fullEvaluationResult: {
+                    ...s.fullEvaluationResult,
+                    markdownPromptSent: ''
+                  }
+                }
+              : s
+          )
+        };
+        writeHistoryToStorage(compacted);
+      } catch (e2) {
+        console.warn('Failed to save temp evaluation history:', e, e2);
+      }
     }
   }
 
   return history;
+}
+
+/**
+ * สร้างสำเนาผลประเมินแบบกระชับสำหรับจัดเก็บใน Cache ของ TempEvaluationSnapshot
+ * ตัด historySnapshots และ previousSnapshot ออกเพื่อป้องกันข้อมูลซ้อนซ้ำขนาดใหญ่ใน storage
+ */
+export function createCompactCachedEvaluationResult(
+  result: PreSubmissionEvaluationResult
+): PreSubmissionEvaluationResult {
+  const {
+    historySnapshots: _ignoredHistory,
+    previousSnapshot: _ignoredPrevious,
+    fromCache: _ignoredFromCache,
+    cachedAt: _ignoredCachedAt,
+    cachedFromIteration: _ignoredCachedFromIteration,
+    ...rest
+  } = result;
+  return {
+    ...rest,
+    fromCache: false
+  };
+}
+
+export interface CachedPreSubmissionLookupResult {
+  result: PreSubmissionEvaluationResult;
+  matchedIteration: number;
+  cachedAt: string;
+}
+
+/**
+ * ค้นหาผลประเมินคะแนนเดิมจาก Cache (ครอบคลุมรอบล่าสุดและประวัติ 5 ครั้งล่าสุดของจังหวัดนั้น)
+ * จะ Hit Cache ก็ต่อเมื่อข้อมูลส่วนที่ 2 ทั้ง 7 ช่องและโจทย์ความท้าทาย (challengeTopic) เหมือนเดิมทุกประการ
+ */
+export function findCachedPreSubmissionEvaluation(
+  province: string = 'ส่วนกลาง',
+  projectData: {
+    projectName?: string;
+    targetMoralVirtue?: string;
+    targetArea?: string;
+    targetAudience?: string;
+    proposalDetails?: string;
+    activityPlan?: string;
+    behavioralKpi?: string;
+  },
+  challengeTopic: string = ''
+): CachedPreSubmissionLookupResult | null {
+  const norm = normalizeProvinceStorageKey(province);
+  const history = getTempEvaluationHistory(norm);
+  if (!history || !Array.isArray(history.snapshots) || history.snapshots.length === 0) {
+    return null;
+  }
+
+  const normalizedChallenge = normalizeProposalText(challengeTopic);
+
+  // ค้นหาจากรอบล่าสุดย้อนกลับไปหารอบเก่าสุด (ล่าสุดก่อน)
+  for (let i = history.snapshots.length - 1; i >= 0; i--) {
+    const snap = history.snapshots[i];
+    if (!snap || !snap.projectData || !snap.fullEvaluationResult) continue;
+
+    const snapChallenge = normalizeProposalText(snap.challengeTopic || history.challengeTopic || '');
+    const isChallengeMatch = normalizedChallenge === snapChallenge;
+    if (isChallengeMatch && isProjectExactMatch(projectData, snap.projectData)) {
+      const matchedIteration = snap.iteration || snap.fullEvaluationResult.iteration || 1;
+      const previousSnap = i > 0 ? history.snapshots[i - 1] : undefined;
+      return {
+        matchedIteration,
+        cachedAt: snap.timestamp || history.lastUpdated,
+        result: {
+          ...snap.fullEvaluationResult,
+          iteration: matchedIteration,
+          finalScore: snap.finalScore ?? snap.fullEvaluationResult.finalScore,
+          previousSnapshot: previousSnap,
+          historySnapshots: history.snapshots,
+          fromCache: true,
+          cachedAt: snap.timestamp || history.lastUpdated,
+          cachedFromIteration: matchedIteration
+        }
+      };
+    }
+  }
+
+  return null;
 }
 
 export function clearTempEvaluationHistory(province: string = 'ส่วนกลาง'): void {
@@ -6701,6 +6807,9 @@ export interface PreSubmissionEvaluationResult {
   modelName?: string; // ชื่อโมเดล AI ที่ใช้ประเมินผล (เช่น openai/gpt-4o-mini)
   openRouterLatencyMs?: number; // ความเร็ว latency ที่ใช้ในการประเมินผลผ่าน OpenRouter (ms)
   openRouterErrorReason?: string; // เหตุผลหรือข้อผิดพลาดกรณีที่ OpenRouter ไม่ทำงานหรือสลับไปใช้ Local Engine
+  fromCache?: boolean; // true หากดึงผลคะแนนเดิมจาก Cache โดยไม่ส่งไปถาม AI ใหม่
+  cachedAt?: string; // เวลาที่ผลประเมินใน Cache ถูกสร้างขึ้น (ISO timestamp)
+  cachedFromIteration?: number; // รอบการตรวจต้นฉบับที่ดึงผลจาก Cache มาแสดง
 }
 
 export const VIRTUE_KEY_NAME_MAP: Record<string, { key: string; name: string; title: string }> = {
