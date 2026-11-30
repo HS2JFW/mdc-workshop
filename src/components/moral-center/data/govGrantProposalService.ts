@@ -16,6 +16,12 @@ import {
 import { jsPDF } from 'jspdf';
 import { domToCanvas } from 'modern-screenshot';
 import {
+  applyThaiPdfTypographyStyle,
+  ensureThaiFontsLoaded,
+  getEmbeddedThaiFontCssText,
+  normalizeThaiForPdf
+} from '../utils/thaiPdfFontHelper';
+import {
   fetchOpenRouterWithBackoff,
   getStoredOpenRouterApiKey,
   getStoredOpenRouterModel,
@@ -1343,17 +1349,16 @@ export async function exportGrantProposalToPdf(
   stagingRoot.style.width = `${A4_WIDTH_PX}px`;
   stagingRoot.style.background = '#ffffff';
   stagingRoot.style.color = '#0f172a';
-  stagingRoot.style.fontFamily = "'Noto Sans Thai', 'Prompt', 'Kanit', sans-serif";
   stagingRoot.style.zIndex = '-1';
   stagingRoot.style.pointerEvents = 'none';
+  applyThaiPdfTypographyStyle(stagingRoot);
   document.body.appendChild(stagingRoot);
 
   try {
-    if (document.fonts?.ready) {
-      await document.fonts.ready;
-    }
+    await ensureThaiFontsLoaded();
+    const embeddedFontCss = await getEmbeddedThaiFontCssText();
 
-    const blocks = parseProposalDocumentBlocks(proposalContent);
+    const blocks = parseProposalDocumentBlocks(normalizeThaiForPdf(proposalContent));
 
     const createPageWrapper = (): { page: HTMLDivElement; body: HTMLDivElement } => {
       const page = document.createElement('div');
@@ -1366,7 +1371,7 @@ export async function exportGrantProposalToPdf(
       page.style.display = 'flex';
       page.style.flexDirection = 'column';
       page.style.justifyContent = 'space-between';
-      page.style.fontFamily = "'Noto Sans Thai', 'Prompt', 'Kanit', sans-serif";
+      applyThaiPdfTypographyStyle(page);
 
       const body = document.createElement('div');
       body.style.width = `${CONTENT_WIDTH_PX}px`;
@@ -1404,7 +1409,7 @@ export async function exportGrantProposalToPdf(
     headerBox.style.paddingBottom = '12px';
     headerBox.style.marginBottom = '14px';
 
-    const cleanHeaderTitle = (
+    const cleanHeaderTitle = normalizeThaiForPdf(
       projectTitle || 'ข้อเสนอโครงการฉบับสมบูรณ์เพื่อขอรับการสนับสนุนงบประมาณจากหน่วยงานภาครัฐ'
     ).trim();
     const titleFontSize =
@@ -1507,7 +1512,8 @@ export async function exportGrantProposalToPdf(
       }
 
       const p = document.createElement('div');
-      p.style.wordBreak = 'break-word';
+      p.style.wordBreak = 'normal';
+      p.style.overflowWrap = 'break-word';
 
       if (block.type === 'section') {
         p.style.margin = '12px 0 6px 0';
@@ -1589,7 +1595,8 @@ export async function exportGrantProposalToPdf(
 
       const canvas = await domToCanvas(page, {
         scale: renderScale,
-        backgroundColor: '#ffffff'
+        backgroundColor: '#ffffff',
+        font: embeddedFontCss ? { cssText: embeddedFontCss } : undefined
       });
       const imgData = canvas.toDataURL('image/jpeg', 0.9);
       canvas.width = 0;

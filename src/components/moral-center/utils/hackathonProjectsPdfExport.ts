@@ -5,6 +5,12 @@ import {
   formatBangkokSubmissionTime,
   getProposerLevelLabel
 } from '../data/pilotHackathonService';
+import {
+  applyThaiPdfTypographyStyle,
+  ensureThaiFontsLoaded,
+  getEmbeddedThaiFontCssText,
+  normalizeThaiForPdf
+} from './thaiPdfFontHelper';
 
 export interface ExportAllProjectsPdfOptions {
   province: string;
@@ -47,7 +53,7 @@ function buildScoreboardTableEl(
   table.style.borderCollapse = 'collapse';
   table.style.tableLayout = 'fixed';
   table.style.fontSize = '11px';
-  table.style.lineHeight = '1.42';
+  table.style.lineHeight = '1.55';
   table.style.marginTop = '4px';
 
   const colWidths = ['7%', '34%', '25%', '11%', '9%', '14%'];
@@ -97,7 +103,8 @@ function buildScoreboardTableEl(
       td.style.padding = '5px 5px';
       td.style.textAlign = align;
       td.style.verticalAlign = 'top';
-      td.style.wordBreak = 'break-word';
+      td.style.wordBreak = 'normal';
+      td.style.overflowWrap = 'break-word';
       return td;
     };
 
@@ -111,27 +118,27 @@ function buildScoreboardTableEl(
     const nameDiv = document.createElement('div');
     nameDiv.style.fontWeight = '700';
     nameDiv.style.color = '#0f172a';
-    nameDiv.textContent = item.project.projectName || '-';
+    nameDiv.textContent = normalizeThaiForPdf(item.project.projectName) || '-';
     tdName.appendChild(nameDiv);
     const grpDiv = document.createElement('div');
     grpDiv.style.fontSize = '9.5px';
     grpDiv.style.color = '#64748b';
     grpDiv.style.marginTop = '2px';
-    grpDiv.textContent = `${item.groupName} • คุณธรรม: ${item.project.targetMoralVirtue || '-'}`;
+    grpDiv.textContent = normalizeThaiForPdf(`${item.groupName} • คุณธรรม: ${item.project.targetMoralVirtue || '-'}`);
     tdName.appendChild(grpDiv);
     tr.appendChild(tdName);
 
     const tdProposer = makeTd('left');
     const proposerMain = document.createElement('div');
     proposerMain.style.fontWeight = '600';
-    proposerMain.textContent = item.project.proposerName || 'ผู้ร่วมกิจกรรม Hackathon';
+    proposerMain.textContent = normalizeThaiForPdf(item.project.proposerName) || 'ผู้ร่วมกิจกรรม Hackathon';
     tdProposer.appendChild(proposerMain);
     if (item.project.proposerAgency) {
       const agencySub = document.createElement('div');
       agencySub.style.fontSize = '9.5px';
       agencySub.style.color = '#64748b';
       agencySub.style.marginTop = '1px';
-      agencySub.textContent = item.project.proposerAgency;
+      agencySub.textContent = normalizeThaiForPdf(item.project.proposerAgency);
       tdProposer.appendChild(agencySub);
     }
     tr.appendChild(tdProposer);
@@ -144,9 +151,10 @@ function buildScoreboardTableEl(
 
     const tdTier = makeTd('center');
     const tierSpan = document.createElement('span');
-    tierSpan.textContent = item.tier.label;
+    tierSpan.textContent = normalizeThaiForPdf(item.tier.label);
     tierSpan.style.display = 'inline-block';
-    tierSpan.style.padding = '1px 6px';
+    tierSpan.style.padding = '2px 7px';
+    tierSpan.style.lineHeight = '1.45';
     tierSpan.style.borderRadius = '999px';
     tierSpan.style.fontSize = '9.5px';
     tierSpan.style.fontWeight = '700';
@@ -159,7 +167,7 @@ function buildScoreboardTableEl(
     const tdTime = makeTd('center');
     tdTime.style.fontSize = '9.5px';
     tdTime.style.color = '#475569';
-    tdTime.textContent = item.bangkokTime;
+    tdTime.textContent = normalizeThaiForPdf(item.bangkokTime);
     tr.appendChild(tdTime);
 
     tbody.appendChild(tr);
@@ -178,7 +186,7 @@ export async function exportAllHackathonProjectsToPdf(
   const { province, projects, groupNameMap = {}, onProgress } = options;
   if (!projects || projects.length === 0) return;
 
-  const cleanProvince = (province || 'พื้นที่นำร่อง').replace(/^จ\./, '').trim();
+  const cleanProvince = normalizeThaiForPdf((province || 'พื้นที่นำร่อง').replace(/^จ\./, '').trim());
   const sortedProjects = [...projects].sort(
     (a, b) => (Number(b.aiScore) || 0) - (Number(a.aiScore) || 0)
   );
@@ -189,7 +197,7 @@ export async function exportAllHackathonProjectsToPdf(
   const PAD_TOP = 40;
   const PAD_BOTTOM = 44;
   const CONTENT_WIDTH_PX = A4_WIDTH_PX - PAD_X * 2;
-  const MAX_CONTENT_HEIGHT_PX = A4_HEIGHT_PX - PAD_TOP - PAD_BOTTOM - 26;
+  const MAX_CONTENT_HEIGHT_PX = A4_HEIGHT_PX - PAD_TOP - PAD_BOTTOM - 28;
 
   const stagingRoot = document.createElement('div');
   stagingRoot.style.position = 'fixed';
@@ -198,15 +206,14 @@ export async function exportAllHackathonProjectsToPdf(
   stagingRoot.style.width = `${A4_WIDTH_PX}px`;
   stagingRoot.style.background = '#ffffff';
   stagingRoot.style.color = '#0f172a';
-  stagingRoot.style.fontFamily = "'Noto Sans Thai', 'Prompt', 'Kanit', sans-serif";
   stagingRoot.style.zIndex = '-1';
   stagingRoot.style.pointerEvents = 'none';
+  applyThaiPdfTypographyStyle(stagingRoot);
   document.body.appendChild(stagingRoot);
 
   try {
-    if (document.fonts?.ready) {
-      await document.fonts.ready;
-    }
+    await ensureThaiFontsLoaded();
+    const embeddedFontCss = await getEmbeddedThaiFontCssText();
 
     const createPageWrapper = (): { page: HTMLDivElement; body: HTMLDivElement } => {
       const page = document.createElement('div');
@@ -219,7 +226,7 @@ export async function exportAllHackathonProjectsToPdf(
       page.style.display = 'flex';
       page.style.flexDirection = 'column';
       page.style.justifyContent = 'space-between';
-      page.style.fontFamily = "'Noto Sans Thai', 'Prompt', 'Kanit', sans-serif";
+      applyThaiPdfTypographyStyle(page);
 
       const body = document.createElement('div');
       body.style.width = `${CONTENT_WIDTH_PX}px`;
@@ -397,7 +404,7 @@ export async function exportAllHackathonProjectsToPdf(
       content: string,
       opts: { bg: string; border: string; titleColor: string; textColor: string }
     ) => {
-      const cleanText = (content || '-').trim();
+      const cleanText = normalizeThaiForPdf(content || '-').trim();
       const lines = cleanText.split(/\r?\n/).filter((l, i, arr) => l.trim().length > 0 || (i > 0 && arr[i - 1].trim().length > 0));
 
       const makeBox = (headingText: string, bodyLines: string[]) => {
@@ -411,22 +418,23 @@ export async function exportAllHackathonProjectsToPdf(
         box.style.boxSizing = 'border-box';
 
         const h = document.createElement('div');
-        h.textContent = headingText;
+        h.textContent = normalizeThaiForPdf(headingText);
         h.style.fontSize = '13px';
         h.style.fontWeight = '700';
         h.style.color = opts.titleColor;
         h.style.marginBottom = '5px';
-        h.style.lineHeight = '1.4';
+        h.style.lineHeight = '1.5';
         box.appendChild(h);
 
         bodyLines.forEach((line) => {
           const p = document.createElement('div');
-          p.textContent = line.trim() === '' ? '\u00A0' : line;
+          p.textContent = line.trim() === '' ? '\u00A0' : normalizeThaiForPdf(line);
           p.style.fontSize = '12px';
           p.style.color = opts.textColor;
-          p.style.lineHeight = '1.55';
+          p.style.lineHeight = '1.62';
           p.style.whiteSpace = 'pre-wrap';
-          p.style.wordBreak = 'break-word';
+          p.style.wordBreak = 'normal';
+          p.style.overflowWrap = 'break-word';
           p.style.marginBottom = '2px';
           box.appendChild(p);
         });
@@ -523,9 +531,10 @@ export async function exportAllHackathonProjectsToPdf(
 
       const makePill = (text: string, bg: string, color: string, border: string) => {
         const span = document.createElement('span');
-        span.textContent = text;
+        span.textContent = normalizeThaiForPdf(text);
         span.style.display = 'inline-block';
-        span.style.padding = '2px 8px';
+        span.style.padding = '3px 8px';
+        span.style.lineHeight = '1.45';
         span.style.borderRadius = '6px';
         span.style.fontSize = '10.5px';
         span.style.fontWeight = '700';
@@ -546,12 +555,12 @@ export async function exportAllHackathonProjectsToPdf(
       }
       heroLeft.appendChild(badgesRow);
 
-      const cleanProjTitle = (p.projectName || 'ไม่ระบุชื่อโครงการ').trim();
+      const cleanProjTitle = normalizeThaiForPdf(p.projectName || 'ไม่ระบุชื่อโครงการ').trim();
       const projTitleEl = document.createElement('div');
       projTitleEl.textContent = cleanProjTitle;
       projTitleEl.style.fontSize = cleanProjTitle.length > 85 ? '14px' : cleanProjTitle.length > 48 ? '15.5px' : '17px';
       projTitleEl.style.fontWeight = '800';
-      projTitleEl.style.lineHeight = '1.45';
+      projTitleEl.style.lineHeight = '1.52';
       projTitleEl.style.color = '#0f172a';
       projTitleEl.style.wordBreak = 'normal';
       projTitleEl.style.overflowWrap = 'break-word';
@@ -562,15 +571,15 @@ export async function exportAllHackathonProjectsToPdf(
       metaLines.style.flexDirection = 'column';
       metaLines.style.gap = '2px';
       metaLines.style.fontSize = '11.5px';
-      metaLines.style.lineHeight = '1.45';
+      metaLines.style.lineHeight = '1.55';
       metaLines.style.color = '#475569';
 
       const line1 = document.createElement('div');
-      line1.textContent = `ผู้เสนอ: ${p.proposerName || 'ผู้ร่วมกิจกรรม Hackathon'} • ตำแหน่ง/ระดับ: ${p.proposerPosition || getProposerLevelLabel(p.proposerLevel)}`;
+      line1.textContent = normalizeThaiForPdf(`ผู้เสนอ: ${p.proposerName || 'ผู้ร่วมกิจกรรม Hackathon'} • ตำแหน่ง/ระดับ: ${p.proposerPosition || getProposerLevelLabel(p.proposerLevel)}`);
       metaLines.appendChild(line1);
 
       const line2 = document.createElement('div');
-      line2.textContent = `หน่วยงาน / สังกัด: ${p.proposerAgency || '-'} • เวลาที่ส่ง: ${submittedTime}`;
+      line2.textContent = normalizeThaiForPdf(`หน่วยงาน / สังกัด: ${p.proposerAgency || '-'} • เวลาที่ส่ง: ${submittedTime}`);
       metaLines.appendChild(line2);
       heroLeft.appendChild(metaLines);
 
@@ -597,8 +606,8 @@ export async function exportAllHackathonProjectsToPdf(
       const scVal = document.createElement('div');
       scVal.textContent = `${scoreVal.toFixed(2)}`;
       scVal.style.fontSize = '22px';
-      scVal.style.fontWeight = '900';
-      scVal.style.lineHeight = '1.15';
+      scVal.style.fontWeight = '800';
+      scVal.style.lineHeight = '1.25';
       scVal.style.color = '#1d4ed8';
       heroRight.appendChild(scVal);
 
@@ -648,11 +657,12 @@ export async function exportAllHackathonProjectsToPdf(
         box.appendChild(l);
 
         const v = document.createElement('div');
-        v.textContent = val || '-';
+        v.textContent = normalizeThaiForPdf(val) || '-';
         v.style.fontSize = '12px';
         v.style.color = '#1e293b';
-        v.style.lineHeight = '1.45';
-        v.style.wordBreak = 'break-word';
+        v.style.lineHeight = '1.55';
+        v.style.wordBreak = 'normal';
+        v.style.overflowWrap = 'break-word';
         box.appendChild(v);
         return box;
       };
@@ -716,7 +726,8 @@ export async function exportAllHackathonProjectsToPdf(
       const { page } = pages[idx];
       const footer = document.createElement('div');
       footer.style.borderTop = '1px solid #e2e8f0';
-      footer.style.paddingTop = '6px';
+      footer.style.paddingTop = '7px';
+      footer.style.paddingBottom = '2px';
       footer.style.display = 'flex';
       footer.style.alignItems = 'center';
       footer.style.justifyContent = 'space-between';
@@ -724,16 +735,18 @@ export async function exportAllHackathonProjectsToPdf(
       footer.style.width = '100%';
       footer.style.boxSizing = 'border-box';
       footer.style.fontSize = '10px';
-      footer.style.lineHeight = '1.4';
+      footer.style.lineHeight = '1.55';
       footer.style.color = '#64748b';
 
       const leftSpan = document.createElement('span');
-      leftSpan.textContent = `รายงานผลคะแนนและรายละเอียดทุกโครงการ Hackathon จ.${cleanProvince} (สำหรับผู้ดูแลระบบ)`;
+      leftSpan.textContent = normalizeThaiForPdf(`รายงานผลคะแนนและรายละเอียดทุกโครงการ Hackathon จ.${cleanProvince} (สำหรับผู้ดูแลระบบ)`);
       leftSpan.style.flex = '1';
       leftSpan.style.minWidth = '0';
       leftSpan.style.overflow = 'hidden';
       leftSpan.style.textOverflow = 'ellipsis';
       leftSpan.style.whiteSpace = 'nowrap';
+      leftSpan.style.paddingTop = '1px';
+      leftSpan.style.paddingBottom = '1px';
 
       const rightSpan = document.createElement('span');
       rightSpan.textContent = `หน้า ${idx + 1} / ${totalPages}`;
@@ -746,7 +759,8 @@ export async function exportAllHackathonProjectsToPdf(
 
       const canvas = await domToCanvas(page, {
         scale: renderScale,
-        backgroundColor: '#ffffff'
+        backgroundColor: '#ffffff',
+        font: embeddedFontCss ? { cssText: embeddedFontCss } : undefined
       });
       const imgData = canvas.toDataURL('image/jpeg', 0.88);
       // คืนหน่วยความจำ GPU/RAM ของ Canvas และ DOM หน้าที่เรนเดอร์เสร็จทันที
