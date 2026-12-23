@@ -432,7 +432,7 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                         setSettingsInitialTab(undefined);
                         setSelectedSubItem('settings');
                       }}
-                      title="ตั้งค่า (AI, ธีม, ฐานข้อมูล และ Social Eye)"
+                      title="ตั้งค่า (AI, ฐานข้อมูล และ Social Eye)"
                     >
                       <div className="mdc-nav-icon-box">
                         <Settings size={19} />
@@ -554,7 +554,7 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                           setSettingsInitialTab(undefined);
                           setSelectedSubItem('settings');
                         }}
-                        title="ตั้งค่า (AI, ธีม, ฐานข้อมูล และ Social Eye)"
+                        title="ตั้งค่า (AI, ฐานข้อมูล และ Social Eye)"
                       >
                         <div className="moral-nav-item-icon">
                           <Settings size={18} />

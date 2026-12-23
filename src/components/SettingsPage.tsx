@@ -2,9 +2,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Save,
   Key,
-  Palette,
-  Sparkles,
-  Check,
   Database,
   TableProperties,
   RotateCcw,
@@ -13,7 +10,6 @@ import {
   Lock,
   CheckCircle2,
   AlertTriangle,
-  Home,
   ChevronDown,
   Users,
   UserX,
@@ -21,8 +17,7 @@ import {
   RefreshCw,
   Settings
 } from 'lucide-react';
-import { useMoralTheme, type MoralThemeMode } from './moral-center/utils/moralThemeManager';
-import { ThemeSwitcherDropdown } from './moral-center/components/ThemeSwitcherDropdown';
+import { useMoralTheme } from './moral-center/utils/moralThemeManager';
 import { MdcTopSearchBar, type MdcTopBarTabItem } from './moral-center/components/MdcTopSearchBar';
 import {
   useMoralLanguage,
@@ -60,11 +55,9 @@ export interface SettingsPageProps {
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
-  onNavigateHome,
-  initialTab,
-  onNavigateToSocialEye
+  initialTab
 }) => {
-  const { theme, isThaiModern, setTheme, options } = useMoralTheme();
+  const { isThaiModern } = useMoralTheme();
 
   // Admin & Database Management States
   const [isAdmin, setIsAdmin] = useState<boolean>(() => isAdminAuthenticated());
@@ -90,8 +83,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [socialEyeSettingsHeight, setSocialEyeSettingsHeight] = useState<number>(920);
   const [socialEyeSettingsLoaded, setSocialEyeSettingsLoaded] = useState<boolean>(false);
   const [hitlPendingCount, setHitlPendingCount] = useState<number>(0);
-  const [isThemeExpanded, setIsThemeExpanded] = useState<boolean>(true);
-  const [isAdminDbExpanded, setIsAdminDbExpanded] = useState<boolean>(false);
+  const [isAdminDbExpanded, setIsAdminDbExpanded] = useState<boolean>(true);
 
   useEffect(() => {
     if (initialTab && VALID_SETTINGS_TABS.includes(initialTab)) {
@@ -188,16 +180,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       badgeTone: 'danger'
     },
     { id: 'quota', label: '4. โควตา Token & งบประมาณ', accentColor: '#059669' },
-    { id: 'system', label: '5. ธีมระบบ & ฐานข้อมูล', accentColor: '#475569' },
+    { id: 'system', label: '5. ฐานข้อมูล', accentColor: '#475569' },
     { id: 'socialeye', label: '6. ตั้งค่า Social Eye', accentColor: '#0284c7', icon: <Eye size={15} /> }
   ];
-
-  const isAllExpanded = isThemeExpanded && isAdminDbExpanded;
-  const toggleExpandAll = () => {
-    const next = !isAllExpanded;
-    setIsThemeExpanded(next);
-    setIsAdminDbExpanded(next);
-  };
 
   useEffect(() => {
     return onAdminAuthChange((auth) => {
@@ -294,7 +279,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
       <MdcTopSearchBar
         defaultTitle="ตั้งค่าระบบ (System Settings)"
-        defaultSubtitle="กำหนดรูปแบบธีมการแสดงผลของแพลตฟอร์ม และตั้งค่าการเชื่อมต่อ AI วิเคราะห์ผลกระทบโครงการ"
+        defaultSubtitle="จัดการการเชื่อมต่อ AI, ตัวแทน AI, คิวอนุมัติ, โควตา, ฐานข้อมูล และการตั้งค่า Social Eye"
         style={{ borderBottom: '1px solid #e2e8f0' }}
         leftContent={
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
@@ -405,7 +390,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       <div
         className="settings-page-view"
         style={{
-          padding: '28px clamp(16px, 3.5vw, 44px)',
+          padding: '20px clamp(16px, 3.5vw, 44px)',
           width: '100%',
           maxWidth: '100%',
           boxSizing: 'border-box',
@@ -414,115 +399,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           gap: '24px'
         }}
       >
-      {/* Header */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '16px',
-          borderBottom: '1.5px solid #e2e8f0',
-          paddingBottom: '16px'
-        }}
-      >
-        <div>
-          <h1 style={{ fontSize: '28px', fontWeight: 800, color: '#0f172a', margin: '0 0 6px 0', fontFamily: 'Kanit, sans-serif' }}>
-            ตั้งค่าระบบ (System Settings)
-          </h1>
-          <p style={{ color: '#64748b', margin: 0, fontSize: '15px', lineHeight: 1.5, fontFamily: 'Kanit, sans-serif' }}>
-            กำหนดรูปแบบธีมการแสดงผลของแพลตฟอร์ม และตั้งค่าการเชื่อมต่อ AI วิเคราะห์ผลกระทบโครงการ
-          </p>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          {activeSettingsTab === 'socialeye' && onNavigateToSocialEye && (
-            <button
-              type="button"
-              onClick={onNavigateToSocialEye}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '7px',
-                padding: '10px 16px',
-                background: '#f0f9ff',
-                color: '#0369a1',
-                border: '1.5px solid #bae6fd',
-                borderRadius: '12px',
-                fontFamily: 'Kanit, sans-serif',
-                fontSize: '13.5px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                transition: 'all 0.2s ease'
-              }}
-              title="กลับไปดูหน้า Social Eye Dashboard"
-            >
-              <Eye size={16} />
-              <span>เปิดหน้า Social Eye</span>
-            </button>
-          )}
-
-          {activeSettingsTab === 'system' && (
-          <button
-            type="button"
-            onClick={toggleExpandAll}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '10px 16px',
-              background: '#f8fafc',
-              color: '#475569',
-              border: '1.5px solid #cbd5e1',
-              borderRadius: '12px',
-              fontFamily: 'Kanit, sans-serif',
-              fontSize: '13.5px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              transition: 'all 0.2s ease'
-            }}
-            title={isAllExpanded ? 'คลิกเพื่อยุบหัวข้อทั้งหมด' : 'คลิกเพื่อขยายดูหัวข้อทั้งหมด'}
-          >
-            <ChevronDown
-              size={17}
-              style={{
-                transform: isAllExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                transition: 'transform 0.25s ease'
-              }}
-            />
-            <span>{isAllExpanded ? 'ยุบทั้งหมด' : 'ขยายทั้งหมด'}</span>
-          </button>
-          )}
-
-          {onNavigateHome && (
-            <button
-              type="button"
-              onClick={onNavigateHome}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '10px 18px',
-                background: '#ffffff',
-                color: '#334155',
-                border: '1.5px solid #cbd5e1',
-                borderRadius: '12px',
-                fontFamily: 'Kanit, sans-serif',
-                fontSize: '14.5px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                boxShadow: '0 2px 6px rgba(0,0,0,0.04)',
-                transition: 'all 0.2s ease'
-              }}
-              title="กลับสู่หน้าแรก (Overview Dashboard)"
-            >
-              <Home size={18} />
-              <span>กลับหน้าแรก</span>
-            </button>
-          )}
-        </div>
-      </div>
-
       {activeSettingsTab === 'ai-provider' && <AdminAiProviderPanel />}
       {activeSettingsTab === 'agents' && (
         <AdminAgentManagementPanel
@@ -594,213 +470,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {activeSettingsTab === 'system' && (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* =========================================================
-          ROW 1: รูปแบบธีมของแพลตฟอร์ม (Platform Theme)
-      ========================================================= */}
-      <div
-        className="moral-card"
-        style={{
-          background: '#ffffff',
-          borderRadius: '16px',
-          padding: isThemeExpanded ? '24px' : '18px 24px',
-          border: isThaiModern ? '1.5px solid rgba(212, 175, 55, 0.4)' : '1px solid #e2e8f0',
-          boxShadow: isThaiModern ? '0 8px 24px rgba(212, 175, 55, 0.12)' : '0 4px 14px rgba(0,0,0,0.04)',
-          transition: 'all 0.25s ease'
-        }}
-      >
-        {/* Clickable Header Bar */}
-        <div
-          onClick={() => setIsThemeExpanded(!isThemeExpanded)}
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            cursor: 'pointer',
-            userSelect: 'none',
-            gap: '16px',
-            flexWrap: 'wrap'
-          }}
-          title={isThemeExpanded ? 'คลิกเพื่อยุบหัวข้อ' : 'คลิกเพื่อแสดงข้อมูลภายใน'}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: 1, minWidth: '260px' }}>
-            <div
-              style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '12px',
-                background: isThaiModern ? 'linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%)' : '#eff6ff',
-                border: isThaiModern ? '1.5px solid #38bdf8' : '1px solid #bfdbfe',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: isThaiModern ? '#ffffff' : '#2563eb',
-                flexShrink: 0
-              }}
-            >
-              {isThaiModern ? <Sparkles size={20} /> : <Palette size={20} />}
-            </div>
-            <div>
-              <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', margin: 0, fontFamily: 'Kanit, sans-serif' }}>
-                รูปแบบธีมของแพลตฟอร์ม (Platform Theme)
-              </h2>
-              <div style={{ fontSize: '13px', color: '#64748b', marginTop: '2px', fontFamily: 'Kanit, sans-serif' }}>
-                สลับเฉดสี ลวดลาย และบรรยากาศ UX/UI ทั่วทั้งระบบแดชบอร์ด (บันทึกอัตโนมัติ)
-              </div>
-            </div>
-          </div>
-
-          {/* Right Status Badge & Down Arrow Button */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '4px 12px',
-                borderRadius: '20px',
-                background: '#f1f5f9',
-                color: '#334155',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                border: '1px solid #e2e8f0'
-              }}
-            >
-              ธีม: {options.find((o) => o.id === theme)?.name || theme}
-            </span>
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsThemeExpanded(!isThemeExpanded);
-              }}
-              style={{
-                width: '38px',
-                height: '38px',
-                borderRadius: '50%',
-                border: '1.5px solid #cbd5e1',
-                background: isThemeExpanded ? '#eff6ff' : '#f8fafc',
-                color: isThemeExpanded ? '#2563eb' : '#64748b',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                transition: 'all 0.25s ease'
-              }}
-              title={isThemeExpanded ? 'คลิกเพื่อยุบหัวข้อ' : 'คลิกเพื่อแสดงข้อมูลภายใน'}
-            >
-              <ChevronDown
-                size={20}
-                style={{
-                  transform: isThemeExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                  transition: 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
-                }}
-              />
-            </button>
-          </div>
-        </div>
-
-        {/* Inner Content - Displayed only when expanded */}
-        {isThemeExpanded && (
-          <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '20px', marginTop: '18px' }}>
-            {/* Theme Dropdown Selector Row */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
-              <span style={{ fontSize: '13px', color: '#64748b', fontWeight: 600 }}>เลือกธีม:</span>
-              <ThemeSwitcherDropdown />
-            </div>
-
-            {/* 2 Interactive Visual Selection Cards Row */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
-              {options.map((opt) => {
-                const isSelected = opt.id === theme;
-                const isThai = opt.id === 'thai-modern';
-
-                return (
-                  <div
-                    key={opt.id}
-                    onClick={() => setTheme(opt.id as MoralThemeMode)}
-                    style={{
-                      padding: '16px 18px',
-                      borderRadius: '14px',
-                      cursor: 'pointer',
-                      border: isSelected
-                        ? isThai
-                          ? '2.5px solid #0284c7'
-                          : '2px solid #2563eb'
-                        : '1.5px solid #e2e8f0',
-                      background: isSelected
-                        ? isThai
-                          ? 'linear-gradient(135deg, rgba(2, 132, 199, 0.08) 0%, rgba(14, 165, 233, 0.05) 100%)'
-                          : '#eff6ff'
-                        : '#f8fafc',
-                      boxShadow: isSelected
-                        ? isThai
-                          ? '0 6px 20px rgba(2, 132, 199, 0.22)'
-                          : '0 4px 14px rgba(37, 99, 235, 0.16)'
-                        : 'none',
-                      transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: '14px'
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: '42px',
-                        height: '42px',
-                        borderRadius: '12px',
-                        fontSize: '22px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        background: isSelected && isThai
-                          ? 'linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%)'
-                          : '#ffffff',
-                        border: isSelected && isThai ? '1.5px solid #38bdf8' : '1px solid #e2e8f0',
-                        color: isSelected && isThai ? '#ffffff' : 'inherit',
-                        boxShadow: '0 2px 6px rgba(0,0,0,0.06)',
-                        flexShrink: 0
-                      }}
-                    >
-                      {opt.icon}
-                    </div>
-
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-                        <strong style={{ fontSize: '15px', color: '#0f172a' }}>
-                          {opt.name}
-                        </strong>
-                        {isSelected && (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '3px',
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              padding: '2px 8px',
-                              borderRadius: '12px',
-                              background: isThai ? '#e0f2fe' : '#dbeafe',
-                              color: isThai ? '#0284c7' : '#1e40af',
-                              border: isThai ? '1px solid #bae6fd' : '1px solid #bfdbfe'
-                            }}
-                          >
-                            <Check size={12} /> กำลังใช้งาน
-                          </span>
-                        )}
-                      </div>
-                      <p style={{ margin: 0, fontSize: '12.5px', color: '#64748b', lineHeight: 1.4 }}>
-                        {opt.tagline}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-
       {/* =========================================================
           ROW 3: การจัดการฐานข้อมูลและสิทธิ์ผู้ดูแลระบบ (Database & Admin Controls)
       ========================================================= */}

@@ -12,16 +12,9 @@ export interface MoralThemeOption {
   accentColor: string;
 }
 
+const DEFAULT_THEME: MoralThemeMode = 'thai-modern';
+
 export const MORAL_THEME_OPTIONS: MoralThemeOption[] = [
-  {
-    id: 'family',
-    name: 'Family',
-    enName: 'Family Theme',
-    tagline: 'สไตล์ครอบครัว อบอุ่น สดใส เข้าถึงง่าย',
-    icon: '👨‍👩‍👧‍👦',
-    primaryColor: '#0284c7',
-    accentColor: '#2563eb'
-  },
   {
     id: 'thai-modern',
     name: 'Thai Modern',
@@ -37,43 +30,41 @@ const THEME_STORAGE_KEY = 'moral_center_theme_mode_v2';
 const THEME_EVENT_NAME = 'moral-theme-change';
 
 /**
- * Reads the currently stored theme, defaulting to 'thai-modern'.
+ * Always locks the platform theme to 'thai-modern', clearing any legacy theme value.
  */
 export function getStoredMoralTheme(): MoralThemeMode {
-  if (typeof window === 'undefined') return 'thai-modern';
-  try {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === 'thai-modern' || saved === 'family') {
-      return saved;
+  if (typeof window !== 'undefined') {
+    try {
+      if (localStorage.getItem(THEME_STORAGE_KEY) !== DEFAULT_THEME) {
+        localStorage.setItem(THEME_STORAGE_KEY, DEFAULT_THEME);
+      }
+    } catch {
+      // Ignore storage errors
     }
-  } catch {
-    // Ignore storage errors
   }
-  return 'thai-modern';
+  return DEFAULT_THEME;
 }
 
 /**
- * Updates the stored theme and applies attributes to DOM elements.
+ * Always persists and applies the single locked 'thai-modern' theme.
  */
-export function setStoredMoralTheme(theme: MoralThemeMode): void {
+export function setStoredMoralTheme(_theme: MoralThemeMode): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
+    localStorage.setItem(THEME_STORAGE_KEY, DEFAULT_THEME);
   } catch {
     // Ignore storage errors
   }
 
-  // Apply to document element and body
-  document.documentElement.setAttribute('data-moral-theme', theme);
+  document.documentElement.setAttribute('data-moral-theme', DEFAULT_THEME);
   if (document.body) {
-    document.body.setAttribute('data-moral-theme', theme);
+    document.body.setAttribute('data-moral-theme', DEFAULT_THEME);
   }
 
-  // Dispatch custom event for reactive subscribers
-  window.dispatchEvent(new CustomEvent(THEME_EVENT_NAME, { detail: theme }));
+  window.dispatchEvent(new CustomEvent(THEME_EVENT_NAME, { detail: DEFAULT_THEME }));
 }
 
-// Ensure DOM has initial theme attribute immediately on load
+// Ensure DOM has locked theme attribute immediately on load
 if (typeof window !== 'undefined') {
   const initialTheme = getStoredMoralTheme();
   document.documentElement.setAttribute('data-moral-theme', initialTheme);
@@ -83,48 +74,34 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * React hook for consuming and updating the current theme.
+ * React hook for consuming the locked 'thai-modern' theme.
  */
 export function useMoralTheme() {
-  const [theme, setThemeState] = useState<MoralThemeMode>(() => getStoredMoralTheme());
+  const [theme] = useState<MoralThemeMode>(() => getStoredMoralTheme());
 
   useEffect(() => {
-    // Initialize DOM attribute
     const current = getStoredMoralTheme();
     document.documentElement.setAttribute('data-moral-theme', current);
     if (document.body) {
       document.body.setAttribute('data-moral-theme', current);
     }
-
-    const handleThemeChange = (event: Event) => {
-      const customEvent = event as CustomEvent<MoralThemeMode>;
-      if (customEvent.detail) {
-        setThemeState(customEvent.detail);
-      }
-    };
-
-    window.addEventListener(THEME_EVENT_NAME, handleThemeChange);
-    return () => {
-      window.removeEventListener(THEME_EVENT_NAME, handleThemeChange);
-    };
   }, []);
 
-  const setTheme = (newTheme: MoralThemeMode) => {
-    setThemeState(newTheme);
-    setStoredMoralTheme(newTheme);
+  const setTheme = (_newTheme: MoralThemeMode) => {
+    setStoredMoralTheme(DEFAULT_THEME);
   };
 
   const toggleTheme = () => {
-    const next = theme === 'family' ? 'thai-modern' : 'family';
-    setTheme(next);
+    setStoredMoralTheme(DEFAULT_THEME);
   };
 
   return {
-    theme,
-    isThaiModern: theme === 'thai-modern',
-    isFamily: theme === 'family',
+    theme: DEFAULT_THEME,
+    isThaiModern: true,
+    isFamily: false,
     setTheme,
     toggleTheme,
-    options: MORAL_THEME_OPTIONS
+    options: MORAL_THEME_OPTIONS,
+    rawTheme: theme
   };
 }
