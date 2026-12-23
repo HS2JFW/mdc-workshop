@@ -242,7 +242,11 @@ export async function fetchAiProviderConfig(): Promise<AiProviderConfig> {
 }
 
 export async function saveAiProviderConfig(
-  payload: Partial<AiProviderConfig> & { apiKeysPool?: string }
+  payload: Partial<AiProviderConfig> & {
+    apiKeysPool?: string;
+    systemPrompt?: string;
+    generatorPrompt?: string;
+  }
 ): Promise<AiProviderConfig> {
   const actor = getCurrentActorSnapshot();
   const r = await fetch('/api/admin/ai-providers', {

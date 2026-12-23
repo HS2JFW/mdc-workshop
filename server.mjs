@@ -1173,11 +1173,59 @@ const platformLogEngine = createPlatformLogEngine({
   sqliteDb: db
 });
 
+async function syncLegacyPilotAiConfig({ apiKey, model, systemPrompt, generatorPrompt }) {
+  const now = new Date().toISOString();
+  let nextSystemPrompt = typeof systemPrompt === 'string' ? systemPrompt.trim() : undefined;
+  let nextGeneratorPrompt = typeof generatorPrompt === 'string' ? generatorPrompt.trim() : undefined;
+
+  if (pgMdcPool) {
+    try {
+      const existing = (await pgMdcPool.query('SELECT system_prompt, generator_prompt FROM pilot_ai_config WHERE id = $1', ['default'])).rows[0];
+      if (nextSystemPrompt === undefined) nextSystemPrompt = existing?.system_prompt || '';
+      if (nextGeneratorPrompt === undefined) nextGeneratorPrompt = existing?.generator_prompt || '';
+
+      await pgMdcPool.query(`
+        INSERT INTO pilot_ai_config (id, api_key, model, system_prompt, generator_prompt, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (id) DO UPDATE SET
+          api_key = EXCLUDED.api_key,
+          model = EXCLUDED.model,
+          system_prompt = EXCLUDED.system_prompt,
+          generator_prompt = EXCLUDED.generator_prompt,
+          updated_at = EXCLUDED.updated_at
+      `, ['default', String(apiKey || '').trim(), String(model || 'openai/gpt-4o-mini').trim(), nextSystemPrompt, nextGeneratorPrompt, now]);
+    } catch (err) {
+      console.warn('[PostgreSQL] Failed syncing pilot_ai_config:', err?.message || err);
+    }
+  }
+
+  try {
+    let existingFile = {};
+    if (fs.existsSync(aiConfigFile)) {
+      try {
+        existingFile = JSON.parse(fs.readFileSync(aiConfigFile, 'utf8')) || {};
+      } catch {}
+    }
+    const finalSystemPrompt = nextSystemPrompt !== undefined ? nextSystemPrompt : (existingFile.systemPrompt || '');
+    const finalGeneratorPrompt = nextGeneratorPrompt !== undefined ? nextGeneratorPrompt : (existingFile.generatorPrompt || '');
+    fs.writeFileSync(aiConfigFile, JSON.stringify({
+      apiKey: String(apiKey || '').trim(),
+      model: String(model || 'openai/gpt-4o-mini').trim(),
+      systemPrompt: finalSystemPrompt,
+      generatorPrompt: finalGeneratorPrompt,
+      updatedAt: now
+    }, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('Failed syncing ai_config.json:', err?.message || err);
+  }
+}
+
 const aiGatewayEngine = createAiGatewayEngine({
   getPgPool: () => pgMdcPool,
   sqliteDb: db,
   platformLogEngine,
-  sendAdminAlertNotification: (...args) => sendAdminAlertNotification(...args)
+  sendAdminAlertNotification: (...args) => sendAdminAlertNotification(...args),
+  onSyncLegacyAiConfig: syncLegacyPilotAiConfig
 });
 
 const agenticOrchestrator = createAgenticOrchestrator({
@@ -3272,6 +3320,16 @@ async function handleApiRequest(req, res, urlObj) {
         }, null, 2), 'utf8');
       } catch (err) {
         console.warn('Failed writing ai_config.json:', err);
+      }
+
+      try {
+        await aiGatewayEngine.saveProviderConfig({
+          apiKeysPool: apiKey,
+          standardModel: model,
+          _skipLegacySync: true
+        }, 'admin');
+      } catch (err) {
+        console.warn('Failed syncing ai_provider_config from legacy endpoint:', err?.message || err);
       }
 
       res.statusCode = 200;

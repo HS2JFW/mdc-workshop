@@ -217,7 +217,8 @@ export function createAiGatewayEngine({
   getPgPool,
   sqliteDb,
   platformLogEngine,
-  sendAdminAlertNotification
+  sendAdminAlertNotification,
+  onSyncLegacyAiConfig
 }) {
   const isPg = () => Boolean(typeof getPgPool === 'function' && getPgPool());
 
@@ -252,16 +253,18 @@ export function createAiGatewayEngine({
     const now = new Date().toISOString();
     const mKey = currentMonthKey();
 
-    // Try to seed OpenRouter key from existing pilot_ai_config if present
+    // Try to seed OpenRouter key and model from existing pilot_ai_config if present
     let existingKeys = '';
+    let existingModel = 'openai/gpt-4o-mini';
     try {
       const legacy = await dbQueryOne(
-        "SELECT openrouter_api_key FROM pilot_ai_config WHERE id = 'default' LIMIT 1",
+        "SELECT api_key, model FROM pilot_ai_config WHERE id = 'default' LIMIT 1",
         [],
-        "SELECT openrouter_api_key FROM pilot_ai_config WHERE id = 'default' LIMIT 1",
+        "SELECT api_key, model FROM pilot_ai_config WHERE id = 'default' LIMIT 1",
         []
       );
-      if (legacy?.openrouter_api_key) existingKeys = String(legacy.openrouter_api_key);
+      if (legacy?.api_key) existingKeys = String(legacy.api_key);
+      if (legacy?.model && String(legacy.model).trim()) existingModel = String(legacy.model).trim();
     } catch {}
 
     await dbExec(
@@ -269,17 +272,17 @@ export function createAiGatewayEngine({
         (id, active_provider, base_url, api_keys_pool, fast_model, standard_model, reasoning_model,
          enforce_no_training, zdr_enabled, cache_enabled, cache_ttl_seconds, updated_by, updated_at)
        VALUES ('default', 'openrouter', 'https://openrouter.ai/api/v1/chat/completions', $1,
-         'google/gemini-2.0-flash-001', 'openai/gpt-4o-mini', 'anthropic/claude-3.5-sonnet',
-         1, 1, 1, 3600, 'system', $2)
+         'google/gemini-2.0-flash-001', $2, 'anthropic/claude-3.5-sonnet',
+         1, 1, 1, 3600, 'system', $3)
        ON CONFLICT (id) DO NOTHING`,
-      [existingKeys, now],
+      [existingKeys, existingModel, now],
       `INSERT OR IGNORE INTO ai_provider_config
         (id, active_provider, base_url, api_keys_pool, fast_model, standard_model, reasoning_model,
          enforce_no_training, zdr_enabled, cache_enabled, cache_ttl_seconds, updated_by, updated_at)
        VALUES ('default', 'openrouter', 'https://openrouter.ai/api/v1/chat/completions', ?,
-         'google/gemini-2.0-flash-001', 'openai/gpt-4o-mini', 'anthropic/claude-3.5-sonnet',
+         'google/gemini-2.0-flash-001', ?, 'anthropic/claude-3.5-sonnet',
          1, 1, 1, 3600, 'system', ?)`,
-      [existingKeys, now]
+      [existingKeys, existingModel, now]
     );
 
     await dbExec(
@@ -319,12 +322,12 @@ export function createAiGatewayEngine({
     if (!keyPoolRaw.trim()) {
       try {
         const legacy = await dbQueryOne(
-          "SELECT openrouter_api_key FROM pilot_ai_config WHERE id = 'default' LIMIT 1",
+          "SELECT api_key, model FROM pilot_ai_config WHERE id = 'default' LIMIT 1",
           [],
-          "SELECT openrouter_api_key FROM pilot_ai_config WHERE id = 'default' LIMIT 1",
+          "SELECT api_key, model FROM pilot_ai_config WHERE id = 'default' LIMIT 1",
           []
         );
-        if (legacy?.openrouter_api_key) keyPoolRaw = String(legacy.openrouter_api_key);
+        if (legacy?.api_key) keyPoolRaw = String(legacy.api_key);
       } catch {}
     }
 
@@ -441,6 +444,19 @@ export function createAiGatewayEngine({
       actor_role: 'admin',
       metadata: { activeProvider, fastModel, standardModel, reasoningModel, enforceNoTraining: Boolean(enforceNoTraining), zdrEnabled: Boolean(zdrEnabled), cacheEnabled: Boolean(cacheEnabled) }
     });
+
+    if (typeof onSyncLegacyAiConfig === 'function' && !body._skipLegacySync) {
+      try {
+        await onSyncLegacyAiConfig({
+          apiKey: apiKeysPool,
+          model: standardModel,
+          systemPrompt: typeof body.systemPrompt === 'string' ? body.systemPrompt : undefined,
+          generatorPrompt: typeof body.generatorPrompt === 'string' ? body.generatorPrompt : undefined
+        });
+      } catch (err) {
+        console.warn('[AiGateway] Failed syncing legacy pilot_ai_config:', err?.message || err);
+      }
+    }
 
     return getProviderConfig(false);
   }

@@ -36,6 +36,8 @@ export function setStoredMoralLanguage(lang: MoralLanguageCode): void {
 
 // Phrase dictionary ordered from longer/more specific phrases to shorter terms
 const PHRASE_DICTIONARY: Array<{ th: string; en: string; zh: string }> = [
+  { th: '1. AI Provider, Model & Key Pool', en: '1. AI Provider, Model & Key Pool', zh: '1. AI 提供商、模型与密钥池' },
+  { th: '5. ธีมระบบ & ฐานข้อมูล', en: '5. Platform Theme & Database', zh: '5. 系统主题与数据库' },
   // SocialEye integrated platform labels & settings subtabs
   { th: 'สถิติและแนวโน้มดัชนีคุณธรรม 5 ด้าน', en: '5 Moral Index Statistics & Trends', zh: '五项道德指数统计与趋势' },
   { th: 'ความรู้สึก ความรุนแรง และสัญญาณทางสังคม 4 แหล่ง', en: 'Sentiment, Severity & 4-Source Social Signals', zh: '情绪、严重性与四来源社会信号' },
