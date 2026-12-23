@@ -29,7 +29,8 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
-  ScrollText
+  ScrollText,
+  MessageSquareWarning
 } from 'lucide-react';
 import { MdcTopSearchBar } from './moral-center/components/MdcTopSearchBar';
 import {
@@ -361,6 +362,19 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                       <span className="mdc-nav-text">วิเคราะห์</span>
                     </button>
 
+                    {/* 0.5 สัญญาณสังคม (NLP) — อยู่ใต้เมนู วิเคราะห์ */}
+                    <button
+                      type="button"
+                      className={`mdc-nav-item ${selectedSubItem === 'policy-nlp-sentiment' ? 'active' : ''}`}
+                      onClick={() => setSelectedSubItem('policy-nlp-sentiment')}
+                      title="สัญญาณสังคม (NLP) — ศูนย์วิเคราะห์ความรู้สึก ความพึงพอใจ และระดับความรุนแรง 1–5"
+                    >
+                      <div className="mdc-nav-icon-box">
+                        <MessageSquareWarning size={21} />
+                      </div>
+                      <span className="mdc-nav-text">สัญญาณสังคม (NLP)</span>
+                    </button>
+
                     {/* 1. รายงาน (สงวนสิทธิ์มองเห็นเฉพาะ Account Admin เท่านั้น — อยู่ใต้เมนู วิเคราะห์ และเหนือเมนู หน่วยงาน) */}
                     {isAdmin && (
                       <button
@@ -487,6 +501,19 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                         <Network size={19} />
                       </div>
                       <span className="moral-slim-btn-label">วิเคราะห์</span>
+                    </button>
+
+                    {/* 0.5 สัญญาณสังคม (NLP) — อยู่ใต้เมนู วิเคราะห์ */}
+                    <button
+                      type="button"
+                      className={`moral-slim-icon-btn ${selectedSubItem === 'policy-nlp-sentiment' ? 'active' : ''}`}
+                      onClick={() => setSelectedSubItem('policy-nlp-sentiment')}
+                      title="สัญญาณสังคม (NLP) — ศูนย์วิเคราะห์ความรู้สึก ความพึงพอใจ และระดับความรุนแรง 1–5"
+                    >
+                      <div className="moral-nav-item-icon">
+                        <MessageSquareWarning size={19} />
+                      </div>
+                      <span className="moral-slim-btn-label">สัญญาณสังคม (NLP)</span>
                     </button>
 
                     {/* 1. รายงาน (สงวนสิทธิ์มองเห็นเฉพาะ Account Admin เท่านั้น — อยู่ใต้เมนู วิเคราะห์ และเหนือเมนู หน่วยงาน) */}
