@@ -29,8 +29,7 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
-  ScrollText,
-  MessageSquareWarning
+  ScrollText
 } from 'lucide-react';
 import { MdcTopSearchBar } from './moral-center/components/MdcTopSearchBar';
 import {
@@ -57,7 +56,6 @@ import { PolicyNationalIndexView } from './moral-center/views/PolicyNationalInde
 import { PilotRegionalMainView } from './moral-center/views/PilotRegionalMainView';
 import { PilotHackathonVoteView } from './moral-center/views/PilotHackathonVoteView';
 import { AdminSystemLogsView } from './moral-center/views/AdminSystemLogsView';
-import { PolicyNlpSentimentDashboardView } from './moral-center/views/PolicyNlpSentimentDashboardView';
 import { logAudit } from '../services/platformLogService';
 import { ProjectTrackingMainView } from './moral-center/views/ProjectTrackingMainView';
 import {
@@ -362,19 +360,6 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                       <span className="mdc-nav-text">วิเคราะห์</span>
                     </button>
 
-                    {/* 0.5 สัญญาณสังคม (NLP) — อยู่ใต้เมนู วิเคราะห์ */}
-                    <button
-                      type="button"
-                      className={`mdc-nav-item ${selectedSubItem === 'policy-nlp-sentiment' ? 'active' : ''}`}
-                      onClick={() => setSelectedSubItem('policy-nlp-sentiment')}
-                      title="สัญญาณสังคม (NLP) — ศูนย์วิเคราะห์ความรู้สึก ความพึงพอใจ และระดับความรุนแรง 1–5"
-                    >
-                      <div className="mdc-nav-icon-box">
-                        <MessageSquareWarning size={21} />
-                      </div>
-                      <span className="mdc-nav-text">สัญญาณสังคม (NLP)</span>
-                    </button>
-
                     {/* 1. รายงาน (สงวนสิทธิ์มองเห็นเฉพาะ Account Admin เท่านั้น — อยู่ใต้เมนู วิเคราะห์ และเหนือเมนู หน่วยงาน) */}
                     {isAdmin && (
                       <button
@@ -406,9 +391,9 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                     {/* 3. Social Eye (embedded SocialEye-main inside our platform) */}
                     <button
                       type="button"
-                      className={`mdc-nav-item ${selectedSubItem === 'social-eye' ? 'active' : ''}`}
+                      className={`mdc-nav-item ${selectedSubItem === 'social-eye' || selectedSubItem === 'policy-nlp-sentiment' ? 'active' : ''}`}
                       onClick={() => setSelectedSubItem('social-eye')}
-                      title="Social Eye — ระบบติดตามดัชนีคุณธรรม 5 ด้านจากสื่อออนไลน์"
+                      title="Social Eye — ระบบติดตามดัชนีคุณธรรม 5 ด้านและสัญญาณสังคม (NLP)"
                     >
                       <div className="mdc-nav-icon-box">
                         <Eye size={21} />
@@ -503,19 +488,6 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                       <span className="moral-slim-btn-label">วิเคราะห์</span>
                     </button>
 
-                    {/* 0.5 สัญญาณสังคม (NLP) — อยู่ใต้เมนู วิเคราะห์ */}
-                    <button
-                      type="button"
-                      className={`moral-slim-icon-btn ${selectedSubItem === 'policy-nlp-sentiment' ? 'active' : ''}`}
-                      onClick={() => setSelectedSubItem('policy-nlp-sentiment')}
-                      title="สัญญาณสังคม (NLP) — ศูนย์วิเคราะห์ความรู้สึก ความพึงพอใจ และระดับความรุนแรง 1–5"
-                    >
-                      <div className="moral-nav-item-icon">
-                        <MessageSquareWarning size={19} />
-                      </div>
-                      <span className="moral-slim-btn-label">สัญญาณสังคม (NLP)</span>
-                    </button>
-
                     {/* 1. รายงาน (สงวนสิทธิ์มองเห็นเฉพาะ Account Admin เท่านั้น — อยู่ใต้เมนู วิเคราะห์ และเหนือเมนู หน่วยงาน) */}
                     {isAdmin && (
                       <button
@@ -547,9 +519,9 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                     {/* 3. Social Eye (embedded SocialEye-main inside our platform) */}
                     <button
                       type="button"
-                      className={`moral-slim-icon-btn ${selectedSubItem === 'social-eye' ? 'active' : ''}`}
+                      className={`moral-slim-icon-btn ${selectedSubItem === 'social-eye' || selectedSubItem === 'policy-nlp-sentiment' ? 'active' : ''}`}
                       onClick={() => setSelectedSubItem('social-eye')}
-                      title="Social Eye — ระบบติดตามดัชนีคุณธรรม 5 ด้านจากสื่อออนไลน์"
+                      title="Social Eye — ระบบติดตามดัชนีคุณธรรม 5 ด้านและสัญญาณสังคม (NLP)"
                     >
                       <div className="moral-nav-item-icon">
                         <Eye size={19} />
@@ -699,8 +671,16 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
             {/* Supporting: Moral Credit */}
             {selectedSubItem === 'policy-moral-credit' && <PolicyMoralCreditDashboardView onNavigatePage={(pageId) => setSelectedSubItem(pageId)} />}
 
-            {/* Supporting: สัญญาณสังคม & ความพึงพอใจ (NLP Sentiment & Severity — TOR 4.5.5) */}
-            {selectedSubItem === 'policy-nlp-sentiment' && <PolicyNlpSentimentDashboardView onNavigatePage={(pageId) => setSelectedSubItem(pageId)} />}
+            {/* Supporting: สัญญาณสังคม & ความพึงพอใจ (ย้ายเข้าไปอยู่ใน Social Eye เป็นแท็บแรกแล้ว) */}
+            {selectedSubItem === 'policy-nlp-sentiment' && (
+              <SocialEyeDashboardView
+                onNavigatePage={(pageId) => setSelectedSubItem(pageId)}
+                onOpenSocialEyeSettings={() => {
+                  setSettingsInitialTab('socialeye');
+                  setSelectedSubItem('settings');
+                }}
+              />
+            )}
 
             {/* Supporting: การตั้งค่า (สงวนสิทธิ์เฉพาะ Account Admin เท่านั้น) */}
             {selectedSubItem === 'settings' && (

@@ -9,7 +9,8 @@ import {
   Award, Database, CheckCircle2, UserCheck, BarChart2, PlusCircle, 
   Trash2, ArrowUpRight, MessageSquare, Map, Layers, Send, Bot, User, Flame,
   Compass, Newspaper, FileText, Printer, Download, UploadCloud, Youtube, MessageCircle, HardDrive, MoreHorizontal,
-  LogIn, LogOut, Lock, PanelLeftClose, PanelLeftOpen, Settings, Copy, Check, RotateCcw
+  LogIn, LogOut, Lock, PanelLeftClose, PanelLeftOpen, Settings, Copy, Check, RotateCcw,
+  MessageSquareWarning
 } from 'lucide-react';
 import ThailandSvgMap from './components/ThailandSvgMap';
 import MoralNetworkGraph from './components/MoralNetworkGraph';
@@ -59,9 +60,22 @@ export default function App() {
   const isAnalyst = currentUser?.role === 'analyst' || currentUser?.role === 'admin';
   const isAdmin = currentUser?.role === 'admin';
 
-  // Navigation Tabs: 'dashboard' | 'map' | 'clusters' | 'chat' | 'quality' | 'reports' | 'settings' (embed-only)
-  const [activeMainTab, setActiveMainTab] = useState(isEmbedSettings ? 'settings' : 'dashboard');
+  // Navigation Tabs: 'nlp_signals' (default) | 'dashboard' | 'satisfaction' | 'map' | 'clusters' | 'trends' | 'chat' | 'quality' | 'reports' | 'settings' (embed-only)
+  const [activeMainTab, setActiveMainTab] = useState(isEmbedSettings ? 'settings' : 'nlp_signals');
+  const [nlpFrameHeight, setNlpFrameHeight] = useState(1200);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    const onMessage = (e) => {
+      if (e.origin !== window.location.origin) return;
+      if (e.data?.type === 'mdc_nlp_embed_height' && typeof e.data.height === 'number') {
+        const nextH = Math.max(720, Math.ceil(e.data.height));
+        setNlpFrameHeight(nextH);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
   const [activeQualitySubtab, setActiveQualitySubtab] = useState('benchmark');
 
   // Dashboard Data
@@ -1157,6 +1171,7 @@ export default function App() {
     {
       title: 'ติดตามสถานการณ์',
       items: [
+        { id: 'nlp_signals', label: 'สัญญาณสังคม (NLP)', desc: 'วิเคราะห์ความรู้สึก ความพึงพอใจ และระดับความรุนแรง 1–5 (NLP & HITL)', icon: MessageSquareWarning },
         { id: 'dashboard', label: 'ภาพรวมดัชนี', desc: 'สถิติและแนวโน้มดัชนีคุณธรรม 5 ด้าน', icon: Activity },
         { id: 'satisfaction', label: 'แนวโน้มความพึงพอใจ', desc: 'ความรู้สึก ความรุนแรง และสัญญาณทางสังคม 4 แหล่ง', icon: BarChart2 },
         { id: 'map', label: 'แผนที่ 77 จังหวัด', desc: 'การกระจายตัวของดัชนีรายจังหวัด', icon: Map },
@@ -1415,6 +1430,26 @@ export default function App() {
             <p className="text-sm text-[#6b7588]">
               กรุณาเข้าสู่ระบบด้วยบัญชีผู้ดูแลระบบ (admin) จากแถบด้านบนเพื่อจัดการตั้งค่า Social Eye
             </p>
+          </div>
+        )}
+
+        {/* =========================================================================
+            TAB 0: สัญญาณสังคม (NLP Sentiment & Severity — Default View)
+        ========================================================================= */}
+        {activeMainTab === 'nlp_signals' && !isEmbedSettings && (
+          <div className="w-full">
+            <iframe
+              src="/?page=policy-nlp-sentiment&embed=panel"
+              title="สัญญาณสังคม (NLP)"
+              style={{
+                width: '100%',
+                height: `${nlpFrameHeight}px`,
+                border: 'none',
+                display: 'block',
+                background: 'transparent'
+              }}
+              allow="clipboard-read; clipboard-write"
+            />
           </div>
         )}
 
@@ -5323,7 +5358,7 @@ export default function App() {
         <button
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           className={`flex flex-col items-center justify-center px-2.5 py-1.5 rounded-xl transition min-w-[54px] min-h-[44px] ${
-            activeMainTab === 'quality' || activeMainTab === 'reports' || activeMainTab === 'trends' || activeMainTab === 'settings' ? 'bg-[#eef3ff] text-[#3f62d3] font-semibold' : 'text-[#6b7588] font-medium'
+            activeMainTab === 'nlp_signals' || activeMainTab === 'satisfaction' || activeMainTab === 'quality' || activeMainTab === 'reports' || activeMainTab === 'trends' || activeMainTab === 'settings' ? 'bg-[#eef3ff] text-[#3f62d3] font-semibold' : 'text-[#6b7588] font-medium'
           }`}
         >
           <MoreHorizontal className="w-5 h-5" />
@@ -5347,6 +5382,25 @@ export default function App() {
             </div>
 
             <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                onClick={() => { setActiveMainTab('nlp_signals'); setMobileMenuOpen(false); }}
+                className={`p-4 rounded-[12px] border flex flex-col items-center text-center gap-2 transition ${
+                  activeMainTab === 'nlp_signals'
+                    ? 'mdc-nav-item-active border-transparent'
+                    : 'bg-[#f8faff] border-[#e4eafc] text-[#3a3a5e]'
+                }`}
+              >
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                  activeMainTab === 'nlp_signals' ? 'bg-white/20 text-white' : 'bg-[#eef3ff] text-[#3f62d3]'
+                }`}>
+                  <MessageSquareWarning className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-[13px] font-bold block">สัญญาณสังคม (NLP)</span>
+                  <span className="text-[11px] opacity-75">ความรู้สึก &amp; ความรุนแรง 1–5</span>
+                </div>
+              </button>
+
               <button
                 onClick={() => { setActiveMainTab('satisfaction'); setMobileMenuOpen(false); }}
                 className={`p-4 rounded-[12px] border flex flex-col items-center text-center gap-2 transition ${

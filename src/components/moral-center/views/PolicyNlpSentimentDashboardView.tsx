@@ -30,7 +30,11 @@ import {
   Legend
 } from 'recharts';
 import { MdcTopSearchBar } from '../components/MdcTopSearchBar';
-import { isAdminAuthenticated } from '../utils/adminAuthService';
+import { isAdminAuthenticated, onAdminAuthChange } from '../utils/adminAuthService';
+import {
+  useMoralLanguage,
+  applyDomLanguageTranslation
+} from '../utils/moralLanguageTranslator';
 import {
   fetchNlpSignals,
   analyzeNlpSignal,
@@ -49,11 +53,14 @@ const SOURCE_LABELS: Record<string, string> = {
 
 export interface PolicyNlpSentimentDashboardViewProps {
   onNavigatePage?: (pageId: string) => void;
+  embedded?: boolean;
 }
 
 export const PolicyNlpSentimentDashboardView: React.FC<PolicyNlpSentimentDashboardViewProps> = ({
-  onNavigatePage
+  onNavigatePage,
+  embedded = false
 }) => {
+  const { language } = useMoralLanguage();
   const [data, setData] = useState<NlpSignalsResponse | null>(null);
   const [sentimentFilter, setSentimentFilter] = useState('all');
   const [sourceFilter, setSourceFilter] = useState('all');
@@ -77,7 +84,53 @@ export const PolicyNlpSentimentDashboardView: React.FC<PolicyNlpSentimentDashboa
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [batchFeedback, setBatchFeedback] = useState<string | null>(null);
 
-  const isAdmin = isAdminAuthenticated();
+  const [isAdmin, setIsAdmin] = useState<boolean>(() => isAdminAuthenticated());
+
+  useEffect(() => {
+    const syncAuth = () => setIsAdmin(isAdminAuthenticated());
+    const unsub = onAdminAuthChange(syncAuth);
+    window.addEventListener('storage', syncAuth);
+    return () => {
+      unsub();
+      window.removeEventListener('storage', syncAuth);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!embedded) return;
+    const applyLang = () => applyDomLanguageTranslation(language);
+    applyLang();
+    const t = window.setTimeout(applyLang, 150);
+    return () => window.clearTimeout(t);
+  }, [embedded, language, data, loading]);
+
+  useEffect(() => {
+    if (!embedded || typeof window === 'undefined' || window.parent === window) return;
+    const postHeight = () => {
+      try {
+        const h = Math.max(
+          document.documentElement.scrollHeight || 0,
+          document.body.scrollHeight || 0
+        );
+        window.parent.postMessage(
+          { type: 'mdc_nlp_embed_height', height: h },
+          window.location.origin
+        );
+      } catch {
+        // Ignore transient parent postMessage errors
+      }
+    };
+    postHeight();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(postHeight) : null;
+    if (ro) ro.observe(document.body);
+    window.addEventListener('resize', postHeight);
+    const interval = window.setInterval(postHeight, 600);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', postHeight);
+      window.clearInterval(interval);
+    };
+  }, [embedded, data, loading, expandedReasonId, analyzeResult, analyzeError, batchFeedback]);
 
   const loadSignals = useCallback(async () => {
     setLoading(true);
@@ -197,15 +250,30 @@ export const PolicyNlpSentimentDashboardView: React.FC<PolicyNlpSentimentDashboa
   };
 
   return (
-    <div style={{ fontFamily: "'Kanit', 'Prompt', sans-serif", color: '#0f172a', paddingBottom: '48px' }}>
-      <MdcTopSearchBar
-        activePillar="policy-nlp-sentiment"
-        onNavigatePillar={(p) => onNavigatePage?.(p)}
-        defaultTitle="ศูนย์วิเคราะห์สัญญาณสังคมและความพึงพอใจ (NLP Sentiment & Severity Hub)"
-        defaultSubtitle="จำแนกความรู้สึก บวก/ลบ/เป็นกลาง พร้อมระดับความรุนแรง 1–5 จากข้อร้องเรียน ข่าวสาร ข้อเสนอแนะ เว็บราชการ และ SocialEye"
-      />
+    <div
+      style={{
+        fontFamily: "'Kanit', 'Prompt', sans-serif",
+        color: '#0f172a',
+        paddingBottom: embedded ? '24px' : '48px',
+        backgroundColor: embedded ? 'transparent' : undefined
+      }}
+    >
+      {!embedded && (
+        <MdcTopSearchBar
+          activePillar="policy-nlp-sentiment"
+          onNavigatePillar={(p) => onNavigatePage?.(p)}
+          defaultTitle="ศูนย์วิเคราะห์สัญญาณสังคมและความพึงพอใจ (NLP Sentiment & Severity Hub)"
+          defaultSubtitle="จำแนกความรู้สึก บวก/ลบ/เป็นกลาง พร้อมระดับความรุนแรง 1–5 จากข้อร้องเรียน ข่าวสาร ข้อเสนอแนะ เว็บราชการ และ SocialEye"
+        />
+      )}
 
-      <div style={{ maxWidth: '1460px', margin: '0 auto', padding: '18px 24px 0' }}>
+      <div
+        style={{
+          maxWidth: embedded ? '100%' : '1460px',
+          margin: '0 auto',
+          padding: embedded ? '0 0 24px 0' : '18px 24px 0'
+        }}
+      >
         {/* Header Card */}
         <div
           style={{
@@ -238,32 +306,34 @@ export const PolicyNlpSentimentDashboardView: React.FC<PolicyNlpSentimentDashboa
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (onNavigatePage) {
-                onNavigatePage('social-eye');
-              } else {
-                window.dispatchEvent(new CustomEvent('mdc_navigate_page', { detail: 'social-eye' }));
-              }
-            }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '9px 16px',
-              borderRadius: '10px',
-              backgroundColor: 'rgba(255,255,255,0.14)',
-              border: '1px solid rgba(255,255,255,0.35)',
-              color: '#ffffff',
-              fontSize: '13px',
-              fontWeight: 700,
-              cursor: 'pointer'
-            }}
-          >
-            <span>เปิดแพลตฟอร์ม SocialEye ฉบับเต็ม</span>
-            <ExternalLink size={14} />
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              onClick={() => {
+                if (onNavigatePage) {
+                  onNavigatePage('social-eye');
+                } else {
+                  window.dispatchEvent(new CustomEvent('mdc_navigate_page', { detail: 'social-eye' }));
+                }
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '9px 16px',
+                borderRadius: '10px',
+                backgroundColor: 'rgba(255,255,255,0.14)',
+                border: '1px solid rgba(255,255,255,0.35)',
+                color: '#ffffff',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              <span>เปิดแพลตฟอร์ม SocialEye ฉบับเต็ม</span>
+              <ExternalLink size={14} />
+            </button>
+          )}
         </div>
 
         {/* 5 Executive KPI Cards */}
