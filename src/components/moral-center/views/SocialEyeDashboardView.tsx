@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Eye,
-  ExternalLink,
   RefreshCw,
   Maximize2,
   Minimize2
@@ -23,7 +22,6 @@ export interface SocialEyeDashboardViewProps {
 }
 
 const SOCIAL_EYE_EMBED_URL = '/socialeye/?embed=app';
-const SOCIAL_EYE_STANDALONE_URL = '/socialeye/';
 
 export const SocialEyeDashboardView: React.FC<SocialEyeDashboardViewProps> = () => {
   const { isThaiModern, isFamily } = useMoralTheme();
@@ -208,30 +206,6 @@ export const SocialEyeDashboardView: React.FC<SocialEyeDashboardViewProps> = () 
               {isExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
               {isExpanded ? 'ย่อขนาด' : 'เต็มหน้าจอ'}
             </button>
-
-            <a
-              href={SOCIAL_EYE_STANDALONE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="เปิด SocialEye ในแท็บใหม่ (ใช้บัญชีและสิทธิ์ชุดเดียวกัน)"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '6px 11px',
-                borderRadius: '8px',
-                background: 'linear-gradient(135deg, #1e3a8a 0%, #0284c7 100%)',
-                color: '#ffffff',
-                fontSize: '12px',
-                fontWeight: 700,
-                textDecoration: 'none',
-                fontFamily: "'Kanit', sans-serif",
-                whiteSpace: 'nowrap'
-              }}
-            >
-              <ExternalLink size={13} />
-              เปิดแท็บใหม่
-            </a>
           </div>
         }
       />
