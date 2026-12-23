@@ -2,7 +2,7 @@ import { PublishedPageSynergySection } from '../components/PublishedPageSynergyS
 import { downloadStructuredJson } from '../utils/jsonExportUtils';
 import { GeneratedTopicEmbeddedSection } from '../components/GeneratedTopicDashboardRenderer';
 import { GeneratedSynergyDashboardView } from '../components/GeneratedSynergyDashboardView';
-import { usePublishedDomainSynergies } from '../components/usePublishedDomainSynergies';
+import { usePublishedDomainSynergies, PUBLISHED_SYNERGY_PREFIX } from '../components/usePublishedDomainSynergies';
 import { MdcTopSynergyMenuBar } from '../components/MdcTopSynergyMenuBar';
 import React, { useState, useMemo } from 'react';
 import {
@@ -84,11 +84,94 @@ export const PolicyMoralLecturersDashboardView: React.FC<PolicyMoralLecturersDas
 }) => {
   // Navigation: null = ภาพรวม (Overview), or string key for synergy dimension
   const [selectedDimension, setSelectedDimension] = useState<string | null>(null);
+  const [activeTopicId, setActiveTopicId] = useState<string>('integrity');
   const [activePublishedSynergyId, setActivePublishedSynergyId] = useState<string | null>(null);
   const publishedDomainSynergies = usePublishedDomainSynergies('moral-lecturers');
   const activePublishedSynergyRecord = activePublishedSynergyId
     ? publishedDomainSynergies.byTopicKey.get(activePublishedSynergyId) || null
     : null;
+
+  const activeCustomDimension = useMemo(
+    () => publishedDomainSynergies.extraCustomDimensions.find((d) => d.id === selectedDimension) || null,
+    [publishedDomainSynergies.extraCustomDimensions, selectedDimension]
+  );
+
+  const builtInTopicsForSelectedDim = useMemo(() => {
+    if (!selectedDimension || activeCustomDimension) return [];
+    const meta = MORAL_TEACHER_SYNERGY_TOPICS[selectedDimension];
+    if (!meta) return [];
+    return [
+      {
+        id: meta.key,
+        name: meta.fullName || meta.name,
+        shortLabel: meta.name,
+        dimensionKey: meta.key,
+        dimensionName: meta.name,
+        dimensionColor: meta.accentColor
+      }
+    ];
+  }, [selectedDimension, activeCustomDimension]);
+
+  const mergedDimensionTopics = useMemo(() => {
+    if (!selectedDimension) return [];
+    if (activeCustomDimension) return activeCustomDimension.topics;
+    return publishedDomainSynergies.mergeDimensionTopics(selectedDimension, builtInTopicsForSelectedDim);
+  }, [selectedDimension, activeCustomDimension, builtInTopicsForSelectedDim, publishedDomainSynergies]);
+
+  const handleSelectDimension = (dimKey: string | null) => {
+    setSelectedDimension(dimKey);
+    if (!dimKey) {
+      setActivePublishedSynergyId(null);
+      return;
+    }
+    const customDim = publishedDomainSynergies.extraCustomDimensions.find((d) => d.id === dimKey);
+    const meta = MORAL_TEACHER_SYNERGY_TOPICS[dimKey];
+    const topics = customDim
+      ? customDim.topics
+      : meta
+        ? publishedDomainSynergies.mergeDimensionTopics(dimKey, [
+            {
+              id: meta.key,
+              name: meta.fullName || meta.name,
+              shortLabel: meta.name,
+              dimensionKey: meta.key,
+              dimensionName: meta.name,
+              dimensionColor: meta.accentColor
+            }
+          ])
+        : [];
+    if (topics.length === 0) {
+      setActivePublishedSynergyId(null);
+      return;
+    }
+    const first = topics[0];
+    if (publishedDomainSynergies.byTopicKey.has(first.id)) {
+      setActivePublishedSynergyId(first.id);
+    } else {
+      setActivePublishedSynergyId(null);
+      setActiveTopicId(first.id);
+    }
+  };
+
+  React.useEffect(() => {
+    if (!selectedDimension) return;
+    if (mergedDimensionTopics.length === 0) {
+      if (activePublishedSynergyId) setActivePublishedSynergyId(null);
+      return;
+    }
+    const currentValid = activePublishedSynergyId
+      ? mergedDimensionTopics.some((t) => t.id === activePublishedSynergyId)
+      : mergedDimensionTopics.some((t) => t.id === activeTopicId);
+    if (!currentValid) {
+      const first = mergedDimensionTopics[0];
+      if (publishedDomainSynergies.byTopicKey.has(first.id)) {
+        setActivePublishedSynergyId(first.id);
+      } else {
+        setActivePublishedSynergyId(null);
+        setActiveTopicId(first.id);
+      }
+    }
+  }, [selectedDimension, mergedDimensionTopics, activePublishedSynergyId, activeTopicId, publishedDomainSynergies.byTopicKey]);
 
   // Active Dataset Tab Switcher (Directory, Provincial 77, Regional 6, Competencies, Annual Trend, White Space)
   type LecturerDatasetTab =
@@ -198,7 +281,7 @@ export const PolicyMoralLecturersDashboardView: React.FC<PolicyMoralLecturersDas
         subName: 'กระจุกตัวสูง & ป้องกันเด็กหลุดระบบ',
         colorType: 'lilac',
         isActive: selectedDimension === 'lifecapital',
-        onClick: () => setSelectedDimension('lifecapital'),
+        onClick: () => handleSelectDimension('lifecapital'),
         title: 'พลังวิทยากรจิตอาสาและการสร้างทุนชีวิต: การกระจุกตัวเชิงพื้นที่ กับการป้องกันเด็กหลุดจากระบบ',
         icon: (
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -208,9 +291,23 @@ export const PolicyMoralLecturersDashboardView: React.FC<PolicyMoralLecturersDas
             <path d="M16 3.13a4 4 0 0 1 0 7.75" />
           </svg>
         )
-      }
+      },
+      ...publishedDomainSynergies.extraCustomDimensions.map((extraDim): MdcSubmenuCardItem => ({
+        key: extraDim.id,
+        name: extraDim.title,
+        subName: 'SYNERGY',
+        colorType: 'teal',
+        isActive: selectedDimension === extraDim.id,
+        onClick: () => handleSelectDimension(extraDim.id),
+        title: `${extraDim.title} (หัวข้อ Synergy เพิ่มเติม)`,
+        icon: (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+          </svg>
+        )
+      }))
     ];
-  }, [selectedDimension]);
+  }, [selectedDimension, publishedDomainSynergies.extraCustomDimensions]);
 
   // Donut Chart Data: Coach vs New Comer
   const levelRatioData = useMemo(() => {
@@ -561,31 +658,37 @@ export const PolicyMoralLecturersDashboardView: React.FC<PolicyMoralLecturersDas
         }
       />
 
-      {/* 2. TOP SUBMENU BAR (6 ARCH CARDS) พร้อม Label ด้านบน */}
+      {/* 2. TOP SUBMENU BAR (ARCH CARDS + custom published Synergy dimensions) */}
       <MdcTopSubmenuBar
         title="มิติการวิเคราะห์ข้อมูลวิทยากรคุณธรรม"
         items={submenuItems.map((it) => ({
           ...it,
-          isActive: it.isActive && !activePublishedSynergyId,
           onClick: () => {
-            setActivePublishedSynergyId(null);
-            it.onClick();
+            if (it.key === 'overview') {
+              handleSelectDimension(null);
+            } else {
+              handleSelectDimension(it.key);
+            }
           }
         }))}
       />
 
-      {/* Published AI Synergy Bar (when new Synergy dashboards are published under วิทยากรคุณธรรม) */}
-      {publishedDomainSynergies.records.length > 0 && (
+      {/* Scoped Synergy Submenu Bar (only inside active dimension when multiple topics, custom dim, or published AI override exist) */}
+      {selectedDimension && (activeCustomDimension || mergedDimensionTopics.length > 1 || mergedDimensionTopics.some((t) => t.id.startsWith(PUBLISHED_SYNERGY_PREFIX))) && (
         <MdcTopSynergyMenuBar
-          dimensionTitle="หัวข้อ Synergy ที่เผยแพร่เพิ่มเติม (วิทยากรคุณธรรม)"
-          accentColor="#059669"
-          topics={publishedDomainSynergies.toMenuItems()}
-          activeTopicId={activePublishedSynergyId || ''}
+          dimensionTitle={activeCustomDimension ? activeCustomDimension.title : (MORAL_TEACHER_SYNERGY_TOPICS[selectedDimension]?.name || selectedDimension)}
+          accentColor={activeCustomDimension ? activeCustomDimension.color : (MORAL_TEACHER_SYNERGY_TOPICS[selectedDimension]?.accentColor || '#059669')}
+          topics={mergedDimensionTopics}
+          activeTopicId={activePublishedSynergyId || activeTopicId}
           onSelectTopic={(topicId) => {
-            setSelectedDimension(null);
-            setActivePublishedSynergyId(topicId);
+            if (publishedDomainSynergies.byTopicKey.has(topicId)) {
+              setActivePublishedSynergyId(topicId);
+            } else {
+              setActivePublishedSynergyId(null);
+              setActiveTopicId(topicId);
+            }
           }}
-          onBackToOverview={() => setActivePublishedSynergyId(null)}
+          onBackToOverview={() => handleSelectDimension(null)}
         />
       )}
 
@@ -597,11 +700,27 @@ export const PolicyMoralLecturersDashboardView: React.FC<PolicyMoralLecturersDas
             isPreviewModal={false}
             onBackToOverview={() => setActivePublishedSynergyId(null)}
           />
+        ) : selectedDimension !== null && mergedDimensionTopics.length === 0 ? (
+          <div style={{ background: '#ffffff', border: '1.5px dashed #cbd5e1', borderRadius: '16px', padding: '40px 24px', textAlign: 'center', color: '#475569' }}>
+            <div style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
+              ยังไม่มีหัวข้อ Synergy ที่เผยแพร่ในมิตินี้
+            </div>
+            <div style={{ fontSize: '13.5px', color: '#64748b', marginBottom: '16px' }}>
+              สามารถจัดการหรือกด Public หัวข้อ Synergy ได้จากเมนูจัดการชุดข้อมูล (Dataset Hub)
+            </div>
+            <button
+              type="button"
+              onClick={() => handleSelectDimension(null)}
+              style={{ padding: '9px 18px', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#0f172a', fontWeight: 700, cursor: 'pointer' }}
+            >
+              กลับหน้าภาพรวม
+            </button>
+          </div>
         ) : selectedDimension !== null ? (
         <MoralTeacherSynergyTopicView
-          topicKey={selectedDimension}
-          onSelectTopic={(key) => setSelectedDimension(key)}
-          onBackToOverview={() => setSelectedDimension(null)}
+          topicKey={activeTopicId}
+          onSelectTopic={(key) => handleSelectDimension(key)}
+          onBackToOverview={() => handleSelectDimension(null)}
         />
       ) : (
         /* ==================================================================== */

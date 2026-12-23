@@ -197,7 +197,7 @@ export const PolicyMoralIndexDashboardView: React.FC<PolicyMoralIndexDashboardVi
   const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
   const [hoveredProvince, setHoveredProvince] = useState<string | null>(null);
   const [selectedDimension, setSelectedDimension] = useState<string | null>(null);
-  const [activeTopicId, setActiveTopicId] = useState<string>('elderly_mental_care');
+  const [activeTopicId, setActiveTopicId] = useState<string>('elderly_mental');
   const [showMoralTrend, setShowMoralTrend] = useState(false);
   const [showEvaluatorDemographics, setShowEvaluatorDemographics] = useState(false);
   const [overviewSynergyFilter, setOverviewSynergyFilter] = useState<string>('all');
@@ -207,21 +207,67 @@ export const PolicyMoralIndexDashboardView: React.FC<PolicyMoralIndexDashboardVi
     ? publishedDomainSynergies.byTopicKey.get(activePublishedSynergyId) || null
     : null;
 
+  const activeCustomDimension = React.useMemo(
+    () => publishedDomainSynergies.extraCustomDimensions.find((d) => d.id === selectedDimension) || null,
+    [publishedDomainSynergies.extraCustomDimensions, selectedDimension]
+  );
+
+  const currentDimensionMeta = React.useMemo(() => {
+    if (!selectedDimension || selectedDimension === 'all' || activeCustomDimension) return null;
+    return getMoralDimensionMeta(selectedDimension);
+  }, [selectedDimension, activeCustomDimension]);
+
+  const mergedDimensionTopics = React.useMemo(() => {
+    if (activeCustomDimension) return activeCustomDimension.topics;
+    if (!currentDimensionMeta) return [];
+    return publishedDomainSynergies.mergeDimensionTopics(currentDimensionMeta.key, currentDimensionMeta.topics);
+  }, [activeCustomDimension, currentDimensionMeta, publishedDomainSynergies]);
+
   const handleSelectDimension = (dimKey: string | null) => {
-    setActivePublishedSynergyId(null);
     setSelectedDimension(dimKey);
-    if (dimKey && dimKey !== 'all') {
-      const meta = getMoralDimensionMeta(dimKey);
-      if (meta && meta.topics.length > 0) {
-        setActiveTopicId(meta.topics[0].id);
-      }
+    if (!dimKey || dimKey === 'all') {
+      setActivePublishedSynergyId(null);
+      return;
+    }
+    const customDim = publishedDomainSynergies.extraCustomDimensions.find((d) => d.id === dimKey);
+    const topics = customDim
+      ? customDim.topics
+      : (() => {
+          const meta = getMoralDimensionMeta(dimKey);
+          return meta ? publishedDomainSynergies.mergeDimensionTopics(meta.key, meta.topics) : [];
+        })();
+    if (topics.length === 0) {
+      setActivePublishedSynergyId(null);
+      return;
+    }
+    const first = topics[0];
+    if (publishedDomainSynergies.byTopicKey.has(first.id)) {
+      setActivePublishedSynergyId(first.id);
+    } else {
+      setActivePublishedSynergyId(null);
+      setActiveTopicId(first.id);
     }
   };
 
-  const currentDimensionMeta = React.useMemo(() => {
-    if (!selectedDimension || selectedDimension === 'all') return null;
-    return getMoralDimensionMeta(selectedDimension);
-  }, [selectedDimension]);
+  React.useEffect(() => {
+    if (!selectedDimension || selectedDimension === 'all') return;
+    if (mergedDimensionTopics.length === 0) {
+      if (activePublishedSynergyId) setActivePublishedSynergyId(null);
+      return;
+    }
+    const currentValid = activePublishedSynergyId
+      ? mergedDimensionTopics.some((t) => t.id === activePublishedSynergyId)
+      : mergedDimensionTopics.some((t) => t.id === activeTopicId);
+    if (!currentValid) {
+      const first = mergedDimensionTopics[0];
+      if (publishedDomainSynergies.byTopicKey.has(first.id)) {
+        setActivePublishedSynergyId(first.id);
+      } else {
+        setActivePublishedSynergyId(null);
+        setActiveTopicId(first.id);
+      }
+    }
+  }, [selectedDimension, mergedDimensionTopics, activePublishedSynergyId, activeTopicId, publishedDomainSynergies.byTopicKey]);
 
   // All 20 Moral Synergy Topics for Overview bar
   const allMoralSynergyTopics = React.useMemo(() => {
@@ -469,7 +515,19 @@ export const PolicyMoralIndexDashboardView: React.FC<PolicyMoralIndexDashboardVi
       ),
       isActive: selectedDimension === 'sufficiency',
       onClick: () => handleSelectDimension('sufficiency')
-    }
+    },
+    ...publishedDomainSynergies.extraCustomDimensions.map((extraDim): MdcSubmenuCardItem => ({
+      key: extraDim.id,
+      name: extraDim.title,
+      colorType: 'teal',
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+        </svg>
+      ),
+      isActive: selectedDimension === extraDim.id,
+      onClick: () => handleSelectDimension(extraDim.id)
+    }))
   ];
 
   if (theme === 'thai-modern') {
@@ -496,12 +554,12 @@ export const PolicyMoralIndexDashboardView: React.FC<PolicyMoralIndexDashboardVi
             items={mdcCardItems}
           />
 
-          {/* Top Synergy Submenu Bar */}
-          {isDimensionView && currentDimensionMeta ? (
+          {/* Top Synergy Submenu Bar (1:1 scoped strictly to active dimension or custom dimension) */}
+          {isDimensionView && (currentDimensionMeta || activeCustomDimension) && mergedDimensionTopics.length > 0 ? (
             <MdcTopSynergyMenuBar
-              dimensionTitle={`ดัชนี${currentDimensionMeta.name}`}
-              accentColor={currentDimensionMeta.accentColor}
-              topics={[...currentDimensionMeta.topics, ...publishedDomainSynergies.toMenuItems()]}
+              dimensionTitle={activeCustomDimension ? activeCustomDimension.title : `ดัชนี${currentDimensionMeta!.name}`}
+              accentColor={activeCustomDimension ? activeCustomDimension.color : currentDimensionMeta!.accentColor}
+              topics={mergedDimensionTopics}
               activeTopicId={activePublishedSynergyId || activeTopicId}
               onSelectTopic={(topicId) => {
                 if (publishedDomainSynergies.byTopicKey.has(topicId)) {
@@ -513,15 +571,6 @@ export const PolicyMoralIndexDashboardView: React.FC<PolicyMoralIndexDashboardVi
               }}
               onBackToOverview={() => handleSelectDimension(null)}
             />
-          ) : publishedDomainSynergies.records.length > 0 ? (
-            <MdcTopSynergyMenuBar
-              dimensionTitle="หัวข้อ Synergy ที่เผยแพร่เพิ่มเติม (ดัชนีคุณธรรม)"
-              accentColor="#059669"
-              topics={publishedDomainSynergies.toMenuItems()}
-              activeTopicId={activePublishedSynergyId || ''}
-              onSelectTopic={(topicId) => setActivePublishedSynergyId(topicId)}
-              onBackToOverview={() => setActivePublishedSynergyId(null)}
-            />
           ) : null}
 
           {activePublishedSynergyRecord ? (
@@ -531,6 +580,24 @@ export const PolicyMoralIndexDashboardView: React.FC<PolicyMoralIndexDashboardVi
                 isPreviewModal={false}
                 onBackToOverview={() => setActivePublishedSynergyId(null)}
               />
+            </div>
+          ) : isDimensionView && mergedDimensionTopics.length === 0 ? (
+            <div style={{ padding: '20px 20px 32px 20px' }}>
+              <div style={{ background: '#ffffff', border: '1.5px dashed #cbd5e1', borderRadius: '16px', padding: '40px 24px', textAlign: 'center', color: '#475569' }}>
+                <div style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
+                  ยังไม่มีหัวข้อ Synergy ที่เผยแพร่ในมิตินี้
+                </div>
+                <div style={{ fontSize: '13.5px', color: '#64748b', marginBottom: '16px' }}>
+                  สามารถจัดการหรือกด Public หัวข้อ Synergy ได้จากเมนูจัดการชุดข้อมูล (Dataset Hub)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectDimension(null)}
+                  style={{ padding: '9px 18px', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#0f172a', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  กลับหน้าภาพรวม
+                </button>
+              </div>
             </div>
           ) : isDimensionView ? (
             <div style={{ padding: '20px 20px 32px 20px' }}>

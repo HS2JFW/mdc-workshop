@@ -60,6 +60,7 @@ import {
 } from 'lucide-react';
 import {
   getHierarchicalDomainConfigs,
+  saveHierarchicalConfigs,
   onHierarchicalSynergyChange,
   resolveDatasetMeta,
   syncDynamicCentralPoolDatasetsToRegistry,
@@ -71,6 +72,8 @@ import {
   addTableToInitiative,
   removeTableFromInitiative,
   deleteSynergyInitiative,
+  HIDDEN_BUILTIN_MARKER,
+  isBuiltInInitiativeId,
   type DomainId,
   type HierarchicalDomainConfig,
   type DimensionTopicConfig,
@@ -169,6 +172,7 @@ import {
   generateAndSaveSynergyDashboardDraft,
   publishGeneratedSynergyDashboardToApi,
   deleteGeneratedSynergyDashboardFromApi,
+  notifyGeneratedSynergyDashboardsUpdated,
   onGeneratedSynergyDashboardsUpdated,
   type GeneratedSynergyDashboardRecord
 } from '../data/aiSynergyDashboardGeneratorService';
@@ -290,9 +294,9 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
   });
   const [expandedDimensions, setExpandedDimensions] = useState<Record<string, boolean>>({
     'overview': true,
-    'discipline': true,
+    'responsibility': true,
     'sufficiency': true,
-    'self': true
+    'identity': true
   });
 
   // Hierarchy configs
@@ -304,8 +308,8 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
 
   // Active Selections
   const [activeDomainId, setActiveDomainId] = useState<DomainId>('moral-index');
-  const [activeDimensionId, setActiveDimensionId] = useState<string>('discipline');
-  const [activeInitiativeId, setActiveInitiativeId] = useState<string>('syn_discipline_traffic');
+  const [activeDimensionId, setActiveDimensionId] = useState<string>('responsibility');
+  const [activeInitiativeId, setActiveInitiativeId] = useState<string>('traffic');
 
   // Synergy Multi-Dataset Pending Dropdown Selections & 3-Stage Zone State
   const [pendingInternalTableId, setPendingInternalTableId] = useState<string>('');
@@ -1457,10 +1461,41 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
     }
   };
 
-  // Publish (Public) or Unpublish Synergy Dashboard into live "วิเคราะห์" menu
+  // Publish (Public) or Unpublish Synergy Dashboard (or built-in topic visibility) into live "วิเคราะห์" menu
   const handlePublishSynergyDashboard = async (initiativeId: string, isPublished = true) => {
     setIsPublishingSynergy(true);
     try {
+      const hasDashSpec = Boolean(generatedSynergyByInit[initiativeId]?.dashboardSpec);
+      const isBuiltIn = isBuiltInInitiativeId(initiativeId);
+
+      // Built-in topic without a custom AI dashboard: toggle visibility directly via synergy_initiatives_registry
+      if (!hasDashSpec && isBuiltIn) {
+        const updatedConfigs = getHierarchicalDomainConfigs();
+        let savedTarget: SynergyInitiative | null = null;
+        for (const dom of updatedConfigs) {
+          for (const dim of dom.dimensions) {
+            const found = dim.initiatives.find((i) => i.id === initiativeId);
+            if (found) {
+              found.isPublishedToMain = isPublished;
+              savedTarget = { ...found };
+            }
+          }
+        }
+        saveHierarchicalConfigs(updatedConfigs);
+        setDomainConfigs(updatedConfigs);
+        if (savedTarget) {
+          await saveSynergyInitiativeToApi(savedTarget);
+          setDbSynergyInitiatives((prev) => [savedTarget!, ...prev.filter((x) => x.id !== initiativeId)]);
+        }
+        notifyGeneratedSynergyDashboardsUpdated();
+        showToast(
+          isPublished
+            ? '📢 Public สำเร็จ! แสดงหัวข้อ Synergy นี้ในหน้า "วิเคราะห์" เรียบร้อยแล้ว'
+            : '🔒 ซ่อนหัวข้อ Synergy นี้จากหน้า "วิเคราะห์" เรียบร้อยแล้ว'
+        );
+        return;
+      }
+
       const res = await publishGeneratedSynergyDashboardToApi(initiativeId, isPublished);
       setGeneratedSynergyByInit((prev) => {
         const cur = prev[initiativeId];
@@ -1476,16 +1511,23 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
         };
       });
       const updatedConfigs = getHierarchicalDomainConfigs();
+      let savedTarget: SynergyInitiative | null = null;
       for (const dom of updatedConfigs) {
         for (const dim of dom.dimensions) {
           const found = dim.initiatives.find((i) => i.id === initiativeId);
           if (found) {
             found.isPublishedToMain = res.isPublished;
-            await saveSynergyInitiativeToApi(found);
+            savedTarget = { ...found };
           }
         }
       }
-      setDomainConfigs(getHierarchicalDomainConfigs());
+      saveHierarchicalConfigs(updatedConfigs);
+      setDomainConfigs(updatedConfigs);
+      if (savedTarget) {
+        await saveSynergyInitiativeToApi(savedTarget);
+        setDbSynergyInitiatives((prev) => [savedTarget!, ...prev.filter((x) => x.id !== initiativeId)]);
+      }
+      notifyGeneratedSynergyDashboardsUpdated();
       showToast(
         res.isPublished
           ? '📢 Public สำเร็จ! สร้างปุ่มและ Dashboard Synergy ในหน้า "วิเคราะห์" จริงเรียบร้อยแล้ว'
@@ -1505,12 +1547,40 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
         `คุณต้องการลบหัวข้อ Synergy "${title}" ออกจากระบบใช่หรือไม่?\n\nการลบนี้จะนำหัวข้อนี้ออกจากระบบและหน้าวิเคราะห์ทันที โดยชุดข้อมูลในคลังกลางจะยังคงอยู่อย่างปลอดภัย`
       )
     ) {
+      // Find metadata before removing locally (needed for built-in tombstone)
+      let targetInit: SynergyInitiative | null = null;
+      for (const dom of getHierarchicalDomainConfigs()) {
+        for (const dim of dom.dimensions) {
+          const found = dim.initiatives.find((i) => i.id === initiativeId);
+          if (found) {
+            targetInit = { ...found };
+            break;
+          }
+        }
+        if (targetInit) break;
+      }
+
       deleteSynergyInitiative(initiativeId);
-      await Promise.all([
-        deleteSynergyInitiativeFromApi(initiativeId),
-        deleteGeneratedSynergyDashboardFromApi(initiativeId)
-      ]);
-      setDbSynergyInitiatives((prev) => prev.filter((x) => x.id !== initiativeId));
+      if (isBuiltInInitiativeId(initiativeId) && targetInit) {
+        const tombstone: SynergyInitiative = {
+          ...targetInit,
+          isPublishedToMain: false,
+          description: HIDDEN_BUILTIN_MARKER
+        };
+        await Promise.all([
+          saveSynergyInitiativeToApi(tombstone),
+          deleteGeneratedSynergyDashboardFromApi(initiativeId)
+        ]);
+        setDbSynergyInitiatives((prev) => [tombstone, ...prev.filter((x) => x.id !== initiativeId)]);
+      } else {
+        await Promise.all([
+          deleteSynergyInitiativeFromApi(initiativeId),
+          deleteGeneratedSynergyDashboardFromApi(initiativeId)
+        ]);
+        setDbSynergyInitiatives((prev) => prev.filter((x) => x.id !== initiativeId));
+      }
+      notifyGeneratedSynergyDashboardsUpdated();
+
       setGeneratedSynergyByInit((prev) => {
         const next = { ...prev };
         delete next[initiativeId];
@@ -8668,7 +8738,10 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                 const currentDraftRecord = generatedSynergyByInit[currentInitiative.id] || null;
                 const hasDashSpec = Boolean(currentDraftRecord?.dashboardSpec);
                 const isLivePublished = Boolean(currentDraftRecord?.isPublished && hasDashSpec);
-                const isBuiltInPublished = Boolean(currentInitiative.isPublishedToMain && !hasDashSpec);
+                const isBuiltIn = isBuiltInInitiativeId(currentInitiative.id);
+                const effectivePublished = hasDashSpec
+                  ? isLivePublished
+                  : Boolean(currentInitiative.isPublishedToMain);
                 return (
                   <div
                     style={{
@@ -8698,7 +8771,7 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                         >
                           {currentDomain.domainTitle} • {currentDimension.title}
                         </span>
-                        {isLivePublished || isBuiltInPublished ? (
+                        {effectivePublished ? (
                           <span
                             style={{
                               background: '#d1fae5',
@@ -8731,6 +8804,23 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                           >
                             <Eye size={13} />
                             ต้นแบบ ก่อน Public (Draft)
+                          </span>
+                        ) : isBuiltIn ? (
+                          <span
+                            style={{
+                              background: '#f1f5f9',
+                              color: '#475569',
+                              padding: '4px 12px',
+                              borderRadius: '12px',
+                              fontSize: '13px',
+                              fontWeight: 800,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px'
+                            }}
+                          >
+                            <Eye size={13} />
+                            ซ่อนจากหน้าวิเคราะห์ (ยังไม่ Public)
                           </span>
                         ) : currentDraftRecord?.synergySummary ? (
                           <span
@@ -8780,19 +8870,19 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                         </button>
                       )}
 
-                      {hasDashSpec && (
+                      {(hasDashSpec || isBuiltIn) && (
                         <button
                           type="button"
                           disabled={isPublishingSynergy}
-                          onClick={() => handlePublishSynergyDashboard(currentInitiative.id, !isLivePublished)}
+                          onClick={() => handlePublishSynergyDashboard(currentInitiative.id, !effectivePublished)}
                           style={{
                             padding: '10px 18px',
                             borderRadius: '11px',
-                            border: isLivePublished ? '1.5px solid #10b981' : 'none',
-                            background: isLivePublished
+                            border: effectivePublished ? '1.5px solid #10b981' : 'none',
+                            background: effectivePublished
                               ? '#d1fae5'
                               : 'linear-gradient(135deg, #16a34a 0%, #059669 100%)',
-                            color: isLivePublished ? '#047857' : '#ffffff',
+                            color: effectivePublished ? '#047857' : '#ffffff',
                             fontSize: '14.5px',
                             fontWeight: 800,
                             cursor: isPublishingSynergy ? 'wait' : 'pointer',
@@ -8802,7 +8892,7 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                           }}
                         >
                           <Share2 size={15} />
-                          <span>{isLivePublished ? 'Public แล้ว (คลิกยกเลิก)' : 'Public ไปหน้าวิเคราะห์'}</span>
+                          <span>{effectivePublished ? 'Public แล้ว (คลิกยกเลิก)' : 'Public ไปหน้าวิเคราะห์'}</span>
                         </button>
                       )}
 

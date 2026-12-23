@@ -214,21 +214,67 @@ export const PolicyLifeCapitalDashboardView: React.FC<PolicyLifeCapitalDashboard
     ? publishedDomainSynergies.byTopicKey.get(activePublishedSynergyId) || null
     : null;
 
+  const activeCustomDimension = React.useMemo(
+    () => publishedDomainSynergies.extraCustomDimensions.find((d) => d.id === selectedPillar) || null,
+    [publishedDomainSynergies.extraCustomDimensions, selectedPillar]
+  );
+
+  const currentPillarMeta = React.useMemo(() => {
+    if (!selectedPillar || selectedPillar === 'all' || activeCustomDimension) return null;
+    return getLifeCapitalPillarMeta(selectedPillar);
+  }, [selectedPillar, activeCustomDimension]);
+
+  const mergedDimensionTopics = React.useMemo(() => {
+    if (activeCustomDimension) return activeCustomDimension.topics;
+    if (!currentPillarMeta) return [];
+    return publishedDomainSynergies.mergeDimensionTopics(currentPillarMeta.key, currentPillarMeta.topics);
+  }, [activeCustomDimension, currentPillarMeta, publishedDomainSynergies]);
+
   const handleSelectPillar = (pillarKey: string | null) => {
-    setActivePublishedSynergyId(null);
     setSelectedPillar(pillarKey);
-    if (pillarKey && pillarKey !== 'all') {
-      const meta = getLifeCapitalPillarMeta(pillarKey);
-      if (meta && meta.topics.length > 0) {
-        setActiveTopicId(meta.topics[0].id);
-      }
+    if (!pillarKey || pillarKey === 'all') {
+      setActivePublishedSynergyId(null);
+      return;
+    }
+    const customDim = publishedDomainSynergies.extraCustomDimensions.find((d) => d.id === pillarKey);
+    const topics = customDim
+      ? customDim.topics
+      : (() => {
+          const meta = getLifeCapitalPillarMeta(pillarKey);
+          return meta ? publishedDomainSynergies.mergeDimensionTopics(meta.key, meta.topics) : [];
+        })();
+    if (topics.length === 0) {
+      setActivePublishedSynergyId(null);
+      return;
+    }
+    const first = topics[0];
+    if (publishedDomainSynergies.byTopicKey.has(first.id)) {
+      setActivePublishedSynergyId(first.id);
+    } else {
+      setActivePublishedSynergyId(null);
+      setActiveTopicId(first.id);
     }
   };
 
-  const currentPillarMeta = React.useMemo(() => {
-    if (!selectedPillar || selectedPillar === 'all') return null;
-    return getLifeCapitalPillarMeta(selectedPillar);
-  }, [selectedPillar]);
+  React.useEffect(() => {
+    if (!selectedPillar || selectedPillar === 'all') return;
+    if (mergedDimensionTopics.length === 0) {
+      if (activePublishedSynergyId) setActivePublishedSynergyId(null);
+      return;
+    }
+    const currentValid = activePublishedSynergyId
+      ? mergedDimensionTopics.some((t) => t.id === activePublishedSynergyId)
+      : mergedDimensionTopics.some((t) => t.id === activeTopicId);
+    if (!currentValid) {
+      const first = mergedDimensionTopics[0];
+      if (publishedDomainSynergies.byTopicKey.has(first.id)) {
+        setActivePublishedSynergyId(first.id);
+      } else {
+        setActivePublishedSynergyId(null);
+        setActiveTopicId(first.id);
+      }
+    }
+  }, [selectedPillar, mergedDimensionTopics, activePublishedSynergyId, activeTopicId, publishedDomainSynergies.byTopicKey]);
 
   // All 25 Life Capital Synergy Topics for Overview bar
   const allLifeCapitalSynergyTopics = React.useMemo(() => {
@@ -478,7 +524,19 @@ export const PolicyLifeCapitalDashboardView: React.FC<PolicyLifeCapitalDashboard
       ),
       isActive: selectedPillar === 'identity',
       onClick: () => handleSelectPillar('identity')
-    }
+    },
+    ...publishedDomainSynergies.extraCustomDimensions.map((extraDim): MdcSubmenuCardItem => ({
+      key: extraDim.id,
+      name: extraDim.title,
+      colorType: 'teal',
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+        </svg>
+      ),
+      isActive: selectedPillar === extraDim.id,
+      onClick: () => handleSelectPillar(extraDim.id)
+    }))
   ];
 
   if (theme === 'thai-modern') {
@@ -505,12 +563,12 @@ export const PolicyLifeCapitalDashboardView: React.FC<PolicyLifeCapitalDashboard
             items={mdcLifeCardItems}
           />
 
-          {/* Top Synergy Submenu Bar */}
-          {isPillarView && currentPillarMeta ? (
+          {/* Top Synergy Submenu Bar (1:1 scoped strictly to active pillar or custom dimension) */}
+          {isPillarView && (currentPillarMeta || activeCustomDimension) && mergedDimensionTopics.length > 0 ? (
             <MdcTopSynergyMenuBar
-              dimensionTitle={currentPillarMeta.name}
-              accentColor={currentPillarMeta.accentColor}
-              topics={[...currentPillarMeta.topics, ...publishedDomainSynergies.toMenuItems()]}
+              dimensionTitle={activeCustomDimension ? activeCustomDimension.title : currentPillarMeta!.name}
+              accentColor={activeCustomDimension ? activeCustomDimension.color : currentPillarMeta!.accentColor}
+              topics={mergedDimensionTopics}
               activeTopicId={activePublishedSynergyId || activeTopicId}
               onSelectTopic={(topicId) => {
                 if (publishedDomainSynergies.byTopicKey.has(topicId)) {
@@ -522,15 +580,6 @@ export const PolicyLifeCapitalDashboardView: React.FC<PolicyLifeCapitalDashboard
               }}
               onBackToOverview={() => handleSelectPillar(null)}
             />
-          ) : publishedDomainSynergies.records.length > 0 ? (
-            <MdcTopSynergyMenuBar
-              dimensionTitle="หัวข้อ Synergy ที่เผยแพร่เพิ่มเติม (ทุนชีวิต)"
-              accentColor="#059669"
-              topics={publishedDomainSynergies.toMenuItems()}
-              activeTopicId={activePublishedSynergyId || ''}
-              onSelectTopic={(topicId) => setActivePublishedSynergyId(topicId)}
-              onBackToOverview={() => setActivePublishedSynergyId(null)}
-            />
           ) : null}
 
           {activePublishedSynergyRecord ? (
@@ -540,6 +589,24 @@ export const PolicyLifeCapitalDashboardView: React.FC<PolicyLifeCapitalDashboard
                 isPreviewModal={false}
                 onBackToOverview={() => setActivePublishedSynergyId(null)}
               />
+            </div>
+          ) : isPillarView && mergedDimensionTopics.length === 0 ? (
+            <div style={{ padding: '20px 20px 32px 20px' }}>
+              <div style={{ background: '#ffffff', border: '1.5px dashed #cbd5e1', borderRadius: '16px', padding: '40px 24px', textAlign: 'center', color: '#475569' }}>
+                <div style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
+                  ยังไม่มีหัวข้อ Synergy ที่เผยแพร่ในพลังนี้
+                </div>
+                <div style={{ fontSize: '13.5px', color: '#64748b', marginBottom: '16px' }}>
+                  สามารถจัดการหรือกด Public หัวข้อ Synergy ได้จากเมนูจัดการชุดข้อมูล (Dataset Hub)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectPillar(null)}
+                  style={{ padding: '9px 18px', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#0f172a', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  กลับหน้าภาพรวม
+                </button>
+              </div>
             </div>
           ) : isPillarView ? (
             <div style={{ padding: '20px 20px 32px 20px' }}>

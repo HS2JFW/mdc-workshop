@@ -90,21 +90,67 @@ export const PolicyMoralCreditDashboardView: React.FC<PolicyMoralCreditDashboard
     ? publishedDomainSynergies.byTopicKey.get(activePublishedSynergyId) || null
     : null;
 
+  const activeCustomDimension = useMemo(
+    () => publishedDomainSynergies.extraCustomDimensions.find((d) => d.id === selectedDimension) || null,
+    [publishedDomainSynergies.extraCustomDimensions, selectedDimension]
+  );
+
+  const currentDimensionMeta = useMemo(() => {
+    if (!selectedDimension || selectedDimension === 'overview' || activeCustomDimension) return null;
+    return getMoralCreditDimensionMeta(selectedDimension);
+  }, [selectedDimension, activeCustomDimension]);
+
+  const mergedDimensionTopics = useMemo(() => {
+    if (activeCustomDimension) return activeCustomDimension.topics;
+    if (!currentDimensionMeta) return [];
+    return publishedDomainSynergies.mergeDimensionTopics(currentDimensionMeta.key, currentDimensionMeta.topics);
+  }, [activeCustomDimension, currentDimensionMeta, publishedDomainSynergies]);
+
   const handleSelectDimension = (dimKey: string | null) => {
-    setActivePublishedSynergyId(null);
     setSelectedDimension(dimKey);
-    if (dimKey && dimKey !== 'overview') {
-      const meta = getMoralCreditDimensionMeta(dimKey);
-      if (meta && meta.topics.length > 0) {
-        setActiveTopicId(meta.topics[0].id);
-      }
+    if (!dimKey || dimKey === 'overview') {
+      setActivePublishedSynergyId(null);
+      return;
+    }
+    const customDim = publishedDomainSynergies.extraCustomDimensions.find((d) => d.id === dimKey);
+    const topics = customDim
+      ? customDim.topics
+      : (() => {
+          const meta = getMoralCreditDimensionMeta(dimKey);
+          return meta ? publishedDomainSynergies.mergeDimensionTopics(meta.key, meta.topics) : [];
+        })();
+    if (topics.length === 0) {
+      setActivePublishedSynergyId(null);
+      return;
+    }
+    const first = topics[0];
+    if (publishedDomainSynergies.byTopicKey.has(first.id)) {
+      setActivePublishedSynergyId(first.id);
+    } else {
+      setActivePublishedSynergyId(null);
+      setActiveTopicId(first.id);
     }
   };
 
-  const currentDimensionMeta = useMemo(() => {
-    if (!selectedDimension || selectedDimension === 'overview') return null;
-    return getMoralCreditDimensionMeta(selectedDimension);
-  }, [selectedDimension]);
+  React.useEffect(() => {
+    if (!selectedDimension || selectedDimension === 'overview') return;
+    if (mergedDimensionTopics.length === 0) {
+      if (activePublishedSynergyId) setActivePublishedSynergyId(null);
+      return;
+    }
+    const currentValid = activePublishedSynergyId
+      ? mergedDimensionTopics.some((t) => t.id === activePublishedSynergyId)
+      : mergedDimensionTopics.some((t) => t.id === activeTopicId);
+    if (!currentValid) {
+      const first = mergedDimensionTopics[0];
+      if (publishedDomainSynergies.byTopicKey.has(first.id)) {
+        setActivePublishedSynergyId(first.id);
+      } else {
+        setActivePublishedSynergyId(null);
+        setActiveTopicId(first.id);
+      }
+    }
+  }, [selectedDimension, mergedDimensionTopics, activePublishedSynergyId, activeTopicId, publishedDomainSynergies.byTopicKey]);
 
   // PDPA privacy toggle for Member Table
   const [showRealNames, setShowRealNames] = useState<boolean>(true);
@@ -186,9 +232,23 @@ export const PolicyMoralCreditDashboardView: React.FC<PolicyMoralCreditDashboard
         onClick: () => handleSelectDimension('sufficiency'),
         title: 'มิติพอเพียง (คลิกเพื่อเลือกหัวข้อ Synergy ข้อมูลภายนอก)',
         icon: <span style={{ fontSize: '20px' }}>🌱</span>
-      }
+      },
+      ...publishedDomainSynergies.extraCustomDimensions.map((extraDim): MdcSubmenuCardItem => ({
+        key: extraDim.id,
+        name: extraDim.title,
+        subName: 'SYNERGY',
+        colorType: 'teal',
+        isActive: selectedDimension === extraDim.id,
+        onClick: () => handleSelectDimension(extraDim.id),
+        title: `${extraDim.title} (หัวข้อ Synergy เพิ่มเติม)`,
+        icon: (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+          </svg>
+        )
+      }))
     ];
-  }, [selectedDimension]);
+  }, [selectedDimension, publishedDomainSynergies.extraCustomDimensions]);
 
   // Map of Member Continuous Status (≥5 times or ≥30 total points)
   const memberContinuousMap = useMemo(() => {
@@ -389,12 +449,12 @@ export const PolicyMoralCreditDashboardView: React.FC<PolicyMoralCreditDashboard
         items={submenuItems}
       />
 
-      {/* 3. Top Synergy Submenu Bar */}
-      {selectedDimension && currentDimensionMeta ? (
+      {/* 3. Top Synergy Submenu Bar (1:1 scoped strictly to active dimension or custom dimension) */}
+      {selectedDimension && (currentDimensionMeta || activeCustomDimension) && mergedDimensionTopics.length > 0 ? (
         <MdcTopSynergyMenuBar
-          dimensionTitle={`Moral Credit: ${currentDimensionMeta.name}`}
-          accentColor={currentDimensionMeta.accentColor}
-          topics={[...currentDimensionMeta.topics, ...publishedDomainSynergies.toMenuItems()]}
+          dimensionTitle={activeCustomDimension ? activeCustomDimension.title : `Moral Credit: ${currentDimensionMeta!.name}`}
+          accentColor={activeCustomDimension ? activeCustomDimension.color : currentDimensionMeta!.accentColor}
+          topics={mergedDimensionTopics}
           activeTopicId={activePublishedSynergyId || activeTopicId}
           onSelectTopic={(topicId) => {
             if (publishedDomainSynergies.byTopicKey.has(topicId)) {
@@ -406,15 +466,6 @@ export const PolicyMoralCreditDashboardView: React.FC<PolicyMoralCreditDashboard
           }}
           onBackToOverview={() => handleSelectDimension(null)}
         />
-      ) : publishedDomainSynergies.records.length > 0 ? (
-        <MdcTopSynergyMenuBar
-          dimensionTitle="หัวข้อ Synergy ที่เผยแพร่เพิ่มเติม (Moral Credit)"
-          accentColor="#059669"
-          topics={publishedDomainSynergies.toMenuItems()}
-          activeTopicId={activePublishedSynergyId || ''}
-          onSelectTopic={(topicId) => setActivePublishedSynergyId(topicId)}
-          onBackToOverview={() => setActivePublishedSynergyId(null)}
-        />
       ) : null}
 
       {/* 4. Main Dashboard Body: Overview vs Synergy Subtopic */}
@@ -425,6 +476,22 @@ export const PolicyMoralCreditDashboardView: React.FC<PolicyMoralCreditDashboard
             isPreviewModal={false}
             onBackToOverview={() => setActivePublishedSynergyId(null)}
           />
+        ) : selectedDimension && mergedDimensionTopics.length === 0 ? (
+          <div style={{ background: '#ffffff', border: '1.5px dashed #cbd5e1', borderRadius: '16px', padding: '40px 24px', textAlign: 'center', color: '#475569' }}>
+            <div style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
+              ยังไม่มีหัวข้อ Synergy ที่เผยแพร่ในมิตินี้
+            </div>
+            <div style={{ fontSize: '13.5px', color: '#64748b', marginBottom: '16px' }}>
+              สามารถจัดการหรือกด Public หัวข้อ Synergy ได้จากเมนูจัดการชุดข้อมูล (Dataset Hub)
+            </div>
+            <button
+              type="button"
+              onClick={() => handleSelectDimension(null)}
+              style={{ padding: '9px 18px', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#0f172a', fontWeight: 700, cursor: 'pointer' }}
+            >
+              กลับหน้าภาพรวม
+            </button>
+          </div>
         ) : selectedDimension ? (
         /* SYNERGY SUBTOPIC VIEW */
         <MoralCreditSynergyTopicView

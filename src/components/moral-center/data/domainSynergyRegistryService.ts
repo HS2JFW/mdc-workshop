@@ -70,15 +70,43 @@ export interface ResolvedDatasetMeta {
   isReadyForSynergy?: boolean;
 }
 
-const STORAGE_HIERARCHICAL_REGISTRY_KEY = 'mdc_hierarchical_synergy_registry_v4';
+export const HIDDEN_BUILTIN_MARKER = '__HIDDEN_BUILTIN__';
+
+const LEGACY_DIMENSION_ID_MAP: Record<string, Record<string, string>> = {
+  'moral-index': {
+    discipline: 'responsibility',
+    volunteer: 'publicConsciousness'
+  },
+  'life-capital': {
+    self: 'identity',
+    wisdom: 'talent',
+    peers: 'friend'
+  }
+};
+
+export function normalizeDomainDimensionId(domainId: string, dimensionId?: string | null): string {
+  const raw = String(dimensionId || '').trim();
+  if (!raw || raw === 'overview') return 'synergy_topics';
+  const mapped = LEGACY_DIMENSION_ID_MAP[domainId]?.[raw];
+  return mapped || raw;
+}
+
+const STORAGE_HIERARCHICAL_REGISTRY_KEY = 'mdc_hierarchical_synergy_registry_v5';
+const LEGACY_HIERARCHICAL_REGISTRY_KEYS = [
+  'mdc_hierarchical_synergy_registry_v4',
+  'mdc_hierarchical_synergy_registry_v3',
+  'mdc_hierarchical_synergy_registry_v2',
+  'mdc_hierarchical_synergy_registry_v1'
+];
 const HIERARCHICAL_CHANGE_EVENT = 'mdc_hierarchical_synergy_changed';
 
 // ----------------------------------------------------------------------------
-// 1. Initial Hierarchical Default Configurations (100% Aligned with Main Policy Pages)
+// 1. Initial Hierarchical Default Configurations (1:1 Aligned with Analytics Views)
+//    moral-index: 13 | life-capital: 25 | moral-credit: 10 | moral-lecturers: 5
 // ----------------------------------------------------------------------------
 export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
   // ==========================================================================
-  // 1. ดัชนีคุณธรรม 5 มิติ (Moral Index - page=policy-1-1)
+  // 1. ดัชนีคุณธรรม 5 มิติ (Moral Index - page=policy-1-1) — 13 built-in topics
   // ==========================================================================
   {
     domainId: 'moral-index',
@@ -97,63 +125,53 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         initiatives: []
       },
       {
-        id: 'discipline',
+        id: 'responsibility',
         title: 'วินัยรับผิดชอบ',
         iconName: 'ShieldAlert',
-        color: '#f59e0b',
-        description: 'วินัยจราจร อัตราการสวมหมวกนิรภัย สถิติอุบัติเหตุ และการเคารพกฎหมาย',
+        color: '#0284c7',
+        description: 'วินัยจราจร วินัยการเงิน และวินัยในสถานศึกษา',
         initiatives: [
           {
-            id: 'syn_discipline_traffic',
-            title: 'Synergy วินัยจราจร x สถิติอุบัติเหตุทางถนน (กรมควบคุมโรค/ThaiRSC)',
+            id: 'traffic',
+            title: 'วินัยรับผิดชอบ × อุบัติเหตุจราจร & การสวมหมวกนิรภัย',
             domainId: 'moral-index',
-            dimensionId: 'discipline',
+            dimensionId: 'responsibility',
             targetPageId: 'policy-1-1',
-            description: 'เปรียบเทียบดัชนีวินัยรับผิดชอบรายจังหวัดกับสถิติผู้เสียชีวิตจากอุบัติเหตุทางถนน',
+            description: 'เปรียบเทียบสัดส่วนผู้เสียชีวิตจากอุบัติเหตุทางถนน vs คะแนนดัชนีวินัยรับผิดชอบ (สธ.-ตร.-คค.)',
             internalTableIds: ['mdc_moral_regional_breakdown'],
             externalTableIds: ['ext_traffic_accidents_provincial'],
-            compatibilityScore: 89,
-            summaryHeadline: 'จังหวัดที่มีดัชนีวินัยรับผิดชอบสูงกว่า 80 มีอัตราการสวมหมวกนิรภัยสูงขึ้น 34% และอุบัติเหตุลดลง',
-            lastSynergizedAt: '2026-11-06 10:15'
+            compatibilityScore: 91,
+            summaryHeadline: 'พื้นที่ที่มีมาตรการวินัยและหมวกนิรภัย 100% ลดอัตราการเสียชีวิตบนถนนได้ถึง 74%',
+            lastSynergizedAt: '2026-11-06 10:15',
+            isPublishedToMain: true
           },
           {
-            id: 'syn_discipline_finance',
-            title: 'Synergy วินัยการเงิน x หนี้บริโภคไม่มีหลักประกัน (ธปท./เครดิตบูโร)',
+            id: 'finance',
+            title: 'วินัยรับผิดชอบ × วินัยการเงิน & หนี้เพื่อการบริโภค',
             domainId: 'moral-index',
-            dimensionId: 'discipline',
+            dimensionId: 'responsibility',
             targetPageId: 'policy-1-1',
-            description: 'วิเคราะห์วินัยการใช้จ่ายและการชำระหนี้ตรงเวลากับอัตราหนี้เสีย NPLs ของคนวัยเริ่มทำงาน',
+            description: 'เปรียบเทียบภาระหนี้บริโภคไม่มีหลักประกัน vs อัตราการออมตามช่วงอายุ (ธปท./กอช./NCB)',
             internalTableIds: ['mdc_moral_regional_breakdown'],
             externalTableIds: ['ext_bot_financial_literacy'],
-            compatibilityScore: 88,
-            summaryHeadline: 'กลุ่มประชากรที่มีวินัยทางการเงินสูงมีประวัติการชำระหนี้ตรงเวลาและภาระหนี้บริโภคต่ำกว่า 2.4 เท่า',
-            lastSynergizedAt: '2026-11-05 11:20'
+            compatibilityScore: 89,
+            summaryHeadline: 'คลินิกแก้หนี้และสัจจะออมทรัพย์ในชุมชนช่วยลดหนี้เสีย NPLs ได้ถึง 62%',
+            lastSynergizedAt: '2026-11-05 11:20',
+            isPublishedToMain: true
           },
           {
-            id: 'syn_discipline_crime',
-            title: 'Synergy วินัยรับผิดชอบ x สถิติคดีอาญาและสันติสุข (สำนักงานตำรวจแห่งชาติ)',
+            id: 'education',
+            title: 'วินัยรับผิดชอบ × การศึกษา & วินัยในสถานศึกษา',
             domainId: 'moral-index',
-            dimensionId: 'discipline',
+            dimensionId: 'responsibility',
             targetPageId: 'policy-1-1',
-            description: 'วิเคราะห์ผลกระทบของวินัยและการเคารพกติกาต่อการลดคดีความผิดเกี่ยวกับทรัพย์และร่างกาย (ลำพูนโมเดล)',
-            internalTableIds: ['mdc_moral_regional_trends'],
-            externalTableIds: ['ext_police_crimes'],
-            compatibilityScore: 84,
-            summaryHeadline: 'สถิติคดีอาชญากรรมลดลง -62% ในพื้นที่ที่มีโครงการเสริมสร้างวินัยชุมชนอย่างต่อเนื่อง',
-            lastSynergizedAt: '2026-11-04 16:45'
-          },
-          {
-            id: 'syn_discipline_dekvan',
-            title: 'Synergy วินัยเยาวชน x การลดการแข่งรถในทางและพฤติกรรมเสี่ยง (สธ.-ตร.)',
-            domainId: 'moral-index',
-            dimensionId: 'discipline',
-            targetPageId: 'policy-1-1',
-            description: 'ศึกษาการดึงเยาวชนออกจากพฤติกรรมเสี่ยงแข่งรถและขับขี่อันตรายด้วยมาตรการหมวกนิรภัย 100%',
+            description: 'อัตราการขาดเรียนซ้ำซากและการออกกลางคัน: โรงเรียนทั่วไป vs โรงเรียนคุณธรรม (ศธ./กสศ.)',
             internalTableIds: ['mdc_moral_demographics'],
-            externalTableIds: ['ext_traffic_accidents_provincial'],
-            compatibilityScore: 86,
-            summaryHeadline: 'พื้นที่ที่มีเครือข่ายวินัยเยาวชนช่วยลดกลุ่มเสี่ยงแข่งรถบนถนนสายรองลงได้กว่า 45%',
-            lastSynergizedAt: '2026-11-06 14:10'
+            externalTableIds: ['ext_police_crimes'],
+            compatibilityScore: 87,
+            summaryHeadline: 'โรงเรียนคุณธรรมลดการหนีเรียนได้ถึง 74.2% และลดการทะเลาะวิวาท 86.5%',
+            lastSynergizedAt: '2026-11-06 14:10',
+            isPublishedToMain: true
           }
         ]
       },
@@ -162,59 +180,49 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         title: 'พอเพียง',
         iconName: 'Leaf',
         color: '#10b981',
-        description: 'การดำรงชีวิตพอประมาณ วินัยทางการเงิน และคุณภาพสิ่งแวดล้อม',
+        description: 'การดำรงชีวิตพอประมาณ ธรรมาภิบาลกองทุนชุมชน และสิ่งแวดล้อม',
         initiatives: [
           {
-            id: 'syn_sufficiency_finance',
-            title: 'Synergy พอเพียง x ทักษะทางการเงินและหนี้สินครัวเรือน (ธปท.)',
+            id: 'finance_gap',
+            title: 'พอเพียง × หนี้ครัวเรือน & The Knowing-Doing Gap',
             domainId: 'moral-index',
             dimensionId: 'sufficiency',
             targetPageId: 'policy-1-1',
-            description: 'ศึกษาความสอดคล้องระหว่างดัชนีพอเพียงกับระดับ Financial Literacy และการจัดการหนี้สิน',
+            description: 'เชื่อมโยงดัชนีพอเพียงกับผลการสำรวจทักษะการเงิน (BOT Financial Literacy Survey)',
             internalTableIds: ['mdc_moral_regional_breakdown'],
             externalTableIds: ['ext_bot_financial_literacy'],
             compatibilityScore: 88,
-            summaryHeadline: 'พฤติกรรมความพอเพียงช่วยลดอัตราการเป็นหนี้เสียในระดับครัวเรือนได้อย่างมีนัยสำคัญ',
-            lastSynergizedAt: '2026-11-05 09:20'
+            summaryHeadline: 'การลดช่องว่าง Knowing-Doing Gap ด้านพอเพียงช่วยชะลอการก่อหนี้ครัวเรือนได้จริง',
+            lastSynergizedAt: '2026-11-05 09:20',
+            isPublishedToMain: true
           },
           {
-            id: 'syn_sufficiency_livelihood',
-            title: 'Synergy อาชีพพอเพียง x การหลุดพ้นความยากจนข้ามรุ่น (TPMAP/พม.)',
+            id: 'community_fund',
+            title: 'พอเพียง × ธรรมาภิบาลกองทุนชุมชน & การแก้หนี้',
             domainId: 'moral-index',
             dimensionId: 'sufficiency',
             targetPageId: 'policy-1-1',
-            description: 'เชื่อมโยงหลักปรัชญาเศรษฐกิจพอเพียงกับการยกระดับรายได้และการหลุดพ้นเกณฑ์ความยากจน',
-            internalTableIds: ['mdc_moral_regional_breakdown'],
-            externalTableIds: ['ext_vulnerable_households'],
-            compatibilityScore: 87,
-            summaryHeadline: 'ครัวเรือนเปราะบางที่ปรับใช้เกษตรผสมผสานตามวิถีพอเพียงมีเงินออมเพิ่มขึ้นเฉลี่ย 18%',
-            lastSynergizedAt: '2026-11-04 15:30'
-          },
-          {
-            id: 'syn_sufficiency_funds',
-            title: 'Synergy กองทุนชุมชนพอเพียง x สัจจะออมทรัพย์และความมั่นคงฐานราก',
-            domainId: 'moral-index',
-            dimensionId: 'sufficiency',
-            targetPageId: 'policy-1-1',
-            description: 'ศึกษาบทบาทของกลุ่มสัจจะออมทรัพย์วันละบาทต่อการสร้างภูมิคุ้มกันทางการเงินระดับตำบล',
+            description: 'ศึกษาบทบาทกองทุน กข.คจ. และสัจจะออมทรัพย์ต่อการแก้หนี้ NPLs ชุมชน',
             internalTableIds: ['mdc_moral_survey_samples'],
-            externalTableIds: ['ext_bot_financial_literacy', 'ext_elderly_welfare_allowance'],
+            externalTableIds: ['ext_bot_financial_literacy', 'ext_vulnerable_households'],
             compatibilityScore: 91,
-            summaryHeadline: 'ชุมชนคุณธรรมวิถีพอเพียงมีสัจจะออมทรัพย์หมุนเวียนดูแลสมาชิกยามฉุกเฉินได้ครบวงจร',
-            lastSynergizedAt: '2026-11-06 11:40'
+            summaryHeadline: 'กองทุนชุมชนที่มีธรรมาภิบาลเข้มแข็งช่วยสร้างภูมิคุ้มกันทางการเงินระดับตำบล',
+            lastSynergizedAt: '2026-11-06 11:40',
+            isPublishedToMain: true
           },
           {
-            id: 'syn_sufficiency_environment',
-            title: 'Synergy สิ่งแวดล้อมพอเพียง x คุณภาพอากาศ PM2.5 (กรมควบคุมมลพิษ)',
+            id: 'environment',
+            title: 'พอเพียง × ทรัพยากร ขยะ & สิ่งแวดล้อมชุมชน',
             domainId: 'moral-index',
             dimensionId: 'sufficiency',
             targetPageId: 'policy-1-1',
-            description: 'เชื่อมโยงแนวคิดการบริโภคพอประมาณกับการลดจุดความร้อนและการเผาในที่โล่ง',
+            description: 'เชื่อมโยงวิถีพอเพียงกับธนาคารขยะชุมชนและคุณภาพสิ่งแวดล้อม (กรมควบคุมมลพิษ/สถ.)',
             internalTableIds: ['mdc_moral_regional_breakdown'],
             externalTableIds: ['ext_environmental_air_pm25'],
-            compatibilityScore: 81,
-            summaryHeadline: 'ชุมชนคุณธรรมวิถีพอเพียงมีมาตรการจัดการเศษวัสดุการเกษตรและลดการเผาอย่างเป็นรูปธรรม',
-            lastSynergizedAt: '2026-11-03 11:10'
+            compatibilityScore: 84,
+            summaryHeadline: 'ชุมชนคุณธรรมวิถีพอเพียงมีมาตรการลดขยะและการเผาในที่โล่งอย่างเป็นรูปธรรม',
+            lastSynergizedAt: '2026-11-03 11:10',
+            isPublishedToMain: true
           }
         ]
       },
@@ -223,94 +231,86 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         title: 'สุจริต',
         iconName: 'Scale',
         color: '#8b5cf6',
-        description: 'ความซื่อสัตย์สุจริต ดัชนีการรับรู้การทุจริต (CPI) และการประเมิน ITA',
+        description: 'ภัยไซเบอร์บัญชีม้า ดัชนี ITA และความโปร่งใสจัดซื้อจัดจ้าง e-GP',
         initiatives: [
           {
-            id: 'syn_honesty_cpi',
-            title: 'Synergy สุจริตโปร่งใส x ดัชนี CPI และผลประเมิน ITA (ป.ป.ช.)',
+            id: 'cyber_scam',
+            title: 'สุจริต × อาชญากรรมไซเบอร์ บัญชีม้า & ภัยหลอกลวงออนไลน์',
             domainId: 'moral-index',
             dimensionId: 'honesty',
             targetPageId: 'policy-1-1',
-            description: 'ประเมินความสอดคล้องของคะแนนคุณธรรมด้านสุจริตกับการเปิดเผยข้อมูลภาครัฐ',
-            internalTableIds: ['mdc_moral_regional_trends'],
-            externalTableIds: ['ext_corruption_cpi'],
-            compatibilityScore: 86,
-            summaryHeadline: 'ผลคะแนน ITA รายจังหวัดมีความสัมพันธ์เชิงบวกกับดัชนีความซื่อสัตย์สุจริตของประชาชนในพื้นที่',
-            lastSynergizedAt: '2026-11-06 13:00'
-          },
-          {
-            id: 'syn_honesty_scam',
-            title: 'Synergy พลเมืองสุจริต x การสกัดกั้น Cyber Scam และบัญชีม้า (ตร.-ธปท.)',
-            domainId: 'moral-index',
-            dimensionId: 'honesty',
-            targetPageId: 'policy-1-1',
-            description: 'วิเคราะห์การเสริมสร้างภูมิคุ้มกันทางดิจิทัลและความซื่อตรงเพื่อป้องกันการหลอกลวงออนไลน์',
+            description: 'วิเคราะห์ภูมิคุ้มกันทางดิจิทัลและความซื่อตรงในการสกัดกั้นภัยหลอกลวงออนไลน์ (บช.สอท./ปปง.)',
             internalTableIds: ['mdc_moral_demographics'],
             externalTableIds: ['ext_police_crimes'],
             compatibilityScore: 88,
-            summaryHeadline: 'ชุมชนที่มีการรณรงค์ความสุจริตไม่เปิดบัญชีม้าช่วยลดมูลค่าความเสียหายทางไซเบอร์ได้กว่า 35%',
-            lastSynergizedAt: '2026-11-05 16:15'
+            summaryHeadline: 'การรณรงค์พลเมืองสุจริตไม่เปิดบัญชีม้าช่วยลดความเสียหายไซเบอร์ได้กว่า 35%',
+            lastSynergizedAt: '2026-11-05 16:15',
+            isPublishedToMain: true
           },
           {
-            id: 'syn_honesty_procurement',
-            title: 'Synergy ความโปร่งใสชุมชน x การจัดซื้อจัดจ้างภาครัฐ (กรมบัญชีกลาง)',
+            id: 'ita_gap',
+            title: 'สุจริต × ความโปร่งใสภาครัฐ & Institutional Gap',
             domainId: 'moral-index',
             dimensionId: 'honesty',
             targetPageId: 'policy-1-1',
-            description: 'เชื่อมโยงการมีส่วนร่วมของภาคประชาชนในการตรวจสอบงบประมาณ อปท. และโครงการสาธารณะ',
+            description: 'ประเมินความสอดคล้องของคะแนนคุณธรรมด้านสุจริตกับผลประเมิน ITA (สำนักงาน ป.ป.ช.)',
+            internalTableIds: ['mdc_moral_regional_trends'],
+            externalTableIds: ['ext_corruption_cpi'],
+            compatibilityScore: 86,
+            summaryHeadline: 'คะแนน ITA รายจังหวัดมีความสัมพันธ์เชิงบวกกับดัชนีความสุจริตของประชาชนในพื้นที่',
+            lastSynergizedAt: '2026-11-06 13:00',
+            isPublishedToMain: true
+          },
+          {
+            id: 'procurement',
+            title: 'สุจริต × การจัดซื้อจัดจ้าง e-GP & เรื่องร้องเรียน',
+            domainId: 'moral-index',
+            dimensionId: 'honesty',
+            targetPageId: 'policy-1-1',
+            description: 'เชื่อมโยงการมีส่วนร่วมของภาคประชาชนในการตรวจสอบระบบ e-GP (กรมบัญชีกลาง/ศูนย์ดำรงธรรม)',
             internalTableIds: ['mdc_moral_regional_breakdown'],
             externalTableIds: ['ext_cgd_procurement_risk'],
             compatibilityScore: 85,
-            summaryHeadline: 'การเปิดเผยข้อมูลจัดซื้อจัดจ้างผ่านบอร์ดดิจิทัลชุมชนช่วยลดข้อร้องเรียนทุจริตได้ถึง 61%',
-            lastSynergizedAt: '2026-11-04 10:45'
+            summaryHeadline: 'การเปิดเผยข้อมูลจัดซื้อจัดจ้างชุมชนช่วยลดข้อร้องเรียนทุจริตได้ถึง 61%',
+            lastSynergizedAt: '2026-11-04 10:45',
+            isPublishedToMain: true
           }
         ]
       },
       {
-        id: 'volunteer',
+        id: 'publicConsciousness',
         title: 'จิตอาสา',
         iconName: 'HeartHandshake',
-        color: '#ec4899',
-        description: 'จิตสาธารณะ ชั่วโมงจิตอาสาเฉลี่ย และการบริจาคเพื่อสังคม',
+        color: '#059669',
+        description: 'การดูแลผู้สูงอายุภาวะพึ่งพิง ADL และทุนชีวิตจิตสาธารณะเยาวชน',
         initiatives: [
           {
-            id: 'syn_volunteer_stats',
-            title: 'Synergy จิตอาสา x สถิติการบริจาคและชั่วโมงสาธารณประโยชน์ (สถิติแห่งชาติ)',
+            id: 'elderly_care',
+            title: 'จิตอาสา × ผู้สูงอายุภาวะพึ่งพิง ADL & บทบาท อสม.',
             domainId: 'moral-index',
-            dimensionId: 'volunteer',
+            dimensionId: 'publicConsciousness',
             targetPageId: 'policy-1-1',
-            description: 'เปรียบเทียบการมีส่วนร่วมของประชาชนกับสถิติกิจกรรมอาสาสมัครในระดับชาติ',
-            internalTableIds: ['mdc_moral_demographics'],
-            externalTableIds: ['ext_volunteer_stats'],
-            compatibilityScore: 90,
-            summaryHeadline: 'กลุ่มวัยทำงานและเยาวชนมีอัตราการเข้าร่วมกิจกรรมจิตสาธารณะสูงขึ้นเมื่อมีระบบรองรับชั่วโมงความดี',
-            lastSynergizedAt: '2026-11-05 15:40'
-          },
-          {
-            id: 'syn_volunteer_elderly',
-            title: 'Synergy จิตอาสาดูแลผู้สูงวัย x ระบบตาข่ายความปลอดภัยทางสังคม (พม.)',
-            domainId: 'moral-index',
-            dimensionId: 'volunteer',
-            targetPageId: 'policy-1-1',
-            description: 'วิเคราะห์เครือข่ายอาสาสมัครพัฒนาสังคมฯ (อพม.) ในการดูแลผู้ป่วยติดเตียงและผู้สูงอายุเปราะบาง',
+            description: 'วิเคราะห์เครือข่ายจิตอาสา อสม./อพม. ในการดูแลผู้สูงอายุภาวะพึ่งพิง ADL (กรมอนามัย/พม./สปสช.)',
             internalTableIds: ['mdc_moral_regional_breakdown'],
             externalTableIds: ['ext_elderly_health_depression', 'ext_volunteer_stats'],
             compatibilityScore: 92,
-            summaryHeadline: 'ชุมชนที่มีเครือข่ายจิตอาสาเข้มแข็งสามารถเข้าถึงและดูแลผู้สูงอายุเปราะบางได้ครอบคลุม 98%',
-            lastSynergizedAt: '2026-11-06 11:15'
+            summaryHeadline: 'ชุมชนที่มีเครือข่ายจิตอาสาเข้มแข็งดูแลผู้สูงอายุเปราะบางได้ครอบคลุม 98%',
+            lastSynergizedAt: '2026-11-06 11:15',
+            isPublishedToMain: true
           },
           {
-            id: 'syn_volunteer_blood',
-            title: 'Synergy จิตอาสาบริจาคโลหิต x คลังโลหิตช่วยชีวิต (สภากาชาดไทย)',
+            id: 'youth_capital',
+            title: 'จิตอาสา × ทุนชีวิตเยาวชน 5 พลัง & จิตสาธารณะ',
             domainId: 'moral-index',
-            dimensionId: 'volunteer',
+            dimensionId: 'publicConsciousness',
             targetPageId: 'policy-1-1',
-            description: 'ส่งเสริมการบริจาคโลหิตสม่ำเสมอทุก 3 เดือนเพื่อสร้างคลังโลหิตสำรองในภาวะฉุกเฉิน',
-            internalTableIds: ['mdc_moral_survey_samples'],
+            description: 'เชื่อมโยงพฤติกรรมจิตสาธารณะกับข้อมูลทุนชีวิตเยาวชน 5 พลัง (ศูนย์คุณธรรม/สสส.)',
+            internalTableIds: ['mdc_moral_demographics'],
             externalTableIds: ['ext_volunteer_stats'],
-            compatibilityScore: 89,
-            summaryHeadline: 'การบันทึกชั่วโมงจิตอาสาช่วยกระตุ้นการบริจาคโลหิตซ้ำในกลุ่มเยาวชนเพิ่มขึ้น 32%',
-            lastSynergizedAt: '2026-11-04 14:20'
+            compatibilityScore: 90,
+            summaryHeadline: 'กลุ่มเยาวชนที่มีระบบรองรับชั่วโมงความดีมีส่วนร่วมจิตอาสาสูงขึ้นอย่างต่อเนื่อง',
+            lastSynergizedAt: '2026-11-05 15:40',
+            isPublishedToMain: true
           }
         ]
       },
@@ -318,47 +318,36 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         id: 'gratitude',
         title: 'กตัญญู',
         iconName: 'Heart',
-        color: '#06b6d4',
-        description: 'สัมพันธภาพในครอบครัว ความอบอุ่น และการดูแลผู้สูงอายุ',
+        color: '#ec4899',
+        description: 'การดูแลผู้สูงอายุในบ้าน สุขภาพจิต และการลดปัญหาผู้สูงอายุถูกทอดทิ้ง',
         initiatives: [
           {
-            id: 'syn_gratitude_family',
-            title: 'Synergy กตัญญูครอบครัว x สถิติความอบอุ่นและการอยู่ร่วมกัน (พม.)',
+            id: 'elderly_mental',
+            title: 'กตัญญู × การดูแลผู้สูงอายุในบ้าน & สุขภาพจิต',
             domainId: 'moral-index',
             dimensionId: 'gratitude',
             targetPageId: 'policy-1-1',
-            description: 'วิเคราะห์บทบาทของความกตัญญูต่อการลดความรุนแรงในครอบครัวและการดูแลพ่อแม่ผู้สูงอายุ',
-            internalTableIds: ['mdc_moral_survey_samples'],
-            externalTableIds: ['ext_family_violence', 'ext_elderly_living_arrangements'],
-            compatibilityScore: 87,
-            summaryHeadline: 'ครอบครัวข้ามรุ่นที่มีสายสัมพันธ์กตัญญูมีดัชนีความสุขในบ้านสูงกว่าค่าเฉลี่ย 28%',
-            lastSynergizedAt: '2026-11-04 18:20'
-          },
-          {
-            id: 'syn_gratitude_elderly_health',
-            title: 'Synergy กตัญญู x ภาวะซึมเศร้าและสุขภาพจิตผู้สูงอายุ (กรมกิจการผู้สูงอายุ)',
-            domainId: 'moral-index',
-            dimensionId: 'gratitude',
-            targetPageId: 'policy-1-1',
-            description: 'ศึกษาความสัมพันธ์ของการได้รับการดูแลจากลูกหลานต่ออัตราการเกิดภาวะซึมเศร้าในผู้สูงวัย',
+            description: 'ศึกษาการดูแลจากลูกหลานต่ออัตราภาวะซึมเศร้า 2Q/9Q ในผู้สูงอายุ (กรมสุขภาพจิต/พม.)',
             internalTableIds: ['mdc_moral_survey_samples'],
             externalTableIds: ['ext_elderly_health_depression'],
-            compatibilityScore: 85,
-            summaryHeadline: 'ผู้สูงอายุที่ได้รับการดูแลอย่างใกล้ชิดจากครอบครัวมีอัตราภาวะซึมเศร้าต่ำกว่าอย่างมีนัยสำคัญ',
-            lastSynergizedAt: '2026-11-05 11:30'
+            compatibilityScore: 87,
+            summaryHeadline: 'ผู้สูงอายุที่ได้รับการดูแลใกล้ชิดจากครอบครัวมีอัตราภาวะซึมเศร้าต่ำกว่าอย่างมีนัยสำคัญ',
+            lastSynergizedAt: '2026-11-05 11:30',
+            isPublishedToMain: true
           },
           {
-            id: 'syn_gratitude_abandon',
-            title: 'Synergy กตัญญู x การลดสถิติผู้สูงอายุถูกทอดทิ้งและสายด่วน 1300',
+            id: 'hotline_abandon',
+            title: 'กตัญญู × วิกฤตผู้สูงอายุทอดทิ้ง & สังคมเดี่ยวในเมือง',
             domainId: 'moral-index',
             dimensionId: 'gratitude',
             targetPageId: 'policy-1-1',
-            description: 'วิเคราะห์การให้สิทธิประโยชน์แก่ครอบครัวที่ดูแลบุพการีเพื่อลดปัญหาผู้สูงอายุไร้ที่พึ่ง',
+            description: 'วิเคราะห์ข้อร้องเรียนสายด่วน 1300 พม. เพื่อลดปัญหาผู้สูงอายุถูกทอดทิ้งในสังคมเมือง',
             internalTableIds: ['mdc_moral_regional_breakdown'],
             externalTableIds: ['ext_family_violence', 'ext_elderly_welfare_allowance'],
             compatibilityScore: 88,
             summaryHeadline: 'มาตรการชุมชนกตัญญูช่วยลดข้อร้องเรียนผู้สูงอายุถูกทอดทิ้งผ่านสายด่วน 1300 ได้ถึง 42%',
-            lastSynergizedAt: '2026-11-06 16:00'
+            lastSynergizedAt: '2026-11-06 16:00',
+            isPublishedToMain: true
           }
         ]
       }
@@ -366,7 +355,7 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
   },
 
   // ==========================================================================
-  // 2. ทุนชีวิต 5 พลัง (Life Capital - page=policy-1-2)
+  // 2. ทุนชีวิต 5 พลัง (Life Capital - page=policy-1-2) — 25 built-in topics
   // ==========================================================================
   {
     domainId: 'life-capital',
@@ -385,142 +374,239 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         initiatives: []
       },
       {
-        id: 'self',
-        title: 'พลังตัวตน',
-        iconName: 'UserCheck',
-        color: '#f43f5e',
-        description: 'ความภาคภูมิใจในตนเอง การเห็นคุณค่า และเป้าหมายชีวิตของเยาวชน',
-        initiatives: [
-          {
-            id: 'syn_self_esteem',
-            title: 'Synergy พลังตัวตน x การเสริมสร้างทักษะชีวิตและความมั่นใจ',
-            domainId: 'life-capital',
-            dimensionId: 'self',
-            targetPageId: 'policy-1-2',
-            description: 'วิเคราะห์ความเชื่อมั่นในคุณค่าตนเองกับความสามารถในการจัดการอารมณ์',
-            internalTableIds: ['mdc_lifecapital_regional_breakdown', 'mdc_lifecapital_assets_breakdown'],
-            externalTableIds: ['ext_elderly_health_depression'],
-            compatibilityScore: 84,
-            summaryHeadline: 'เยาวชนที่มีพลังตัวตนระดับดีมีความยืดหยุ่นทางอารมณ์และรับมือกับความกดดันได้ดีกว่า',
-            lastSynergizedAt: '2026-11-04 10:00'
-          },
-          {
-            id: 'syn_self_mental',
-            title: 'Synergy สุขภาพใจวัยรุ่น x สายด่วน 1323 และการป้องกันภาวะซึมเศร้า (สธ.)',
-            domainId: 'life-capital',
-            dimensionId: 'self',
-            targetPageId: 'policy-1-2',
-            description: 'ศึกษาความสัมพันธ์ของพลังตัวตนต่อการลดสถิติการขอคำปรึกษาปัญหาความเครียดของวัยรุ่น',
-            internalTableIds: ['mdc_lifecapital_demographics'],
-            externalTableIds: ['ext_elderly_health_depression'],
-            compatibilityScore: 86,
-            summaryHeadline: 'เยาวชนที่มีพลังตัวตนสูงมีอัตราการเข้าสู่ภาวะซึมเศร้าต่ำกว่ากลุ่มเสี่ยงถึง 3.1 เท่า',
-            lastSynergizedAt: '2026-11-05 13:15'
-          }
-        ]
-      },
-      {
         id: 'family',
         title: 'พลังครอบครัว',
         iconName: 'Home',
-        color: '#f97316',
+        color: '#ec4899',
         description: 'ความอบอุ่นในครอบครัว ครัวเรือนเปราะบาง และการอบรมเลี้ยงดู',
         initiatives: [
           {
-            id: 'syn_family_tpmap',
-            title: 'Synergy พลังครอบครัว x ครัวเรือนเปราะบาง TPMAP (พม./สวทช.)',
+            id: 'family_juvenile',
+            title: 'พลังครอบครัว × สถิติคดีเด็กและเยาวชน & พฤติกรรมเสี่ยง',
             domainId: 'life-capital',
             dimensionId: 'family',
             targetPageId: 'policy-1-2',
-            description: 'เชื่อมโยงข้อมูลพลังครอบครัวกับฐานข้อมูลคนจนและครัวเรือนเปราะบาง 76 จังหวัด',
-            internalTableIds: ['mdc_lifecapital_regional_breakdown'],
-            externalTableIds: ['ext_vulnerable_households', 'ext_family_violence'],
-            compatibilityScore: 89,
-            summaryHeadline: 'ครัวเรือนที่ได้รับการเสริมพลังครอบครัวมีระดับความเข้มแข็งและฟื้นตัวจากวิกฤตได้เร็วกว่า 40%',
-            lastSynergizedAt: '2026-11-06 11:20'
-          },
-          {
-            id: 'syn_family_juvenile',
-            title: 'Synergy อบอุ่นในบ้าน x สถิติคดีเด็กและเยาวชน (กรมพินิจฯ/สตช.)',
-            domainId: 'life-capital',
-            dimensionId: 'family',
-            targetPageId: 'policy-1-2',
-            description: 'วิเคราะห์บทบาทของความสัมพันธ์ในครอบครัวต่อการสกัดกั้นเด็กไม่ให้เข้าสู่วงจรคดีความ',
+            description: 'วิเคราะห์บทบาทของความสัมพันธ์ในครอบครัวต่อการสกัดกั้นคดีเด็กและเยาวชน (กรมพินิจฯ/สตช.)',
             internalTableIds: ['mdc_lifecapital_survey_samples'],
             externalTableIds: ['ext_police_crimes', 'ext_family_violence'],
             compatibilityScore: 91,
-            summaryHeadline: '71% ของเยาวชนในสถานพินิจมาจากครอบครัวแตกแยก ชี้ชัดพลังครอบครัวคือเกราะป้องกันหลัก',
-            lastSynergizedAt: '2026-11-05 16:40'
+            summaryHeadline: '71.2% ของเยาวชนในสถานพินิจมาจากครอบครัวเปราะบาง ชี้ชัดพลังครอบครัวคือเกราะป้องกันหลัก',
+            lastSynergizedAt: '2026-11-05 16:40',
+            isPublishedToMain: true
+          },
+          {
+            id: 'family_elderly',
+            title: 'พลังครอบครัว × ภาวะซึมเศร้าผู้สูงอายุ & สายด่วน 1300',
+            domainId: 'life-capital',
+            dimensionId: 'family',
+            targetPageId: 'policy-1-2',
+            description: 'ศึกษาผลกระทบของพลังครอบครัวต่อภาวะซึมเศร้า 2Q/9Q และสายด่วน 1300 (สธ./พม.)',
+            internalTableIds: ['mdc_lifecapital_regional_breakdown'],
+            externalTableIds: ['ext_elderly_health_depression', 'ext_family_violence'],
+            compatibilityScore: 89,
+            summaryHeadline: 'ครอบครัวเกื้อกูลสูงมีอัตราซึมเศร้าผู้สูงอายุเพียง 6.2% เทียบกับ 42.6% ในบ้านทุนต่ำ',
+            lastSynergizedAt: '2026-11-05 15:20',
+            isPublishedToMain: true
+          },
+          {
+            id: 'family_tpmap',
+            title: 'พลังครอบครัว × ความยากจนข้ามรุ่น & สวัสดิการครัวเรือน',
+            domainId: 'life-capital',
+            dimensionId: 'family',
+            targetPageId: 'policy-1-2',
+            description: 'เชื่อมโยงพลังครอบครัวกับฐานข้อมูลความยากจนข้ามรุ่น TPMAP (สศช./พช.)',
+            internalTableIds: ['mdc_lifecapital_regional_breakdown'],
+            externalTableIds: ['ext_vulnerable_households'],
+            compatibilityScore: 89,
+            summaryHeadline: 'ครัวเรือนที่มีพลังครอบครัวเกิน 80 คะแนนหลุดพ้นความยากจนได้เร็วกว่า 3.4 เท่า',
+            lastSynergizedAt: '2026-11-06 11:20',
+            isPublishedToMain: true
+          },
+          {
+            id: 'family_teen_pregnancy',
+            title: 'พลังครอบครัว × สุขภาวะวัยรุ่น & การตั้งครรภ์ก่อนวัย',
+            domainId: 'life-capital',
+            dimensionId: 'family',
+            targetPageId: 'policy-1-2',
+            description: 'การสื่อสารเรื่องเพศเชิงบวกในครอบครัวกับการลดการตั้งครรภ์ในวัยรุ่น (กรมอนามัย/พม.)',
+            internalTableIds: ['mdc_lifecapital_demographics'],
+            externalTableIds: ['ext_family_violence'],
+            compatibilityScore: 86,
+            summaryHeadline: 'พื้นที่ขับเคลื่อนพลังครอบครัวลดอัตราคลอดแม่วัยรุ่นลงได้ถึง 64.0%',
+            lastSynergizedAt: '2026-11-04 16:10',
+            isPublishedToMain: true
+          },
+          {
+            id: 'family_vulnerability_tpmap',
+            title: 'พลังครอบครัว × ความเปราะบางของครัวเรือน & ความยากจนหลายมิติ (TPMAP 2565-2568)',
+            domainId: 'life-capital',
+            dimensionId: 'family',
+            targetPageId: 'policy-1-2',
+            description: 'ติดตามครัวเรือนเปราะบางวิกฤต 4 ปีต่อเนื่องร่วมกับ TPMAP และ พม.',
+            internalTableIds: ['mdc_lifecapital_regional_breakdown'],
+            externalTableIds: ['ext_vulnerable_households'],
+            compatibilityScore: 90,
+            summaryHeadline: 'ข้อมูลอนุกรม 4 ปีชี้พลังครอบครัวเป็นปัจจัยฟื้นตัวหลักของครัวเรือนเปราะบางวิกฤต',
+            lastSynergizedAt: '2026-11-06 12:15',
+            isPublishedToMain: true
+          },
+          {
+            id: 'family_senior_care',
+            title: 'พลังครอบครัว × สุขภาวะจิต & ภาระการบริบาลผู้สูงอายุพึ่งพิง (สธ.-พม. 2565-2568)',
+            domainId: 'life-capital',
+            dimensionId: 'family',
+            targetPageId: 'policy-1-2',
+            description: 'วิเคราะห์ภาระการบริบาลผู้สูงอายุพึ่งพิงและสุขภาวะจิตของครอบครัว (สธ./พม.)',
+            internalTableIds: ['mdc_lifecapital_regional_breakdown'],
+            externalTableIds: ['ext_elderly_health_depression', 'ext_elderly_living_arrangements'],
+            compatibilityScore: 88,
+            summaryHeadline: 'ระบบสนับสนุนผู้ดูแลช่วยลดภาระเครียดและรักษาความอบอุ่นในครอบครัวข้ามรุ่น',
+            lastSynergizedAt: '2026-11-06 12:45',
+            isPublishedToMain: true
           }
         ]
       },
       {
-        id: 'wisdom',
+        id: 'talent',
         title: 'พลังสร้างปัญญา',
         iconName: 'BookOpen',
         color: '#3b82f6',
-        description: 'โอกาสทางการศึกษา ทักษะชีวิต และเยาวชนนอกระบบการศึกษา',
+        description: 'โอกาสทางการศึกษา พลังที่ทำงาน วินัยการเงิน และธรรมาภิบาล',
         initiatives: [
           {
-            id: 'syn_wisdom_eef',
-            title: 'Synergy พลังสร้างปัญญา x เด็กหลุดจากระบบการศึกษา (กสศ.)',
+            id: 'wisdom_dropout',
+            title: 'พลังสร้างปัญญา × การออกกลางคัน (Drop-out) & การศึกษา',
             domainId: 'life-capital',
-            dimensionId: 'wisdom',
+            dimensionId: 'talent',
             targetPageId: 'policy-1-2',
-            description: 'ศึกษาความสัมพันธ์ของพลังสร้างปัญญากับอัตราการคงอยู่ในระบบการศึกษาของเด็กยากจนพิเศษ',
+            description: 'ศึกษาความสัมพันธ์ของพลังสร้างปัญญากับอัตราการคงอยู่ในระบบการศึกษา (ศธ./กสศ.)',
             internalTableIds: ['mdc_lifecapital_survey_samples'],
             externalTableIds: ['ext_bot_financial_literacy'],
-            compatibilityScore: 86,
-            summaryHeadline: 'การเติมเต็มพลังสร้างปัญญาร่วมกับการสนับสนุนทุนช่วยลดอัตราการออกกลางคันได้อย่างมีนัยสำคัญ',
-            lastSynergizedAt: '2026-11-05 13:50'
+            compatibilityScore: 87,
+            summaryHeadline: 'การเติมเต็มพลังสร้างปัญญาช่วยลดอัตราการออกกลางคันของเด็กยากจนพิเศษอย่างมีนัยสำคัญ',
+            lastSynergizedAt: '2026-11-05 13:50',
+            isPublishedToMain: true
           },
           {
-            id: 'syn_wisdom_finance',
-            title: 'Synergy ทักษะการเงินสร้างปัญญา x หนี้เพื่อการบริโภควัยเริ่มทำงาน (ธปท.)',
+            id: 'workplace_finance',
+            title: 'พลังที่ทำงาน × วินัยการเงิน & หนี้เสียลูกจ้าง NPLs',
             domainId: 'life-capital',
-            dimensionId: 'wisdom',
+            dimensionId: 'talent',
             targetPageId: 'policy-1-2',
-            description: 'ปลูกฝังทักษะวินัยการเงินและการคำนวณดอกเบี้ยทบต้นตั้งแต่ระดับมัธยมศึกษา',
+            description: 'เชื่อมโยงพลังที่ทำงานกับการจัดการหนี้เสียของลูกจ้างในสถานประกอบการ (ธปท./ก.แรงงาน)',
             internalTableIds: ['mdc_lifecapital_assets_breakdown'],
             externalTableIds: ['ext_bot_financial_literacy'],
             compatibilityScore: 88,
-            summaryHeadline: 'เยาวชนที่ผ่านหลักสูตรสร้างปัญญาทางการเงินมีแนวโน้มไม่ก่อหนี้เพื่อการบริโภคเกินตัว 83%',
-            lastSynergizedAt: '2026-11-04 14:15'
+            summaryHeadline: 'สถานประกอบการที่ส่งเสริมวินัยการเงินช่วยลดหนี้เพื่อการบริโภคของแรงงานได้อย่างชัดเจน',
+            lastSynergizedAt: '2026-11-04 14:15',
+            isPublishedToMain: true
+          },
+          {
+            id: 'workplace_safety',
+            title: 'พลังที่ทำงาน × อุบัติเหตุและโรคจากการทำงาน',
+            domainId: 'life-capital',
+            dimensionId: 'talent',
+            targetPageId: 'policy-1-2',
+            description: 'วิเคราะห์ความเชื่อมโยงระหว่างวัฒนธรรมความปลอดภัยกับสถิติกองทุนเงินทดแทน (สปส.)',
+            internalTableIds: ['mdc_lifecapital_regional_breakdown'],
+            externalTableIds: ['ext_traffic_accidents_provincial'],
+            compatibilityScore: 84,
+            summaryHeadline: 'วัฒนธรรมความปลอดภัยในองค์กรลดอุบัติเหตุและโรคจากการทำงานอย่างยั่งยืน',
+            lastSynergizedAt: '2026-11-04 15:00',
+            isPublishedToMain: true
+          },
+          {
+            id: 'wisdom_debt_resilience',
+            title: 'พลังสร้างปัญญา × โครงสร้างหนี้สินครัวเรือน & วินัยการเงิน (สถิติแห่งชาติ-ธปท. 2565-2568)',
+            domainId: 'life-capital',
+            dimensionId: 'talent',
+            targetPageId: 'policy-1-2',
+            description: 'วิเคราะห์โครงสร้างหนี้สินครัวเรือน 4 ปีต่อเนื่องร่วมกับ สศช./สถ./ธปท.',
+            internalTableIds: ['mdc_lifecapital_assets_breakdown'],
+            externalTableIds: ['ext_bot_financial_literacy'],
+            compatibilityScore: 90,
+            summaryHeadline: 'ความรู้และภูมิคุ้มกันทางการเงินช่วยชะลอภาระหนี้สินครัวเรือนในกลุ่มวัยทำงาน',
+            lastSynergizedAt: '2026-11-06 13:10',
+            isPublishedToMain: true
+          },
+          {
+            id: 'wisdom_ita_governance',
+            title: 'พลังสร้างปัญญา × ธรรมาภิบาล & ความโปร่งใสภาครัฐ (ITA รายภาค 2568)',
+            domainId: 'life-capital',
+            dimensionId: 'talent',
+            targetPageId: 'policy-1-2',
+            description: 'เชื่อมโยงพลังสร้างปัญญากับผลประเมินความโปร่งใสภาครัฐ ITA รายภาค (ป.ป.ช.)',
+            internalTableIds: ['mdc_lifecapital_regional_breakdown'],
+            externalTableIds: ['ext_corruption_cpi'],
+            compatibilityScore: 86,
+            summaryHeadline: 'พื้นที่ที่มีทุนสร้างปัญญาสูงมีคะแนนธรรมาภิบาล ITA สูงกว่าค่าเฉลี่ยประเทศ',
+            lastSynergizedAt: '2026-11-06 13:30',
+            isPublishedToMain: true
           }
         ]
       },
       {
-        id: 'peers',
+        id: 'friend',
         title: 'พลังเพื่อนและกิจกรรม',
         iconName: 'Users',
         color: '#10b981',
         description: 'กลุ่มเพื่อนเชิงบวก พื้นที่สร้างสรรค์ และการป้องกันพฤติกรรมเสี่ยง',
         initiatives: [
           {
-            id: 'syn_peers_safety',
-            title: 'Synergy พลังเพื่อนและกิจกรรม x การลดพฤติกรรมเสี่ยงบนท้องถนน (ThaiRSC)',
+            id: 'peer_traffic',
+            title: 'พลังเพื่อน × อุบัติเหตุจราจรเยาวชนยามค่ำคืน',
             domainId: 'life-capital',
-            dimensionId: 'peers',
+            dimensionId: 'friend',
             targetPageId: 'policy-1-2',
-            description: 'ศึกษาบทบาทของกลุ่มเพื่อนเชิงบวกต่อการลดการรวมกลุ่มแข่งรถและพฤติกรรมเสี่ยงของวัยรุ่น',
+            description: 'ศึกษาบทบาทของกลุ่มเพื่อนเชิงบวกต่อการลดอุบัติเหตุจราจรเยาวชน (สธ./ตร./ขบ.)',
             internalTableIds: ['mdc_lifecapital_age_breakdown'],
             externalTableIds: ['ext_traffic_accidents_provincial'],
             compatibilityScore: 87,
-            summaryHeadline: 'พื้นที่กิจกรรมสร้างสรรค์ช่วยดึงเยาวชนออกจากพฤติกรรมเสี่ยงและลดอุบัติเหตุในกลุ่มวัย 15-24 ปี',
-            lastSynergizedAt: '2026-11-04 15:10'
+            summaryHeadline: 'พื้นที่กิจกรรมสร้างสรรค์ช่วยลดอุบัติเหตุในกลุ่มเยาวชนอายุ 15-24 ปีได้ชัดเจน',
+            lastSynergizedAt: '2026-11-04 15:10',
+            isPublishedToMain: true
           },
           {
-            id: 'syn_peers_creative',
-            title: 'Synergy พื้นที่สร้างสรรค์ x การดึงเยาวชนออกจากวงจรยาเสพติด (สสส./ปภ.)',
+            id: 'activity_drug',
+            title: 'พลังกิจกรรม × ปัญหายาเสพติด & พื้นที่สร้างสรรค์',
             domainId: 'life-capital',
-            dimensionId: 'peers',
+            dimensionId: 'friend',
             targetPageId: 'policy-1-2',
-            description: 'ส่งเสริมลานกีฬา ดนตรี และศิลปะชุมชนเป็นพื้นที่ปลดปล่อยพลังเชิงบวกของวัยรุ่น',
+            description: 'ส่งเสริมพื้นที่สร้างสรรค์เพื่อดึงเยาวชนออกจากวงจรยาเสพติด (ป.ป.ส./ปกครอง)',
             internalTableIds: ['mdc_lifecapital_demographics'],
             externalTableIds: ['ext_police_crimes'],
             compatibilityScore: 89,
-            summaryHeadline: 'ตำบลที่มีพื้นที่สร้างสรรค์อย่างต่อเนื่องมีสถิติเยาวชนมั่วสุมลดลงกว่า 54%',
-            lastSynergizedAt: '2026-11-06 15:00'
+            summaryHeadline: 'ตำบลที่มีลานกิจกรรมต่อเนื่องมีสถิติเยาวชนมั่วสุมลดลงกว่า 54%',
+            lastSynergizedAt: '2026-11-06 15:00',
+            isPublishedToMain: true
+          },
+          {
+            id: 'activity_volunteer',
+            title: 'พลังกิจกรรม × ชั่วโมงจิตอาสา & การมีส่วนร่วมสังคม',
+            domainId: 'life-capital',
+            dimensionId: 'friend',
+            targetPageId: 'policy-1-2',
+            description: 'วิเคราะห์ชั่วโมงจิตอาสาเยาวชนและการมีส่วนร่วมทางสังคม (กยศ./สสส.)',
+            internalTableIds: ['mdc_lifecapital_demographics'],
+            externalTableIds: ['ext_volunteer_stats'],
+            compatibilityScore: 90,
+            summaryHeadline: 'กิจกรรมจิตอาสาสร้างสรรค์ช่วยเสริมสร้างพลังเพื่อนเชิงบวกและความภูมิใจในตนเอง',
+            lastSynergizedAt: '2026-11-05 16:00',
+            isPublishedToMain: true
+          },
+          {
+            id: 'peer_traffic_discipline',
+            title: 'พลังเพื่อน/กิจกรรม × วินัยจราจร & ความสูญเสียจากอุบัติเหตุทางถนน (3 ฐาน 2565-2568)',
+            domainId: 'life-capital',
+            dimensionId: 'friend',
+            targetPageId: 'policy-1-2',
+            description: 'ติดตามสถิติอุบัติเหตุทางถนน 4 ปีต่อเนื่องร่วมกับระบบข้อมูล 3 ฐาน',
+            internalTableIds: ['mdc_lifecapital_age_breakdown'],
+            externalTableIds: ['ext_traffic_accidents_provincial'],
+            compatibilityScore: 88,
+            summaryHeadline: 'เครือข่ายเพื่อนเตือนเพื่อนช่วยเสริมวินัยจราจรและลดการบาดเจ็บสาหัสในวัยรุ่น',
+            lastSynergizedAt: '2026-11-06 15:25',
+            isPublishedToMain: true
           }
         ]
       },
@@ -529,33 +615,156 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         title: 'พลังชุมชน',
         iconName: 'Building2',
         color: '#8b5cf6',
-        description: 'ชุมชนปลอดภัย สิ่งแวดล้อมเอื้ออาทร และการมีส่วนร่วมของชุมชน',
+        description: 'ชุมชนปลอดภัย กองทุนสวัสดิการ ตาข่ายสังคม และพลเมืองตรวจสอบ',
         initiatives: [
           {
-            id: 'syn_community_elderly',
-            title: 'Synergy พลังชุมชน x ระบบดูแลผู้สูงอายุและกลุ่มเปราะบาง (พม.)',
+            id: 'community_tpmap',
+            title: 'พลังชุมชน × การแก้จนตามเป้าหมาย TPMAP',
             domainId: 'life-capital',
             dimensionId: 'community',
             targetPageId: 'policy-1-2',
-            description: 'วิเคราะห์พลังชุมชนต่อการจัดตั้งเครือข่ายดูแลผู้สูงอายุและผู้ป่วยติดเตียง',
+            description: 'เชื่อมโยงพลังชุมชนกับเป้าหมายการขจัดความยากจน TPMAP Logbook (สศช./มท.)',
+            internalTableIds: ['mdc_lifecapital_regional_breakdown'],
+            externalTableIds: ['ext_vulnerable_households'],
+            compatibilityScore: 89,
+            summaryHeadline: 'ตำบลเข้มแข็งที่มีพลังชุมชนสูงเร่งปิดเป้าความยากจน TPMAP ได้อย่างมีประสิทธิภาพ',
+            lastSynergizedAt: '2026-11-05 14:20',
+            isPublishedToMain: true
+          },
+          {
+            id: 'community_crime',
+            title: 'พลังชุมชน × ความปลอดภัยในชีวิต & สถิติคดีอาญา',
+            domainId: 'life-capital',
+            dimensionId: 'community',
+            targetPageId: 'policy-1-2',
+            description: 'วิเคราะห์ความสัมพันธ์ของพลังชุมชนกับคดีอาญา 77 จังหวัด (สตช./ปกครอง)',
+            internalTableIds: ['mdc_lifecapital_regional_breakdown'],
+            externalTableIds: ['ext_police_crimes'],
+            compatibilityScore: 86,
+            summaryHeadline: 'ชุมชนที่มีการเฝ้าระวังร่วมกันมีอัตราคดีประทุษร้ายต่อทรัพย์ลดลงชัดเจน',
+            lastSynergizedAt: '2026-11-05 14:50',
+            isPublishedToMain: true
+          },
+          {
+            id: 'community_welfare',
+            title: 'พลังชุมชน × กองทุนสวัสดิการ & การดูแลผู้พึ่งพิง',
+            domainId: 'life-capital',
+            dimensionId: 'community',
+            targetPageId: 'policy-1-2',
+            description: 'วิเคราะห์พลังชุมชนต่อกองทุนสวัสดิการและการดูแลผู้สูงอายุ/ผู้ป่วยติดเตียง (พอช./สถ./สธ.)',
             internalTableIds: ['mdc_lifecapital_gender_breakdown'],
             externalTableIds: ['ext_elderly_health_depression', 'ext_volunteer_stats'],
             compatibilityScore: 88,
-            summaryHeadline: 'ชุมชนที่มีพลังชุมชนเข้มแข็งมีเครือข่ายดูแลผู้สูงวัยครอบคลุมกว่า 90% ของพื้นที่',
-            lastSynergizedAt: '2026-11-05 16:30'
+            summaryHeadline: 'ชุมชนที่มีกองทุนสวัสดิการเข้มแข็งมีเครือข่ายดูแลผู้สูงวัยครอบคลุมกว่า 90%',
+            lastSynergizedAt: '2026-11-05 16:30',
+            isPublishedToMain: true
           },
           {
-            id: 'syn_community_green',
-            title: 'Synergy ชุมชนคุณธรรมสิ่งแวดล้อม x การจัดการขยะรีไซเคิลและลดมลพิษ',
+            id: 'community_vulnerability_net',
+            title: 'พลังชุมชน × ตาข่ายรองรับทางสังคม & ครัวเรือนเปราะบางวิกฤต (TPMAP 2565-2568)',
             domainId: 'life-capital',
             dimensionId: 'community',
             targetPageId: 'policy-1-2',
-            description: 'ขับเคลื่อนธนาคารขยะชุมชนและกติกาบวรเพื่อสิ่งแวดล้อมสะอาด ปลอดโรค',
+            description: 'วิเคราะห์บทบาทตาข่ายรองรับทางสังคมในพื้นที่เปราะบางวิกฤต 4 ปีต่อเนื่อง (TPMAP/พช.)',
             internalTableIds: ['mdc_lifecapital_regional_breakdown'],
-            externalTableIds: ['ext_environmental_air_pm25'],
+            externalTableIds: ['ext_vulnerable_households'],
+            compatibilityScore: 90,
+            summaryHeadline: 'ตาข่ายความปลอดภัยชุมชนช่วยประคองครัวเรือนเปราะบางไม่ให้ตกหล่นจากสวัสดิการ',
+            lastSynergizedAt: '2026-11-06 14:15',
+            isPublishedToMain: true
+          },
+          {
+            id: 'community_ita_oversight',
+            title: 'พลังชุมชน × พลังพลเมืองตรวจสอบ & ความโปร่งใสภาครัฐ (ITA 2568)',
+            domainId: 'life-capital',
+            dimensionId: 'community',
+            targetPageId: 'policy-1-2',
+            description: 'ศึกษาบทบาทภาคพลเมืองชุมชนในการตรวจสอบความโปร่งใสภาครัฐ (สำนักงาน ป.ป.ช.)',
+            internalTableIds: ['mdc_lifecapital_regional_breakdown'],
+            externalTableIds: ['ext_corruption_cpi'],
             compatibilityScore: 85,
-            summaryHeadline: 'ชุมชนคุณธรรมสิ่งแวดล้อมลดปริมาณขยะส่งกำจัดลงได้ 38% และมีรายได้เข้ากองทุนสวัสดิการ',
-            lastSynergizedAt: '2026-11-03 14:00'
+            summaryHeadline: 'การมีส่วนร่วมของพลเมืองตรวจสอบช่วยยกระดับคะแนนความโปร่งใส อปท. ในระดับพื้นที่',
+            lastSynergizedAt: '2026-11-06 14:40',
+            isPublishedToMain: true
+          }
+        ]
+      },
+      {
+        id: 'identity',
+        title: 'พลังตัวตน',
+        iconName: 'UserCheck',
+        color: '#f43f5e',
+        description: 'สุขภาพจิตวัยรุ่น พนันออนไลน์ พลังฟื้นใจ RQ และวินัยควบคุมตนเอง',
+        initiatives: [
+          {
+            id: 'identity_mental',
+            title: 'พลังตัวตน × สุขภาพจิตวัยรุ่น ความเครียด & สายด่วน 1323',
+            domainId: 'life-capital',
+            dimensionId: 'identity',
+            targetPageId: 'policy-1-2',
+            description: 'ศึกษาความสัมพันธ์ของพลังตัวตนต่อการลดสถิติสายด่วนสุขภาพจิต 1323 (กรมสุขภาพจิต สธ.)',
+            internalTableIds: ['mdc_lifecapital_demographics'],
+            externalTableIds: ['ext_elderly_health_depression'],
+            compatibilityScore: 86,
+            summaryHeadline: 'เยาวชนที่มีพลังตัวตนสูงมีอัตราความเสี่ยงภาวะซึมเศร้าต่ำกว่ากลุ่มเสี่ยง 3.1 เท่า',
+            lastSynergizedAt: '2026-11-05 13:15',
+            isPublishedToMain: true
+          },
+          {
+            id: 'identity_gambling',
+            title: 'พลังตัวตน × การพนันออนไลน์ & เกมเมอร์เสี่ยง',
+            domainId: 'life-capital',
+            dimensionId: 'identity',
+            targetPageId: 'policy-1-2',
+            description: 'วิเคราะห์พลังการยับยั้งชั่งใจต่อปัญหาการพนันออนไลน์ในเยาวชน (ศูนย์ศึกษาปัญหาการพนัน/ดศ.)',
+            internalTableIds: ['mdc_lifecapital_assets_breakdown'],
+            externalTableIds: ['ext_police_crimes'],
+            compatibilityScore: 84,
+            summaryHeadline: 'การเห็นคุณค่าในตนเองช่วยลดความเสี่ยงเข้าสู่วงจรการพนันออนไลน์ของวัยรุ่น',
+            lastSynergizedAt: '2026-11-04 10:30',
+            isPublishedToMain: true
+          },
+          {
+            id: 'identity_rq_resilience',
+            title: 'พลังตัวตน × เป้าหมายชีวิต & การฟื้นตัวจากวิกฤต (RQ)',
+            domainId: 'life-capital',
+            dimensionId: 'identity',
+            targetPageId: 'policy-1-2',
+            description: 'วิเคราะห์ความเชื่อมั่นในตนเองกับแบบประเมินความยืดหยุ่นทางอารมณ์ RQ (กรมสุขภาพจิต สธ.)',
+            internalTableIds: ['mdc_lifecapital_regional_breakdown', 'mdc_lifecapital_assets_breakdown'],
+            externalTableIds: ['ext_elderly_health_depression'],
+            compatibilityScore: 85,
+            summaryHeadline: 'เยาวชนที่มีพลังตัวตนระดับดีมีความยืดหยุ่นทางอารมณ์ (RQ) และรับมือแรงกดดันได้ดีกว่า',
+            lastSynergizedAt: '2026-11-04 10:00',
+            isPublishedToMain: true
+          },
+          {
+            id: 'identity_traffic_discipline',
+            title: 'พลังตัวตน × วินัยสวมหมวกนิรภัย & ลดอุบัติเหตุทางถนน (2565-2568)',
+            domainId: 'life-capital',
+            dimensionId: 'identity',
+            targetPageId: 'policy-1-2',
+            description: 'เชื่อมโยงวินัยควบคุมตนเองกับข้อมูลการเสียชีวิตจากอุบัติเหตุ 3 ฐาน 4 ปีต่อเนื่อง',
+            internalTableIds: ['mdc_lifecapital_age_breakdown'],
+            externalTableIds: ['ext_traffic_accidents_provincial'],
+            compatibilityScore: 87,
+            summaryHeadline: 'การปลูกฝังความรับผิดชอบต่อตนเองหนุนพฤติกรรมสวมหมวกนิรภัยอย่างยั่งยืน',
+            lastSynergizedAt: '2026-11-06 15:10',
+            isPublishedToMain: true
+          },
+          {
+            id: 'identity_financial_sufficiency',
+            title: 'พลังตัวตน × วิถีพอเพียง & การปลดหนี้สินครัวเรือน (2565-2568)',
+            domainId: 'life-capital',
+            dimensionId: 'identity',
+            targetPageId: 'policy-1-2',
+            description: 'เชื่อมโยงความมั่นคงทางตัวตนกับหนี้สินครัวเรือนและวินัยการเงิน (สถ./ธปท.)',
+            internalTableIds: ['mdc_lifecapital_assets_breakdown'],
+            externalTableIds: ['ext_bot_financial_literacy'],
+            compatibilityScore: 88,
+            summaryHeadline: 'ผู้ที่มีเป้าหมายชีวิตชัดเจนมีแนวโน้มวางแผนการออมและไม่ก่อหนี้เกินตัวสูงกว่า',
+            lastSynergizedAt: '2026-11-06 15:40',
+            isPublishedToMain: true
           }
         ]
       }
@@ -563,8 +772,7 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
   },
 
   // ==========================================================================
-  // 3. Moral Credit (เครดิตคุณธรรม - page=policy-moral-credit)
-  // 100% ตรงกับ 6 มิติในหน้าหลัก Moral Credit
+  // 3. Moral Credit (เครดิตคุณธรรม - page=policy-moral-credit) — 10 built-in topics
   // ==========================================================================
   {
     domainId: 'moral-credit',
@@ -587,11 +795,11 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         title: 'วินัยรับผิดชอบ',
         iconName: 'ShieldAlert',
         color: '#059669',
-        description: 'มิติวินัยรับผิดชอบ vs อุบัติเหตุจราจรและความสูญเสียทางถนน (สตช./สธ.)',
+        description: 'มิติวินัยรับผิดชอบ vs อุบัติเหตุจราจรและวินัยการสวมหมวกนิรภัย (สตช./สธ./ขบ.)',
         initiatives: [
           {
-            id: 'syn_credit_traffic',
-            title: 'Synergy วินัยรับผิดชอบ x อุบัติเหตุจราจรและความสูญเสียทางถนน (สตช./สธ.)',
+            id: 'responsibility_traffic',
+            title: 'วินัยรับผิดชอบ × สถิติอุบัติเหตุจราจร & การลดความสูญเสียทางถนน (สตช./สธ.)',
             domainId: 'moral-credit',
             dimensionId: 'responsibility',
             targetPageId: 'policy-moral-credit',
@@ -600,7 +808,22 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
             externalTableIds: ['ext_traffic_accidents_provincial', 'ext_police_crimes'],
             compatibilityScore: 92,
             summaryHeadline: 'เมื่อคะแนน Moral Credit ด้านวินัยลดลง อุบัติเหตุพุ่งสูงขึ้น 2.3 เท่า แต่กลุ่มที่สะสมแต้มสม่ำเสมออุบัติเหตุลดลง 74%',
-            lastSynergizedAt: '2026-11-06 10:15'
+            lastSynergizedAt: '2026-11-06 10:15',
+            isPublishedToMain: true
+          },
+          {
+            id: 'responsibility_helmet',
+            title: 'วินัยรับผิดชอบ × พฤติกรรมการสวมหมวกนิรภัย & วินัยจราจรเยาวชน (ขบ./สตช.)',
+            domainId: 'moral-credit',
+            dimensionId: 'responsibility',
+            targetPageId: 'policy-moral-credit',
+            description: 'วิเคราะห์การจูงใจเยาวชนสวมหมวกนิรภัยผ่านระบบสะสมแต้ม Moral Credit (ขบ./สตช.)',
+            internalTableIds: ['moral_credit_raw_deeds', 'moral_credit_members'],
+            externalTableIds: ['ext_traffic_accidents_provincial'],
+            compatibilityScore: 89,
+            summaryHeadline: 'ระบบแต้มความดีช่วยเพิ่มอัตราการสวมหมวกนิรภัยในกลุ่มเยาวชนสถานศึกษาได้อย่างยั่งยืน',
+            lastSynergizedAt: '2026-11-06 10:40',
+            isPublishedToMain: true
           }
         ]
       },
@@ -609,11 +832,11 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         title: 'พอเพียง',
         iconName: 'Leaf',
         color: '#0891b2',
-        description: 'มิติพอเพียง vs ครัวเรือนเปราะบาง & หนี้สินเพื่อการบริโภค (พม./สถ.)',
+        description: 'มิติพอเพียง vs ครัวเรือนเปราะบาง TPMAP และหนี้สินครัวเรือน (พม./สถ./ธปท.)',
         initiatives: [
           {
-            id: 'syn_credit_sufficiency',
-            title: 'Synergy พอเพียง x ครัวเรือนเปราะบาง & หนี้สินเพื่อการบริโภค (พม./สถ.)',
+            id: 'sufficiency_debt',
+            title: 'พอเพียง × ครัวเรือนเปราะบาง TPMAP & หนี้เพื่อการบริโภค (พม./สถ.)',
             domainId: 'moral-credit',
             dimensionId: 'sufficiency',
             targetPageId: 'policy-moral-credit',
@@ -622,7 +845,22 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
             externalTableIds: ['ext_vulnerable_households', 'ext_bot_financial_literacy'],
             compatibilityScore: 89,
             summaryHeadline: 'ครัวเรือนเปราะบางวิกฤตสูงขึ้น 3.1 เท่าในพื้นที่เครดิตพอเพียงต่ำ ขณะที่กลุ่มทำต่อเนื่องชำระหนี้ตรงเวลาสูงถึง 96.4%',
-            lastSynergizedAt: '2026-11-05 14:00'
+            lastSynergizedAt: '2026-11-05 14:00',
+            isPublishedToMain: true
+          },
+          {
+            id: 'sufficiency_finance',
+            title: 'พอเพียง × วินัยการเงินครัวเรือน & สัดส่วนหนี้สินต่อ GDP (ธปท.)',
+            domainId: 'moral-credit',
+            dimensionId: 'sufficiency',
+            targetPageId: 'policy-moral-credit',
+            description: 'เชื่อมโยงคะแนนความพอเพียงกับวินัยการเงินและหนี้สินครัวเรือนต่อ GDP (ธปท.)',
+            internalTableIds: ['moral_credit_raw_deeds', 'moral_credit_members'],
+            externalTableIds: ['ext_bot_financial_literacy'],
+            compatibilityScore: 88,
+            summaryHeadline: 'Moral Credit ด้านพอเพียงทำหน้าที่เป็น Alternative Credit Scoring ที่มีประสิทธิภาพ',
+            lastSynergizedAt: '2026-11-05 14:30',
+            isPublishedToMain: true
           }
         ]
       },
@@ -631,20 +869,35 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         title: 'สุจริต',
         iconName: 'Scale',
         color: '#d97706',
-        description: 'มิติสุจริต vs ดัชนีคุณธรรมและความโปร่งใส ITA 2568 (ป.ป.ช.)',
+        description: 'มิติสุจริต vs ดัชนี ITA 2568 และความโปร่งใสจัดซื้อจัดจ้าง e-GP (ป.ป.ช./กรมบัญชีกลาง)',
         initiatives: [
           {
-            id: 'syn_credit_ita',
-            title: 'Synergy สุจริต x ดัชนีคุณธรรมและความโปร่งใส ITA 2568 (สำนักงาน ป.ป.ช.)',
+            id: 'honesty_ita',
+            title: 'สุจริต × ดัชนีคุณธรรมและความโปร่งใส ITA 2568 (ป.ป.ช.)',
             domainId: 'moral-credit',
             dimensionId: 'honesty',
             targetPageId: 'policy-moral-credit',
-            description: 'ผลประเมินนโยบาย No Gift Policy 39 รายการบันทึก หนุนคะแนน ITA เฉลี่ยแตะ 96.22 (ระดับ AA) และลดข้อร้องเรียน -61.5%',
+            description: 'ผลประเมินนโยบาย No Gift Policy หนุนคะแนน ITA เฉลี่ยแตะ 96.22 และลดข้อร้องเรียน -61.5%',
             internalTableIds: ['moral_credit_raw_deeds', 'moral_credit_members'],
             externalTableIds: ['ext_corruption_cpi'],
             compatibilityScore: 94,
-            summaryHeadline: 'พื้นที่ที่มีการนำ Moral Credit สุจริตมาใช้จริง มีคะแนนเฉลี่ย ITA สูงถึง 96.22 และข้อร้องเรียนทุจริตลดลง 61.5%',
-            lastSynergizedAt: '2026-11-06 12:30'
+            summaryHeadline: 'พื้นที่ที่มีการนำ Moral Credit สุจริตมาใช้จริง มีคะแนนเฉลี่ย ITA สูงถึง 96.22',
+            lastSynergizedAt: '2026-11-06 12:30',
+            isPublishedToMain: true
+          },
+          {
+            id: 'honesty_procurement',
+            title: 'สุจริต × ความโปร่งใสในระบบจัดซื้อจัดจ้างภาครัฐ (e-GP/ป.ป.ช.)',
+            domainId: 'moral-credit',
+            dimensionId: 'honesty',
+            targetPageId: 'policy-moral-credit',
+            description: 'เชื่อมโยงการบันทึกความสุจริตกับความโปร่งใสในระบบจัดซื้อจัดจ้างภาครัฐ e-GP',
+            internalTableIds: ['moral_credit_raw_deeds', 'moral_credit_members'],
+            externalTableIds: ['ext_cgd_procurement_risk', 'ext_corruption_cpi'],
+            compatibilityScore: 90,
+            summaryHeadline: 'การตรวจสอบโดยชุมชนผ่านแต้มความสุจริตช่วยลดความเสี่ยงทุจริตจัดซื้อจัดจ้าง',
+            lastSynergizedAt: '2026-11-06 12:55',
+            isPublishedToMain: true
           }
         ]
       },
@@ -653,20 +906,35 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         title: 'จิตอาสา',
         iconName: 'HeartHandshake',
         color: '#2563eb',
-        description: 'มิติจิตอาสา vs การบริจาคโลหิต & การดูแลผู้สูงอายุเปราะบาง (สภากาชาด/พม.)',
+        description: 'มิติจิตอาสา vs การบริจาคโลหิตและเครือข่าย อสม. (สภากาชาด/พม./สธ.)',
         initiatives: [
           {
-            id: 'syn_credit_volunteer',
-            title: 'Synergy จิตอาสา x การบริจาคโลหิต & การดูแลผู้สูงอายุเปราะบาง (สภากาชาด/พม.)',
+            id: 'public_volunteer',
+            title: 'จิตอาสา × การบริจาคโลหิต & การเกื้อกูลผู้สูงอายุเปราะบาง (สภากาชาด/พม.)',
             domainId: 'moral-credit',
             dimensionId: 'publicConsciousness',
             targetPageId: 'policy-moral-credit',
-            description: '171 รายการบันทึกกิจกรรมจิตอาสา ครองอันดับ 1 ของ Moral Credit ช่วยลดภาระงบประมาณสาธารณสุขได้กว่า 1,200 ล้านบาท/ปี',
+            description: '171 รายการบันทึกกิจกรรมจิตอาสา ครองอันดับ 1 ของ Moral Credit ช่วยลดภาระงบสาธารณสุข',
             internalTableIds: ['moral_credit_raw_deeds', 'moral_credit_members'],
             externalTableIds: ['ext_volunteer_stats', 'ext_elderly_health_depression'],
             compatibilityScore: 93,
-            summaryHeadline: 'ชุมชนที่มีเครือข่ายจิตอาสาต่อเนื่องสามารถเข้าถึงและดูแลผู้สูงอายุเปราะบางได้รวดเร็วถึง 89.4% สร้างตาข่ายความปลอดภัยเข้มแข็ง',
-            lastSynergizedAt: '2026-11-05 17:00'
+            summaryHeadline: 'ชุมชนที่มีเครือข่ายจิตอาสาต่อเนื่องดูแลผู้สูงอายุเปราะบางได้รวดเร็วถึง 89.4%',
+            lastSynergizedAt: '2026-11-05 17:00',
+            isPublishedToMain: true
+          },
+          {
+            id: 'public_health',
+            title: 'จิตอาสา × เครือข่ายจิตอาสา อสม. & พัฒนาบริการสุขภาพชุมชน (สธ.)',
+            domainId: 'moral-credit',
+            dimensionId: 'publicConsciousness',
+            targetPageId: 'policy-moral-credit',
+            description: 'เชื่อมโยงคะแนนจิตอาสากับเครือข่าย อสม. และบริการสุขภาพปฐมภูมิระดับชุมชน (สธ.)',
+            internalTableIds: ['moral_credit_raw_deeds', 'moral_credit_members'],
+            externalTableIds: ['ext_volunteer_stats'],
+            compatibilityScore: 90,
+            summaryHeadline: 'แต้มความดีช่วยรักษาแรงจูงใจของเครือข่าย อสม. ในการดูแลสุขภาพชุมชนอย่างต่อเนื่อง',
+            lastSynergizedAt: '2026-11-05 17:25',
+            isPublishedToMain: true
           }
         ]
       },
@@ -675,20 +943,35 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         title: 'กตัญญู',
         iconName: 'Heart',
         color: '#7c3aed',
-        description: 'มิติกตัญญู vs การลดความรุนแรงในครอบครัว & ทุนชีวิต (พม./สถ.)',
+        description: 'มิติกตัญญู vs สถาบันครอบครัวอบอุ่นและการดูแลผู้สูงอายุเปราะบาง (พม./สถ./สธ.)',
         initiatives: [
           {
-            id: 'syn_credit_gratitude',
-            title: 'Synergy กตัญญู x การลดความรุนแรงในครอบครัว & ทุนชีวิต (พม./สถ.)',
+            id: 'gratitude_family',
+            title: 'กตัญญู × สถาบันครอบครัวอบอุ่น & การลดความรุนแรงในเด็กและสตรี (พม./สถ.)',
             domainId: 'moral-credit',
             dimensionId: 'gratitude',
             targetPageId: 'policy-moral-credit',
-            description: '123 รายการบันทึกกิจกรรมกตัญญูและดูแลบุพการี ชี้อัตราการอบรมเด็กด้วยวิธีรุนแรงลดลงเหลือ 32.1% เทียบกับค่าเฉลี่ยชาติ 53.8%',
+            description: '123 รายการบันทึกกิจกรรมกตัญญูและดูแลบุพการี ชี้อัตราความรุนแรงในครอบครัวลดลงชัดเจน',
             internalTableIds: ['moral_credit_raw_deeds', 'moral_credit_members'],
             externalTableIds: ['ext_family_violence', 'ext_vulnerable_households'],
             compatibilityScore: 91,
-            summaryHeadline: 'พฤติกรรมกตัญญูในบ้านทำหน้าที่เป็นภูมิคุ้มกันพฤติกรรม ช่วยลดความรุนแรงต่อเด็กในครอบครัวลงกว่า 21% และสร้างทุนชีวิตเต็ม 4.82',
-            lastSynergizedAt: '2026-11-06 13:45'
+            summaryHeadline: 'พฤติกรรมกตัญญูในบ้านช่วยลดความรุนแรงต่อเด็กในครอบครัวลงกว่า 21%',
+            lastSynergizedAt: '2026-11-06 13:45',
+            isPublishedToMain: true
+          },
+          {
+            id: 'gratitude_elderly',
+            title: 'กตัญญู × สังคมสูงวัย & การดูแลผู้สูงอายุเปราะบางระยะยาว (พม./สธ.)',
+            domainId: 'moral-credit',
+            dimensionId: 'gratitude',
+            targetPageId: 'policy-moral-credit',
+            description: 'วิเคราะห์ระบบสะสมแต้มความกตัญญูต่อการดูแลผู้สูงอายุระยะยาวในสังคมสูงวัย (พม./สธ.)',
+            internalTableIds: ['moral_credit_raw_deeds', 'moral_credit_members'],
+            externalTableIds: ['ext_elderly_health_depression', 'ext_elderly_living_arrangements'],
+            compatibilityScore: 90,
+            summaryHeadline: 'สิทธิประโยชน์จากแต้มกตัญญูช่วยหนุนการดูแลผู้สูงอายุระยะยาวโดยครอบครัวและชุมชน',
+            lastSynergizedAt: '2026-11-06 14:05',
+            isPublishedToMain: true
           }
         ]
       }
@@ -696,8 +979,7 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
   },
 
   // ==========================================================================
-  // 4. วิทยากรคุณธรรม (Moral Lecturers - page=policy-moral-lecturers)
-  // 100% ตรงกับ 6 มิติในหน้าหลัก วิทยากรคุณธรรม
+  // 4. วิทยากรคุณธรรม (Moral Lecturers - page=policy-moral-lecturers) — 5 built-in topics
   // ==========================================================================
   {
     domainId: 'moral-lecturers',
@@ -705,7 +987,7 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
     pageId: 'policy-moral-lecturers',
     iconName: 'GraduationCap',
     color: '#10b981',
-    description: 'ทำเนียบวิทยากร โค้ช และผู้เชี่ยวชาญด้านการขับเคลื่อนคุณธรรมเชิงบูรณาการ 5,142 คนทั่วประเทศ',
+    description: 'ทำเนียบวิทยากร โค้ช และผู้เชี่ยวชาญด้านการขับเคลื่อนคุณธรรมเชิงบูรณาการ 5,346 คนทั่วประเทศ',
     dimensions: [
       {
         id: 'overview',
@@ -717,13 +999,13 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
       },
       {
         id: 'integrity',
-        title: 'ความซื่อสัตย์สุจริต',
+        title: 'วิทยากรสุจริต',
         iconName: 'ShieldCheck',
         color: '#8b5cf6',
-        description: 'ความซื่อสัตย์สุจริต vs คดีทุจริตประพฤติมิชอบ (ป.ป.ช.)',
+        description: 'ขาดแคลนใน อปท. & คดีจัดซื้อจัดจ้าง (ป.ป.ช.)',
         initiatives: [
           {
-            id: 'syn_lecturers_integrity',
+            id: 'integrity',
             title: 'Synergy วิทยากรสุจริต x สถิติคดีทุจริตและดัชนี CPI/ITA (ป.ป.ช.)',
             domainId: 'moral-lecturers',
             dimensionId: 'integrity',
@@ -733,19 +1015,20 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
             externalTableIds: ['ext_corruption_cpi'],
             compatibilityScore: 87,
             summaryHeadline: 'หน่วยงานที่ผ่านการอบรมเชิงลึกจากวิทยากรคุณธรรมมีคะแนนประเมิน ITA เพิ่มขึ้นเฉลี่ย 8.4 คะแนน',
-            lastSynergizedAt: '2026-11-04 11:45'
+            lastSynergizedAt: '2026-11-04 11:45',
+            isPublishedToMain: true
           }
         ]
       },
       {
         id: 'sufficiency',
-        title: 'ความพอเพียง',
+        title: 'วิทยากรพอเพียง',
         iconName: 'Leaf',
         color: '#059669',
-        description: 'ความพอเพียง vs หนี้สินครัวเรือน & วินัยการเงิน (สถ./ธปท.)',
+        description: 'เติบโตสูง & เร่งแก้หนี้เมือง (สถ./ธปท.)',
         initiatives: [
           {
-            id: 'syn_lecturers_sufficiency',
+            id: 'sufficiency',
             title: 'Synergy วิทยากรพอเพียง x การปลดหนี้สินครัวเรือนและวินัยการเงิน (สถ./ธปท.)',
             domainId: 'moral-lecturers',
             dimensionId: 'sufficiency',
@@ -755,19 +1038,20 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
             externalTableIds: ['ext_bot_financial_literacy', 'ext_vulnerable_households'],
             compatibilityScore: 89,
             summaryHeadline: 'ชุมชนที่มีวิทยากรพอเพียงประจำการสามารถปรับโครงสร้างหนี้และลดหนี้เสียได้สำเร็จถึง 58%',
-            lastSynergizedAt: '2026-11-05 10:30'
+            lastSynergizedAt: '2026-11-05 10:30',
+            isPublishedToMain: true
           }
         ]
       },
       {
         id: 'discipline',
-        title: 'วินัยรับผิดชอบ',
+        title: 'วิทยากรวินัย',
         iconName: 'Car',
         color: '#ef4444',
-        description: 'วินัยรับผิดชอบ vs อุบัติเหตุจราจรและความปลอดภัยทางถนน (สธ./ThaiRSC)',
+        description: 'ชะลอตัวเยาวชน & ลดอุบัติเหตุ (สธ./ThaiRSC)',
         initiatives: [
           {
-            id: 'syn_lecturers_discipline',
+            id: 'discipline',
             title: 'Synergy โค้ชวินัยจราจร x แผนที่จุดเสี่ยงอุบัติเหตุทางถนน (กรมควบคุมโรค/ThaiRSC)',
             domainId: 'moral-lecturers',
             dimensionId: 'discipline',
@@ -777,19 +1061,20 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
             externalTableIds: ['ext_traffic_accidents_provincial', 'ext_police_crimes'],
             compatibilityScore: 90,
             summaryHeadline: 'การส่งวิทยากรลงพื้นที่จุดเสี่ยงสีแดงร่วมกับโรงเรียนช่วยลดอุบัติเหตุในกลุ่มเยาวชนได้อย่างชัดเจน 74%',
-            lastSynergizedAt: '2026-11-06 15:30'
+            lastSynergizedAt: '2026-11-06 15:30',
+            isPublishedToMain: true
           }
         ]
       },
       {
         id: 'gratitude',
-        title: 'ความกตัญญู',
+        title: 'วิทยากรกตัญญู',
         iconName: 'Heart',
         color: '#ec4899',
-        description: 'ความกตัญญู vs สถาบันครอบครัว & สุขภาพจิตผู้สูงอายุ (พม.)',
+        description: 'สัดส่วนต่ำสุด 10% & สังคมสูงวัย (พม.)',
         initiatives: [
           {
-            id: 'syn_lecturers_gratitude',
+            id: 'gratitude',
             title: 'Synergy วิทยากรกตัญญู x การเสริมสร้างสถาบันครอบครัวอบอุ่น (พม.)',
             domainId: 'moral-lecturers',
             dimensionId: 'gratitude',
@@ -799,19 +1084,20 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
             externalTableIds: ['ext_family_violence', 'ext_elderly_living_arrangements'],
             compatibilityScore: 86,
             summaryHeadline: 'พื้นที่ที่ผ่านการขับเคลื่อนจากวิทยากรกตัญญูมีข้อร้องเรียนความรุนแรงในบ้านลดลงกว่า 35%',
-            lastSynergizedAt: '2026-11-04 16:00'
+            lastSynergizedAt: '2026-11-04 16:00',
+            isPublishedToMain: true
           }
         ]
       },
       {
         id: 'lifecapital',
-        title: 'ทุนชีวิตจิตอาสา',
+        title: 'วิทยากรจิตอาสา',
         iconName: 'GraduationCap',
         color: '#3b82f6',
-        description: 'ทุนชีวิตจิตอาสา vs เด็กหลุดจากระบบการศึกษา (กสศ./สพฐ.)',
+        description: 'กระจุกตัวสูง & ป้องกันเด็กหลุดระบบ (กสศ./สพฐ.)',
         initiatives: [
           {
-            id: 'syn_lecturers_lifecapital',
+            id: 'lifecapital',
             title: 'Synergy วิทยากรจิตอาสา x สถิติเด็กหลุดจากระบบการศึกษา (กสศ./สพฐ.)',
             domainId: 'moral-lecturers',
             dimensionId: 'lifecapital',
@@ -821,13 +1107,24 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
             externalTableIds: ['ext_vulnerable_households', 'ext_volunteer_stats'],
             compatibilityScore: 94,
             summaryHeadline: 'วิทยากรจิตอาสาร่วมกับ กสศ. สามารถติดตามและพานักเรียนยากจนพิเศษกลับเข้าสู่ห้องเรียนได้กว่า 8,400 คน',
-            lastSynergizedAt: '2026-11-06 14:00'
+            lastSynergizedAt: '2026-11-06 14:00',
+            isPublishedToMain: true
           }
         ]
       }
     ]
   }
 ];
+
+const BUILT_IN_INITIATIVE_ID_SET = new Set<string>(
+  DEFAULT_HIERARCHICAL_DOMAINS.flatMap((d) =>
+    d.dimensions.flatMap((dim) => dim.initiatives.map((init) => init.id))
+  )
+);
+
+export function isBuiltInInitiativeId(initiativeId: string): boolean {
+  return BUILT_IN_INITIATIVE_ID_SET.has(String(initiativeId || '').trim());
+}
 
 // ----------------------------------------------------------------------------
 // 2. Storage & Persistence Logic
@@ -900,24 +1197,106 @@ export function getHierarchicalDomainConfigs(): HierarchicalDomainConfig[] {
   }
 
   try {
-    const raw = localStorage.getItem(STORAGE_HIERARCHICAL_REGISTRY_KEY);
+    let raw = localStorage.getItem(STORAGE_HIERARCHICAL_REGISTRY_KEY);
+    let isLegacyMigration = false;
+    if (!raw) {
+      for (const legacyKey of LEGACY_HIERARCHICAL_REGISTRY_KEYS) {
+        const legacyRaw = localStorage.getItem(legacyKey);
+        if (legacyRaw) {
+          raw = legacyRaw;
+          isLegacyMigration = true;
+          break;
+        }
+      }
+    }
     if (!raw) return DEFAULT_HIERARCHICAL_DOMAINS.map(normalizeDomainOverviewSeparation);
     const parsed: HierarchicalDomainConfig[] = JSON.parse(raw);
     if (!Array.isArray(parsed)) return DEFAULT_HIERARCHICAL_DOMAINS.map(normalizeDomainOverviewSeparation);
 
     const builtInIds = new Set(DEFAULT_HIERARCHICAL_DOMAINS.map((d) => d.domainId));
 
-    // Merge 4 built-in defaults (preserving user-added dimensions/initiatives and title overrides)
     const mergedBuiltIn = DEFAULT_HIERARCHICAL_DOMAINS.map((defDomain) => {
       const savedDomain = parsed.find((p) => p.domainId === defDomain.domainId);
       if (!savedDomain) return normalizeDomainOverviewSeparation(defDomain);
 
+      const savedDims = Array.isArray(savedDomain.dimensions) ? savedDomain.dimensions : [];
       const defDimIds = new Set(defDomain.dimensions.map((d) => d.id));
-      const mergedDims = defDomain.dimensions.map((defDim) => {
-        const savedDim = savedDomain.dimensions.find((s) => s.id === defDim.id);
-        return savedDim ? { ...defDim, ...savedDim } : defDim;
+
+      // Collect saved initiatives mapped by normalized canonical dimension ID
+      const savedUserInitsByDim = new Map<string, SynergyInitiative[]>();
+      const savedBuiltInStateById = new Map<string, SynergyInitiative>();
+
+      for (const sDim of savedDims) {
+        if (!sDim || !sDim.id) continue;
+        const normDimId = sDim.id === 'overview' ? 'synergy_topics' : normalizeDomainDimensionId(defDomain.domainId, sDim.id);
+        for (const sInit of sDim.initiatives || []) {
+          if (!sInit || !sInit.id) continue;
+          if (REMOVED_LEGACY_OVERVIEW_INITIATIVE_IDS.has(sInit.id)) continue;
+
+          if (BUILT_IN_INITIATIVE_ID_SET.has(sInit.id)) {
+            savedBuiltInStateById.set(sInit.id, sInit);
+            continue;
+          }
+
+          // On legacy migration, drop old seeded syn_* initiatives while preserving user-created custom topics
+          if (isLegacyMigration && /^syn_[a-z]+_[a-z_]+$/i.test(sInit.id)) {
+            continue;
+          }
+
+          const arr = savedUserInitsByDim.get(normDimId) || [];
+          if (!arr.some((x) => x.id === sInit.id)) {
+            arr.push({ ...sInit, dimensionId: normDimId });
+          }
+          savedUserInitsByDim.set(normDimId, arr);
+        }
+      }
+
+      const mergedDims: DimensionTopicConfig[] = defDomain.dimensions.map((defDim) => {
+        if (defDim.id === 'overview') return { ...defDim, initiatives: [] };
+        const builtInInits: SynergyInitiative[] = [];
+        for (const dInit of defDim.initiatives) {
+          const savedOverride = savedBuiltInStateById.get(dInit.id);
+          if (savedOverride?.description === HIDDEN_BUILTIN_MARKER) {
+            continue;
+          }
+          builtInInits.push(
+            savedOverride
+              ? {
+                  ...dInit,
+                  ...savedOverride,
+                  dimensionId: defDim.id,
+                  isPublishedToMain:
+                    typeof savedOverride.isPublishedToMain === 'boolean'
+                      ? savedOverride.isPublishedToMain
+                      : dInit.isPublishedToMain ?? true
+                }
+              : { ...dInit, isPublishedToMain: true }
+          );
+        }
+        const userInits = savedUserInitsByDim.get(defDim.id) || [];
+        return { ...defDim, initiatives: [...userInits, ...builtInInits] };
       });
-      const extraDims = (savedDomain.dimensions || []).filter((s) => s && s.id && !defDimIds.has(s.id));
+
+      const savedSynergyTopics = savedUserInitsByDim.get('synergy_topics') || [];
+      if (savedSynergyTopics.length > 0) {
+        mergedDims.push({
+          id: 'synergy_topics',
+          title: 'หัวข้อ Synergy',
+          iconName: 'Sparkles',
+          color: defDomain.color || '#059669',
+          description: `หัวข้อย่อยสำหรับบูรณาการ Synergy ข้อมูลของ ${defDomain.domainTitle} กับหน่วยงานภายนอก`,
+          initiatives: savedSynergyTopics
+        });
+      }
+
+      // Preserve user-added custom dimensions (isCustom === true)
+      const extraCustomDims = savedDims
+        .filter((s) => s && s.id && s.isCustom && !defDimIds.has(s.id) && s.id !== 'synergy_topics')
+        .map((s) => ({
+          ...s,
+          isCustom: true,
+          initiatives: savedUserInitsByDim.get(s.id) || []
+        }));
 
       return normalizeDomainOverviewSeparation({
         ...defDomain,
@@ -925,11 +1304,11 @@ export function getHierarchicalDomainConfigs(): HierarchicalDomainConfig[] {
         color: savedDomain.color || defDomain.color,
         iconName: savedDomain.iconName || defDomain.iconName,
         description: savedDomain.description || defDomain.description,
-        dimensions: [...mergedDims, ...extraDims]
+        dimensions: [...mergedDims, ...extraCustomDims]
       });
     });
 
-    // Preserve dynamic custom MDC domains (e.g. ชุมชนคุณธรรม) synced from PostgreSQL mdc_core_topics
+    // Preserve dynamic custom MDC domains synced from PostgreSQL mdc_core_topics
     const customDomains = parsed
       .filter((p) => p && p.domainId && !builtInIds.has(p.domainId))
       .map((c) => normalizeDomainOverviewSeparation(c));
@@ -1055,13 +1434,35 @@ export function syncMdcTopicsAndInitiativesToRegistry(
     if (!row || !row.id || !row.domainId) continue;
     const dom = byId.get(row.domainId);
     if (!dom) continue;
-    const rawDimId = row.dimensionId || 'synergy_topics';
-    const dimId = rawDimId === 'overview' ? 'synergy_topics' : rawDimId;
+
+    // Tombstone check: deleted built-in topic stays hidden across reloads
+    if (row.description === HIDDEN_BUILTIN_MARKER) {
+      for (const d of dom.dimensions) {
+        d.initiatives = (d.initiatives || []).filter((i) => i.id !== row.id);
+      }
+      continue;
+    }
+
+    const dimId = normalizeDomainDimensionId(row.domainId, row.dimensionId);
     let dim = dom.dimensions.find((d) => d.id === dimId);
     if (!dim) {
       dim = dom.dimensions.find((d) => d.id === 'synergy_topics') || dom.dimensions[1] || dom.dimensions[0];
     }
     if (!dim) continue;
+
+    // Remove duplicate entry from any other dimension inside this domain
+    let existingInit: SynergyInitiative | undefined;
+    for (const d of dom.dimensions) {
+      const idx = (d.initiatives || []).findIndex((i) => i.id === row.id);
+      if (idx >= 0) {
+        if (d.id === dim.id) {
+          existingInit = d.initiatives[idx];
+        } else {
+          const [moved] = d.initiatives.splice(idx, 1);
+          if (!existingInit) existingInit = moved;
+        }
+      }
+    }
 
     const internalIds: string[] = Array.isArray(row.internalTableIds)
       ? row.internalTableIds.filter(Boolean)
@@ -1080,8 +1481,13 @@ export function syncMdcTopicsAndInitiativesToRegistry(
             .filter(Boolean)
         : [];
 
-    const existingInit = dim.initiatives.find((i) => i.id === row.id);
+    const isBuiltIn = BUILT_IN_INITIATIVE_ID_SET.has(row.id);
+    const hydratedPublished = isBuiltIn
+      ? row.isPublishedToMain !== false
+      : Boolean(row.isPublishedToMain);
+
     if (existingInit) {
+      existingInit.dimensionId = dim.id;
       existingInit.title = row.title || existingInit.title;
       if (row.description) existingInit.description = row.description;
       if (internalIds.length > 0 || row.internalTableIds !== undefined) {
@@ -1093,8 +1499,11 @@ export function syncMdcTopicsAndInitiativesToRegistry(
       if (typeof row.compatibilityScore === 'number') {
         existingInit.compatibilityScore = row.compatibilityScore;
       }
-      existingInit.isPublishedToMain = Boolean(row.isPublishedToMain);
+      existingInit.isPublishedToMain = hydratedPublished;
       if (row.updatedAt) existingInit.lastSynergizedAt = row.updatedAt;
+      if (!dim.initiatives.some((i) => i.id === existingInit!.id)) {
+        dim.initiatives.unshift(existingInit);
+      }
     } else {
       dim.initiatives.unshift({
         id: row.id,
@@ -1108,7 +1517,7 @@ export function syncMdcTopicsAndInitiativesToRegistry(
         compatibilityScore: Number(row.compatibilityScore || 0),
         summaryHeadline: `การวิเคราะห์ Synergy หัวข้อ "${row.title || 'หัวข้อ Synergy'}"`,
         lastSynergizedAt: row.updatedAt || row.createdAt || new Date().toISOString(),
-        isPublishedToMain: Boolean(row.isPublishedToMain)
+        isPublishedToMain: hydratedPublished
       });
     }
   }
