@@ -65,7 +65,7 @@ import {
 } from './moral-center/utils/moralLanguageTranslator';
 import { useMoralTheme } from './moral-center/utils/moralThemeManager';
 import './moral-center/styles/ThaiModernTheme.css';
-import { SettingsPage } from './SettingsPage';
+import { SettingsPage, type SettingsTabId } from './SettingsPage';
 import { MoralCenterFooter } from './moral-center/components/MoralCenterFooter';
 import { DatasetManagementHubView } from './moral-center/views/DatasetManagementHubView';
 import { GeneratedTopicDashboardView } from './moral-center/views/GeneratedTopicDashboardView';
@@ -145,6 +145,15 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
       }
     }
     return 'moral-analysis';
+  });
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTabId | undefined>(() => {
+    if (typeof window !== 'undefined') {
+      const t = new URLSearchParams(window.location.search).get('settingsTab') as SettingsTabId | null;
+      if (t === 'ai-provider' || t === 'agents' || t === 'hitl' || t === 'quota' || t === 'system' || t === 'socialeye') {
+        return t;
+      }
+    }
+    return undefined;
   });
   const [activeProjectTab, setActiveProjectTab] = useState<'overview' | 'tracking' | 'meeting' | 'realtime'>('tracking');
   
@@ -419,8 +428,11 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                     <button
                       type="button"
                       className={`mdc-nav-item mdc-bottom-item ${selectedSubItem === 'settings' ? 'active' : ''}`}
-                      onClick={() => setSelectedSubItem('settings')}
-                      title="ตั้งค่า (OpenRouter AI, ธีม, ตารางฐานข้อมูล และสิทธิ์ Admin)"
+                      onClick={() => {
+                        setSettingsInitialTab(undefined);
+                        setSelectedSubItem('settings');
+                      }}
+                      title="ตั้งค่า (AI, ธีม, ฐานข้อมูล และ Social Eye)"
                     >
                       <div className="mdc-nav-icon-box">
                         <Settings size={19} />
@@ -538,8 +550,11 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                     <div className="moral-sidebar-action-col">
                       <button
                         className={`moral-sidebar-full-btn ${selectedSubItem === 'settings' ? 'active' : ''}`}
-                        onClick={() => setSelectedSubItem('settings')}
-                        title="ตั้งค่า (OpenRouter AI, ธีม, ตารางฐานข้อมูล และสิทธิ์ Admin)"
+                        onClick={() => {
+                          setSettingsInitialTab(undefined);
+                          setSelectedSubItem('settings');
+                        }}
+                        title="ตั้งค่า (AI, ธีม, ฐานข้อมูล และ Social Eye)"
                       >
                         <div className="moral-nav-item-icon">
                           <Settings size={18} />
@@ -663,7 +678,11 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
             {/* Supporting: การตั้งค่า (สงวนสิทธิ์เฉพาะ Account Admin เท่านั้น) */}
             {selectedSubItem === 'settings' && (
               isAdmin ? (
-                <SettingsPage onNavigateHome={() => setSelectedSubItem('moral-analysis')} />
+                <SettingsPage
+                  initialTab={settingsInitialTab}
+                  onNavigateHome={() => setSelectedSubItem('moral-analysis')}
+                  onNavigateToSocialEye={() => setSelectedSubItem('social-eye')}
+                />
               ) : (
                 <div style={{ width: '100%' }}>
                   <MdcTopSearchBar
@@ -818,7 +837,13 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
 
             {/* 12. Social Eye (Social Listening & Public Moral Perception Monitor) */}
             {selectedSubItem === 'social-eye' && (
-              <SocialEyeDashboardView onNavigatePage={(pageId) => setSelectedSubItem(pageId)} />
+              <SocialEyeDashboardView
+                onNavigatePage={(pageId) => setSelectedSubItem(pageId)}
+                onOpenSocialEyeSettings={() => {
+                  setSettingsInitialTab('socialeye');
+                  setSelectedSubItem('settings');
+                }}
+              />
             )}
 
             {/* 13. Platform System & Audit Log Center (สงวนสิทธิ์เฉพาะ Account Admin เท่านั้น) */}

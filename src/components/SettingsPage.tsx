@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Save,
   Key,
@@ -31,7 +31,8 @@ import { ThemeSwitcherDropdown } from './moral-center/components/ThemeSwitcherDr
 import { MdcTopSearchBar, type MdcTopBarTabItem } from './moral-center/components/MdcTopSearchBar';
 import {
   useMoralLanguage,
-  applyDomLanguageTranslation
+  applyDomLanguageTranslation,
+  applyDomLanguageTranslationToRoot
 } from './moral-center/utils/moralLanguageTranslator';
 import {
   isAdminAuthenticated,
@@ -62,11 +63,21 @@ import { AdminHitlApprovalPanel } from './moral-center/views/AdminHitlApprovalPa
 import { AdminTokenQuotaPanel } from './moral-center/views/AdminTokenQuotaPanel';
 import { fetchHitlQueue } from '../services/aiGovernanceService';
 
+export type SettingsTabId = 'ai-provider' | 'agents' | 'hitl' | 'quota' | 'system' | 'socialeye';
+
+const VALID_SETTINGS_TABS: SettingsTabId[] = ['ai-provider', 'agents', 'hitl', 'quota', 'system', 'socialeye'];
+
 export interface SettingsPageProps {
   onNavigateHome?: () => void;
+  initialTab?: SettingsTabId;
+  onNavigateToSocialEye?: () => void;
 }
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigateHome }) => {
+export const SettingsPage: React.FC<SettingsPageProps> = ({
+  onNavigateHome,
+  initialTab,
+  onNavigateToSocialEye
+}) => {
   const { theme, isThaiModern, setTheme, options } = useMoralTheme();
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('openai/gpt-3.5-turbo');
@@ -85,11 +96,27 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigateHome }) =>
   const [registrationResetFeedback, setRegistrationResetFeedback] = useState<string | null>(null);
 
   // Collapsible Accordion States for the 3 main sections
-  const [activeSettingsTab, setActiveSettingsTab] = useState<'ai-provider' | 'agents' | 'hitl' | 'quota' | 'system'>('ai-provider');
+  const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTabId>(() => {
+    if (initialTab && VALID_SETTINGS_TABS.includes(initialTab)) return initialTab;
+    if (typeof window !== 'undefined') {
+      const paramTab = new URLSearchParams(window.location.search).get('settingsTab') as SettingsTabId | null;
+      if (paramTab && VALID_SETTINGS_TABS.includes(paramTab)) return paramTab;
+    }
+    return 'ai-provider';
+  });
+  const socialEyeSettingsRef = useRef<HTMLIFrameElement | null>(null);
+  const [socialEyeSettingsHeight, setSocialEyeSettingsHeight] = useState<number>(920);
+  const [socialEyeSettingsLoaded, setSocialEyeSettingsLoaded] = useState<boolean>(false);
   const [hitlPendingCount, setHitlPendingCount] = useState<number>(0);
   const [isThemeExpanded, setIsThemeExpanded] = useState<boolean>(false);
   const [isAiExpanded, setIsAiExpanded] = useState<boolean>(true);
   const [isAdminDbExpanded, setIsAdminDbExpanded] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (initialTab && VALID_SETTINGS_TABS.includes(initialTab)) {
+      setActiveSettingsTab(initialTab);
+    }
+  }, [initialTab]);
 
   useEffect(() => {
     void fetchHitlQueue('pending_approval')
@@ -106,6 +133,69 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigateHome }) =>
     return () => clearTimeout(timer);
   }, [language, activeSettingsTab]);
 
+  const notifySocialEyeSettingsAuth = useCallback(() => {
+    try {
+      socialEyeSettingsRef.current?.contentWindow?.postMessage(
+        { type: 'mdc_auth_sync' },
+        window.location.origin
+      );
+    } catch {
+      // Ignore transient iframe readiness errors
+    }
+  }, []);
+
+  const syncSocialEyeSettingsLanguage = useCallback(() => {
+    try {
+      const body = socialEyeSettingsRef.current?.contentDocument?.body || null;
+      if (body) {
+        applyDomLanguageTranslationToRoot(language, body);
+      }
+    } catch {
+      // Ignore if iframe not yet ready
+    }
+  }, [language]);
+
+  // Listen for dynamic height updates from SocialEye Settings-only iframe
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      if (ev.origin !== window.location.origin) return;
+      if (ev.data && ev.data.type === 'socialeye_settings_height' && typeof ev.data.height === 'number') {
+        const clamped = Math.max(680, Math.min(6000, Math.ceil(ev.data.height)));
+        setSocialEyeSettingsHeight(clamped);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  // Sync language changes into SocialEye Settings iframe DOM
+  useEffect(() => {
+    if (activeSettingsTab !== 'socialeye' || !socialEyeSettingsLoaded) return;
+    syncSocialEyeSettingsLanguage();
+    if (language === 'th') return;
+
+    let body: HTMLElement | null = null;
+    try {
+      body = socialEyeSettingsRef.current?.contentDocument?.body || null;
+    } catch {
+      body = null;
+    }
+    if (!body) return;
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const observer = new MutationObserver(() => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        applyDomLanguageTranslationToRoot(language, body);
+      }, 150);
+    });
+    observer.observe(body, { childList: true, subtree: true, characterData: true });
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      observer.disconnect();
+    };
+  }, [language, activeSettingsTab, socialEyeSettingsLoaded, syncSocialEyeSettingsLanguage]);
+
   const settingsTabs: MdcTopBarTabItem[] = [
     { id: 'ai-provider', label: '1. AI Provider & No-Training', accentColor: '#2563eb' },
     { id: 'agents', label: '2. จัดการตัวแทน AI (Agents)', accentColor: '#7c3aed' },
@@ -117,7 +207,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigateHome }) =>
       badgeTone: 'danger'
     },
     { id: 'quota', label: '4. โควตา Token & งบประมาณ', accentColor: '#059669' },
-    { id: 'system', label: '5. ธีมระบบ, Key Pool & ฐานข้อมูล', accentColor: '#475569' }
+    { id: 'system', label: '5. ธีมระบบ, Key Pool & ฐานข้อมูล', accentColor: '#475569' },
+    { id: 'socialeye', label: '6. ตั้งค่า Social Eye', accentColor: '#0284c7', icon: <Eye size={15} /> }
   ];
 
   const isAllExpanded = isThemeExpanded && isAiExpanded && isAdminDbExpanded;
@@ -131,8 +222,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigateHome }) =>
   useEffect(() => {
     return onAdminAuthChange((auth) => {
       setIsAdmin(auth);
+      notifySocialEyeSettingsAuth();
     });
-  }, []);
+  }, [notifySocialEyeSettingsAuth]);
 
   const handleAdminLogin = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -343,9 +435,13 @@ You MUST respond with a valid JSON object ONLY, strictly matching this structure
         defaultSubtitle="กำหนดรูปแบบธีมการแสดงผลของแพลตฟอร์ม และตั้งค่าการเชื่อมต่อ AI วิเคราะห์ผลกระทบโครงการ"
         tabs={settingsTabs}
         activeTabId={activeSettingsTab}
-        onSelectTab={(id) =>
-          setActiveSettingsTab(id as 'ai-provider' | 'agents' | 'hitl' | 'quota' | 'system')
-        }
+        onSelectTab={(id) => {
+          const nextTab = id as SettingsTabId;
+          setActiveSettingsTab(nextTab);
+          if (nextTab === 'socialeye') {
+            setSocialEyeSettingsLoaded(false);
+          }
+        }}
       />
       <div
         className="settings-page-view"
@@ -381,6 +477,33 @@ You MUST respond with a valid JSON object ONLY, strictly matching this structure
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          {activeSettingsTab === 'socialeye' && onNavigateToSocialEye && (
+            <button
+              type="button"
+              onClick={onNavigateToSocialEye}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                padding: '10px 16px',
+                background: '#f0f9ff',
+                color: '#0369a1',
+                border: '1.5px solid #bae6fd',
+                borderRadius: '12px',
+                fontFamily: 'Kanit, sans-serif',
+                fontSize: '13.5px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                transition: 'all 0.2s ease'
+              }}
+              title="กลับไปดูหน้า Social Eye Dashboard"
+            >
+              <Eye size={16} />
+              <span>เปิดหน้า Social Eye</span>
+            </button>
+          )}
+
+          {activeSettingsTab === 'system' && (
           <button
             type="button"
             onClick={toggleExpandAll}
@@ -410,6 +533,7 @@ You MUST respond with a valid JSON object ONLY, strictly matching this structure
             />
             <span>{isAllExpanded ? 'ยุบทั้งหมด' : 'ขยายทั้งหมด'}</span>
           </button>
+          )}
 
           {onNavigateHome && (
             <button
@@ -454,6 +578,60 @@ You MUST respond with a valid JSON object ONLY, strictly matching this structure
         <AdminHitlApprovalPanel onPendingCountChange={(cnt) => setHitlPendingCount(cnt)} />
       )}
       {activeSettingsTab === 'quota' && <AdminTokenQuotaPanel />}
+
+      {activeSettingsTab === 'socialeye' && (
+        <div
+          style={{
+            position: 'relative',
+            width: '100%',
+            background: '#f8fafc',
+            borderRadius: '16px',
+            border: '1px solid #e2e8f0',
+            overflow: 'hidden',
+            minHeight: '680px'
+          }}
+        >
+          {!socialEyeSettingsLoaded && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '10px',
+                background: 'rgba(248, 250, 252, 0.92)',
+                zIndex: 5,
+                pointerEvents: 'none',
+                fontFamily: 'Kanit, sans-serif'
+              }}
+            >
+              <RefreshCw size={24} color="#0284c7" className="spin-animation" />
+              <div style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a' }}>
+                กำลังโหลดการตั้งค่า Social Eye...
+              </div>
+            </div>
+          )}
+          <iframe
+            ref={socialEyeSettingsRef}
+            src="/socialeye/?embed=settings"
+            title="ตั้งค่า Social Eye"
+            onLoad={() => {
+              setSocialEyeSettingsLoaded(true);
+              notifySocialEyeSettingsAuth();
+              setTimeout(syncSocialEyeSettingsLanguage, 150);
+            }}
+            style={{
+              width: '100%',
+              height: `${socialEyeSettingsHeight}px`,
+              border: 'none',
+              display: 'block',
+              background: 'transparent'
+            }}
+          />
+        </div>
+      )}
 
       {activeSettingsTab === 'system' && (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>

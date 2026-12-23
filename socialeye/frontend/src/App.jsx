@@ -17,6 +17,7 @@ import SatisfactionDashboard from './components/SatisfactionDashboard';
 import {
   authFetch,
   getAuthConfig,
+  getMainSystemSocialEyeIdentity,
   getStoredTokens,
   handleOidcCallbackIfPresent,
   startLogin,
@@ -41,17 +42,25 @@ const DIMENSION_ICONS = {
 };
 
 export default function App() {
+  // Detect embed mode (?embed=app inside MDC frame, ?embed=settings inside MDC Settings Tab 6)
+  const embedMode = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('embed');
+  }, []);
+  const isEmbedApp = embedMode === 'app';
+  const isEmbedSettings = embedMode === 'settings';
+
   // Auth & RBAC States
   const [authReady, setAuthReady] = useState(false);
-  const [authEnabled, setAuthEnabled] = useState(true);
+  const [authEnabled, setAuthEnabled] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [authError, setAuthError] = useState('');
 
   const isAnalyst = currentUser?.role === 'analyst' || currentUser?.role === 'admin';
   const isAdmin = currentUser?.role === 'admin';
 
-  // Navigation Tabs: 'dashboard' | 'map' | 'clusters' | 'chat' | 'quality' | 'reports'
-  const [activeMainTab, setActiveMainTab] = useState('dashboard');
+  // Navigation Tabs: 'dashboard' | 'map' | 'clusters' | 'chat' | 'quality' | 'reports' | 'settings' (embed-only)
+  const [activeMainTab, setActiveMainTab] = useState(isEmbedSettings ? 'settings' : 'dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [activeQualitySubtab, setActiveQualitySubtab] = useState('benchmark');
 
@@ -509,29 +518,65 @@ export default function App() {
   };
 
   useEffect(() => {
-    const initAuth = async () => {
+    let cancelled = false;
+
+    const syncAuthSession = async () => {
       try {
         const cfg = await getAuthConfig();
+        if (cancelled) return;
         setAuthEnabled(cfg.auth_enabled);
 
         if (cfg.auth_enabled) {
           await handleOidcCallbackIfPresent();
           const tokens = getStoredTokens();
           if (!tokens?.access_token) {
-            setAuthReady(true);
-            setLoading(false);
+            if (!cancelled) {
+              setAuthReady(true);
+              setLoading(false);
+            }
             return;
           }
         }
 
         const meRes = await authFetch('/api/auth/me');
+        if (cancelled) return;
         if (meRes.ok) {
           const me = await meRes.json();
           setCurrentUser(me);
           setAuthReady(true);
-          fetchData();
+          if (!isEmbedSettings) {
+            fetchData();
+          } else {
+            setLoading(false);
+          }
           if (me.role === 'admin') {
             fetchAdminData();
+            if (activeSettingsTab === 'audit') {
+              fetchAuditLogs();
+            }
+          } else {
+            setSysSettings({});
+            setDataSources([]);
+            setAuditLogs([]);
+            setBackupInfo(null);
+          }
+        } else if (!cfg.auth_enabled) {
+          // Graceful fallback to main system identity in integrated mode
+          const identity = getMainSystemSocialEyeIdentity();
+          setCurrentUser(identity);
+          setAuthReady(true);
+          if (!isEmbedSettings) {
+            fetchData();
+          } else {
+            setLoading(false);
+          }
+          if (identity.role === 'admin') {
+            fetchAdminData();
+          } else {
+            setSysSettings({});
+            setDataSources([]);
+            setAuditLogs([]);
+            setBackupInfo(null);
           }
         } else if (meRes.status === 403) {
           const err = await meRes.json().catch(() => ({}));
@@ -545,13 +590,62 @@ export default function App() {
           setLoading(false);
         }
       } catch (err) {
-        setAuthError(err.message || 'เกิดข้อผิดพลาดในการเชื่อมต่อระบบยืนยันตัวตน');
-        setAuthReady(true);
-        setLoading(false);
+        if (!cancelled) {
+          setAuthError(err.message || 'เกิดข้อผิดพลาดในการเชื่อมต่อระบบยืนยันตัวตน');
+          setAuthReady(true);
+          setLoading(false);
+        }
       }
     };
-    initAuth();
-  }, []);
+
+    syncAuthSession();
+
+    const handleStorageSync = (ev) => {
+      if (
+        !ev.key ||
+        ev.key === 'mdc_admin_authenticated' ||
+        ev.key === 'mdc_current_user_profile'
+      ) {
+        syncAuthSession();
+      }
+    };
+    const handleMessageSync = (ev) => {
+      if (ev.origin !== window.location.origin) return;
+      if (ev.data && ev.data.type === 'mdc_auth_sync') {
+        syncAuthSession();
+      }
+    };
+    window.addEventListener('storage', handleStorageSync);
+    window.addEventListener('message', handleMessageSync);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('storage', handleStorageSync);
+      window.removeEventListener('message', handleMessageSync);
+    };
+  }, [isEmbedSettings]);
+
+  // Report dynamic height to parent MDC Settings iframe to avoid double scrollbars
+  useEffect(() => {
+    if (!isEmbedSettings || typeof window === 'undefined' || window.parent === window) return;
+
+    const postHeight = () => {
+      const h = Math.max(680, document.documentElement.scrollHeight || document.body.scrollHeight || 680);
+      window.parent.postMessage({ type: 'socialeye_settings_height', height: h }, window.location.origin);
+    };
+
+    postHeight();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(postHeight) : null;
+    if (ro && document.body) {
+      ro.observe(document.body);
+    }
+    window.addEventListener('resize', postHeight);
+    const timer = setTimeout(postHeight, 250);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', postHeight);
+      clearTimeout(timer);
+    };
+  }, [isEmbedSettings, activeSettingsTab, isAdmin, authReady, auditLogs.length, dataSources.length, settingsMsg, testAlertMsg, testLlmResult]);
 
   useEffect(() => {
     if (!currentUser || !selectedMapProvince?.province) {
@@ -1077,21 +1171,16 @@ export default function App() {
         { id: 'quality', label: 'ศูนย์วัดคุณภาพ', desc: 'ตรวจสอบความแม่นยำและชุดข้อมูลทองคำ', icon: Award },
         { id: 'reports', label: 'รายงานและข้อมูล', desc: 'รายงานเชิงนโยบายและส่งออกข้อมูล', icon: FileText },
       ]
-    },
-    ...(isAdmin ? [{
-      title: 'ผู้ดูแลระบบ',
-      items: [
-        { id: 'settings', label: 'ตั้งค่าระบบ', desc: 'จัดการแหล่งข้อมูล การแจ้งเตือน และนโยบาย PDPA', icon: Settings },
-      ]
-    }] : [])
+    }
   ];
 
   const activeNavMeta = navGroups.flatMap(g => g.items).find(i => i.id === activeMainTab) || navGroups[0].items[0];
 
   return (
-    <div className="min-h-screen bg-[#f1f4fb] text-[#3a3a3c] font-sans flex">
+    <div className={isEmbedSettings ? 'min-h-[640px] bg-transparent text-[#3a3a3c] font-sans' : 'min-h-screen bg-[#f1f4fb] text-[#3a3a3c] font-sans flex'}>
 
-      {/* Desktop Collapsible Left Sidebar (MDC Thai Modern White Corporate Theme) */}
+      {/* Desktop Collapsible Left Sidebar (hidden in Settings-only embed mode) */}
+      {!isEmbedSettings && (
       <aside className={`hidden md:flex flex-col shrink-0 sticky top-0 h-screen mdc-sidebar transition-all duration-200 z-30 ${sidebarCollapsed ? 'w-[72px]' : 'w-60'}`}>
         {/* Sidebar Header / Brand */}
         <div className="h-[72px] px-3 border-b mdc-sidebar-divider flex items-center justify-between gap-1.5 shrink-0">
@@ -1164,8 +1253,8 @@ export default function App() {
           ))}
         </nav>
 
-        {/* Sidebar Footer: User Profile & Logout */}
-        {currentUser && (
+        {/* Sidebar Footer: User Profile & Logout (hidden in embedded app mode; managed by parent MdcTopSearchBar) */}
+        {!isEmbedApp && currentUser && (
           <div className="p-3 border-t mdc-sidebar-divider shrink-0">
             {sidebarCollapsed ? (
               <div className="flex flex-col items-center gap-2">
@@ -1212,11 +1301,13 @@ export default function App() {
           </div>
         )}
       </aside>
+      )}
 
       {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col pb-24 md:pb-14">
+      <div className={isEmbedSettings ? 'w-full min-w-0 flex flex-col' : 'flex-1 min-w-0 flex flex-col pb-24 md:pb-14'}>
 
-        {/* Glassy White Top Bar (MDC Style) */}
+        {/* Glassy White Top Bar (hidden in Settings-only embed mode) */}
+        {!isEmbedSettings && (
         <header className="sticky top-0 z-30 h-[72px] mdc-topbar px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {/* Mobile Brand */}
@@ -1256,6 +1347,17 @@ export default function App() {
               </div>
             )}
 
+            {isAdmin && !isEmbedApp && (
+              <a
+                href="/?page=settings&settingsTab=socialeye"
+                title="จัดการตั้งค่า Social Eye ในหน้าตั้งค่าระบบหลัก"
+                className="mdc-btn-secondary px-3.5 py-2 text-[13px] inline-flex items-center gap-1.5"
+              >
+                <Settings className="w-4 h-4" />
+                <span className="hidden sm:inline">ตั้งค่า Social Eye</span>
+              </a>
+            )}
+
             {isAdmin && (
               <button
                 onClick={triggerIngest}
@@ -1267,7 +1369,7 @@ export default function App() {
               </button>
             )}
 
-            {currentUser && (
+            {!isEmbedApp && currentUser && (
               <div className="md:hidden flex items-center gap-1.5">
                 <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${roleBadge.cls}`}>
                   {roleBadge.label}
@@ -1285,6 +1387,7 @@ export default function App() {
             )}
           </div>
         </header>
+        )}
 
       {/* Notice Banners */}
       {ingestStatusMsg && (
@@ -1300,8 +1403,20 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Container (MDC .container-01: max-width 1392px) */}
-      <main className={`${activeMainTab === 'settings' ? 'max-w-5xl mr-auto' : 'max-w-[1392px] mx-auto'} w-full px-4 sm:px-6 lg:px-8 pt-6 space-y-6`}>
+      {/* Main Container (MDC .container-01: max-width 1392px, full-width in Settings-only embed mode) */}
+      <main className={`${isEmbedSettings ? 'w-full px-1 sm:px-2 pt-2 pb-6' : activeMainTab === 'settings' ? 'max-w-5xl mr-auto w-full px-4 sm:px-6 lg:px-8 pt-6' : 'max-w-[1392px] mx-auto w-full px-4 sm:px-6 lg:px-8 pt-6'} space-y-6`}>
+
+        {isEmbedSettings && !isAdmin && (
+          <div className="bg-white rounded-2xl border border-[#e4eafc] p-10 text-center space-y-3 shadow-sm">
+            <div className="w-14 h-14 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+              <Lock className="w-7 h-7" />
+            </div>
+            <h3 className="text-lg font-bold text-[#3a3a5e]">สงวนสิทธิ์เฉพาะบัญชีผู้ดูแลระบบ (Admin)</h3>
+            <p className="text-sm text-[#6b7588]">
+              กรุณาเข้าสู่ระบบด้วยบัญชีผู้ดูแลระบบ (admin) จากแถบด้านบนเพื่อจัดการตั้งค่า Social Eye
+            </p>
+          </div>
+        )}
 
         {/* =========================================================================
             TAB 1: EXECUTIVE INTELLIGENCE DASHBOARD
@@ -4651,7 +4766,8 @@ export default function App() {
                   )}
                 </div>
 
-                {/* User Management (Authentik Role Groups) */}
+                {/* User Management (Unified Main System RBAC or Authentik SSO) */}
+                {authEnabled ? (
                 <div className="bg-white rounded-xl p-6 border border-[#e4eafc] space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e4eafc] pb-3">
                     <div>
@@ -4684,6 +4800,34 @@ export default function App() {
                     </div>
                   </div>
                 </div>
+                ) : (
+                <div className="bg-white rounded-xl p-6 border border-[#e4eafc] space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e4eafc] pb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#3a3a5e]">การจัดการผู้ใช้งานและสิทธิ์ (เชื่อมระบบบัญชีหลัก MDC)</h3>
+                      <p className="text-xs text-[#6b7588]">Social Eye ใช้บัญชีผู้ใช้และระดับสิทธิ์จากระบบศูนย์คุณธรรมหลักชุดเดียวกัน (Unified Account &amp; RBAC)</p>
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold shrink-0">
+                      บัญชีปัจจุบัน: {currentUser?.name || 'admin'} ({roleBadge.label})
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                    <div className="p-3.5 rounded-lg bg-[#f8faff] border border-[#e4eafc] space-y-1">
+                      <span className="font-bold text-[#3a3a5e] block">A3 / Guest → Viewer</span>
+                      <p className="text-[11px] text-[#6b7588]">ดู Dashboard, แผนที่ 77 จังหวัด, ประเด็นร้อน, รายงานที่เผยแพร่แล้ว, ถาม-ตอบ, Export CSV</p>
+                    </div>
+                    <div className="p-3.5 rounded-lg bg-[#f8faff] border border-[#e4eafc] space-y-1">
+                      <span className="font-bold text-[#3a3a5e] block">A1 / A2 → Analyst</span>
+                      <p className="text-[11px] text-[#6b7588]">สิทธิ์ Viewer + ติดป้าย Quality Center, จัดการ Golden Set, ร่างและอนุมัติเผยแพร่รายงาน</p>
+                    </div>
+                    <div className="p-3.5 rounded-lg bg-[#f8faff] border border-[#e4eafc] space-y-1">
+                      <span className="font-bold text-[#3a3a5e] block">admin → Admin</span>
+                      <p className="text-[11px] text-[#6b7588]">สิทธิ์ Analyst + ตั้งค่าระบบ Social Eye, แหล่งข้อมูล, การแจ้งเตือน, สั่งดึงข้อมูล และ PDPA Retention</p>
+                    </div>
+                  </div>
+                </div>
+                )}
               </div>
             )}
 
@@ -5133,7 +5277,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Bottom Navigation Bar (< md) */}
+      {/* Mobile Bottom Navigation Bar (< md, hidden in Settings-only embed mode) */}
+      {!isEmbedSettings && (
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 mdc-topbar border-t border-[#e4eafc] px-2 py-1.5 flex items-center justify-around shadow-lg">
         <button
           onClick={() => setActiveMainTab('dashboard')}
@@ -5185,9 +5330,10 @@ export default function App() {
           <span className="text-[11px] mt-0.5">เพิ่มเติม</span>
         </button>
       </nav>
+      )}
 
       {/* Mobile More Menu Drawer */}
-      {mobileMenuOpen && (
+      {!isEmbedSettings && mobileMenuOpen && (
         <div className="md:hidden fixed inset-0 z-50 bg-[#3a3a5e]/45 backdrop-blur-xs flex items-end">
           <div className="bg-white rounded-t-3xl w-full p-6 space-y-4 shadow-mdc-dialog border-t border-[#e4eafc] animate-slide-up pb-10">
             <div className="flex items-center justify-between pb-2 border-b border-[#e4eafc]">
@@ -5274,7 +5420,7 @@ export default function App() {
               </button>
             </div>
 
-            {currentUser && (
+            {!isEmbedApp && currentUser && (
               <div className="p-3.5 rounded-[12px] bg-[#f8faff] border border-[#e4eafc] flex items-center justify-between">
                 <div className="min-w-0">
                   <p className="text-[13.5px] font-bold text-[#3a3a5e] truncate">{currentUser.name}</p>
@@ -5299,17 +5445,13 @@ export default function App() {
 
             {isAdmin && (
               <>
-                <button
-                  onClick={() => { setActiveMainTab('settings'); setMobileMenuOpen(false); }}
-                  className={`w-full py-2.5 px-4 text-[13px] font-semibold flex items-center justify-center gap-2 transition ${
-                    activeMainTab === 'settings'
-                      ? 'mdc-btn-primary'
-                      : 'mdc-btn-secondary'
-                  }`}
+                <a
+                  href="/?page=settings&settingsTab=socialeye"
+                  className="w-full py-2.5 px-4 text-[13px] font-semibold flex items-center justify-center gap-2 transition mdc-btn-secondary"
                 >
                   <Settings className="w-4 h-4" />
-                  <span>ตั้งค่าระบบ (Admin Settings)</span>
-                </button>
+                  <span>ตั้งค่า Social Eye (ระบบหลัก)</span>
+                </a>
                 <button
                   onClick={() => { triggerIngest(); setMobileMenuOpen(false); }}
                   disabled={ingesting}

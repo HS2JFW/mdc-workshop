@@ -36,6 +36,48 @@ export function setStoredMoralLanguage(lang: MoralLanguageCode): void {
 
 // Phrase dictionary ordered from longer/more specific phrases to shorter terms
 const PHRASE_DICTIONARY: Array<{ th: string; en: string; zh: string }> = [
+  // SocialEye integrated platform labels & settings subtabs
+  { th: 'สถิติและแนวโน้มดัชนีคุณธรรม 5 ด้าน', en: '5 Moral Index Statistics & Trends', zh: '五项道德指数统计与趋势' },
+  { th: 'ความรู้สึก ความรุนแรง และสัญญาณทางสังคม 4 แหล่ง', en: 'Sentiment, Severity & 4-Source Social Signals', zh: '情绪、严重性与四来源社会信号' },
+  { th: 'การกระจายตัวของดัชนีรายจังหวัด', en: 'Provincial Index Distribution', zh: '各府指数分布' },
+  { th: 'กลุ่มประเด็นสำคัญจากสื่อออนไลน์', en: 'Key Online Media Topic Clusters', zh: '在线媒体关键议题聚类' },
+  { th: 'ความสนใจค้นหา 0-100 และกระแสคำค้นไทย', en: 'Search Interest (0-100) & Thai Query Trends', zh: '搜索热度 (0-100) 与泰语搜索趋势' },
+  { th: 'สืบค้นและวิเคราะห์ข้อมูลเชิงลึก', en: 'Query & Deep-Dive Analytics', zh: '检索与深度数据分析' },
+  { th: 'ตรวจสอบความแม่นยำและชุดข้อมูลทองคำ', en: 'Accuracy Benchmark & Golden Dataset', zh: '准确度基准与黄金数据集' },
+  { th: 'รายงานเชิงนโยบายและส่งออกข้อมูล', en: 'Policy Reports & Data Export', zh: '政策报告与数据导出' },
+  { th: 'บันทึกการตรวจสอบระบบ (Audit Log)', en: 'System Audit Log', zh: '系统审计日志 (Audit Log)' },
+  { th: 'การจัดการผู้ใช้งานและสิทธิ์', en: 'User & Permission Management', zh: '用户与权限管理' },
+  { th: '6. ตั้งค่า Social Eye', en: '6. Social Eye Settings', zh: '6. Social Eye 设置' },
+  { th: 'แนวโน้ม Google Trends', en: 'Google Trends', zh: 'Google Trends 趋势' },
+  { th: 'แนวโน้มความพึงพอใจ', en: 'Satisfaction Trends', zh: '满意度趋势' },
+  { th: 'การดึงข้อมูลและงบ AI', en: 'Ingestion & AI Budget', zh: '数据采集与 AI 预算' },
+  { th: 'การแจ้งเตือนและช่องทาง', en: 'Alerts & Channels', zh: '告警与通知渠道' },
+  { th: 'PDPA ผู้ใช้ และระบบ', en: 'PDPA, Users & System', zh: 'PDPA、用户与系统' },
+  { th: 'แหล่งข้อมูลและคำค้น', en: 'Data Sources & Keywords', zh: '数据源与关键词' },
+  { th: 'แผนที่ 77 จังหวัด', en: '77-Province Map', zh: '77 府地图' },
+  { th: 'ตรวจสอบและรายงาน', en: 'Quality & Reports', zh: '质量检查与报告' },
+  { th: 'ติดตามสถานการณ์', en: 'Monitoring', zh: '态势监测' },
+  { th: 'เปิดหน้า Social Eye', en: 'Open Social Eye', zh: '打开 Social Eye' },
+  { th: 'ตั้งค่า Social Eye', en: 'Social Eye Settings', zh: 'Social Eye 设置' },
+  { th: 'โมเดล AI & API', en: 'AI Model & API', zh: 'AI 模型与 API' },
+  { th: 'รายงานและข้อมูล', en: 'Reports & Data', zh: '报告与数据' },
+  { th: 'ศูนย์วัดคุณภาพ', en: 'Quality Center', zh: '质量中心' },
+  { th: 'กำลังดึงข่าว...', en: 'Fetching news...', zh: '正在抓取新闻...' },
+  { th: 'บันทึกการตั้งค่า', en: 'Save Settings', zh: '保存设置' },
+  { th: 'ระบบพร้อมทำงาน', en: 'System Ready', zh: '系统就绪' },
+  { th: 'ภาพรวมดัชนี', en: 'Index Overview', zh: '指数概览' },
+  { th: 'ถาม-ตอบข้อมูล', en: 'Data Q&A', zh: '数据问答' },
+  { th: 'ดึงข้อมูลข่าว', en: 'Fetch News', zh: '抓取新闻' },
+  { th: 'เปิดแท็บใหม่', en: 'Open New Tab', zh: '在新标签页打开' },
+  { th: 'ประเด็นร้อน', en: 'Hot Topics', zh: '热点议题' },
+  { th: 'เต็มหน้าจอ', en: 'Fullscreen', zh: '全屏' },
+  { th: 'ย่อขนาด', en: 'Exit Fullscreen', zh: '退出全屏' },
+  { th: 'รีเฟรช', en: 'Refresh', zh: '刷新' },
+  { th: 'พอเพียง', en: 'Sufficiency', zh: '适足' },
+  { th: 'วินัย', en: 'Discipline', zh: '纪律' },
+  { th: 'สุจริต', en: 'Integrity', zh: '诚信' },
+  { th: 'จิตอาสา', en: 'Public Mind', zh: '公益心' },
+  { th: 'กตัญญู', en: 'Gratitude', zh: '感恩' },
   // TOR 4.5 AI Governance, Agentic AI, HITL, Token Quota, NLP Sentiment & Platform Logs
   // Unified Top Header Bar, Report Studio, Agency API Portal, Settings, Dataset Hub, Logs & Admin Lock Cards
   {
@@ -918,7 +960,7 @@ const PHRASE_DICTIONARY: Array<{ th: string; en: string; zh: string }> = [
 ];
 
 const originalTextNodeMap = new WeakMap<Text, string>();
-let isApplyingTranslation = false;
+const translatingRoots = new WeakSet<ParentNode>();
 
 export function translateTextString(input: string, lang: MoralLanguageCode): string {
   if (lang === 'th' || !input) return input;
@@ -932,14 +974,13 @@ export function translateTextString(input: string, lang: MoralLanguageCode): str
   return result;
 }
 
-export function applyDomLanguageTranslation(lang: MoralLanguageCode): void {
-  if (typeof document === 'undefined' || isApplyingTranslation) return;
-  const root = document.querySelector('.moral-fullscreen-root');
-  if (!root) return;
+export function applyDomLanguageTranslationToRoot(lang: MoralLanguageCode, root: ParentNode | null): void {
+  if (typeof document === 'undefined' || !root || translatingRoots.has(root)) return;
 
-  isApplyingTranslation = true;
+  const targetDoc = (root as Node).ownerDocument || document;
+  translatingRoots.add(root);
   try {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const walker = targetDoc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let currentNode = walker.nextNode() as Text | null;
 
     while (currentNode) {
@@ -965,8 +1006,15 @@ export function applyDomLanguageTranslation(lang: MoralLanguageCode): void {
       currentNode = walker.nextNode() as Text | null;
     }
   } finally {
-    isApplyingTranslation = false;
+    translatingRoots.delete(root);
   }
+}
+
+export function applyDomLanguageTranslation(lang: MoralLanguageCode): void {
+  if (typeof document === 'undefined') return;
+  const root = document.querySelector('.moral-fullscreen-root');
+  if (!root) return;
+  applyDomLanguageTranslationToRoot(lang, root);
 }
 
 export function useMoralLanguage(): {

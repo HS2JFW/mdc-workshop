@@ -2,9 +2,10 @@ from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
 from typing import List, Optional
+from urllib.parse import unquote
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.config import settings
@@ -124,17 +125,32 @@ def decode_and_verify_jwt(token: str) -> UserContext:
 
 
 async def get_current_user(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
 ) -> UserContext:
     if not settings.is_auth_enforced:
-        dev_role_str = settings.AUTH_DEV_ROLE.lower()
-        dev_role = Role(dev_role_str) if dev_role_str in {r.value for r in Role} else Role.ADMIN
+        raw_role = (request.headers.get("x-mdc-user-role") or "").strip().lower()
+        if raw_role in {r.value for r in Role}:
+            resolved_role = Role(raw_role)
+        else:
+            # Safe default when integrated with MDC main platform: read-only viewer
+            resolved_role = Role.VIEWER
+
+        raw_sub = (request.headers.get("x-mdc-user-sub") or "").strip()
+        raw_name = unquote((request.headers.get("x-mdc-user-name") or "").strip())
+        raw_email = unquote((request.headers.get("x-mdc-user-email") or "").strip())
+
+        default_name = (
+            "admin" if resolved_role == Role.ADMIN
+            else "นักวิเคราะห์ (MDC)" if resolved_role == Role.ANALYST
+            else "ผู้เยี่ยมชม (Guest)"
+        )
         return UserContext(
-            sub="dev-local-user",
-            email="dev@socialeye.local",
-            name="Local Developer",
-            role=dev_role,
-            groups=[f"socialeye-{dev_role.value}s"],
+            sub=raw_sub or f"mdc-{resolved_role.value}",
+            email=raw_email or f"{resolved_role.value}@mdc.local",
+            name=raw_name or default_name,
+            role=resolved_role,
+            groups=[f"socialeye-{resolved_role.value}s"],
         )
 
     if credentials is None or credentials.scheme.lower() != "bearer":

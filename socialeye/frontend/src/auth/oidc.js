@@ -212,6 +212,67 @@ async function refreshAccessTokenIfNeeded() {
   }
 }
 
+export function getMainSystemSocialEyeIdentity() {
+  if (typeof window === 'undefined') {
+    return {
+      sub: 'mdc-guest',
+      name: 'ผู้เยี่ยมชม (Guest)',
+      email: 'guest@mdc.local',
+      role: 'viewer',
+      tier: 'A3',
+      title: 'ระดับประชาชนทั่วไป (อ่านอย่างเดียว)',
+      isLoggedIn: false,
+    };
+  }
+
+  try {
+    if (localStorage.getItem('mdc_admin_authenticated') === 'true') {
+      return {
+        sub: 'mdc-admin',
+        name: 'admin',
+        email: 'admin@mdc.local',
+        role: 'admin',
+        tier: 'A1',
+        title: 'ผู้ดูแลระบบศูนย์คุณธรรม (Admin)',
+        isLoggedIn: true,
+      };
+    }
+
+    const sessionAuth = sessionStorage.getItem('is_authenticated');
+    const rawProfile = localStorage.getItem('mdc_current_user_profile');
+    if (sessionAuth !== 'false' && rawProfile) {
+      const parsed = JSON.parse(rawProfile);
+      const sessionUser = (sessionStorage.getItem('current_user') || '').trim().toLowerCase();
+      let tier = String(parsed?.tier || '').toUpperCase();
+      if (tier !== 'A1' && tier !== 'A2' && tier !== 'A3') {
+        tier = sessionUser === 'a1' ? 'A1' : sessionUser === 'a2' ? 'A2' : 'A3';
+      }
+      const role = tier === 'A1' || tier === 'A2' ? 'analyst' : 'viewer';
+      return {
+        sub: `mdc-${sessionUser || tier.toLowerCase() || 'user'}`,
+        name: parsed?.name || 'ผู้ใช้งานระบบ',
+        email: `${tier.toLowerCase()}@mdc.local`,
+        role,
+        tier,
+        title: parsed?.title || parsed?.roleName || '',
+        isLoggedIn: true,
+      };
+    }
+  } catch {
+    // Fallback to viewer guest below
+  }
+
+  return {
+    sub: 'mdc-guest',
+    name: 'ผู้เยี่ยมชม (Guest)',
+    email: 'guest@mdc.local',
+    role: 'viewer',
+    tier: 'A3',
+    title: 'ระดับประชาชนทั่วไป (อ่านอย่างเดียว)',
+    isLoggedIn: false,
+  };
+}
+
 export async function authFetch(url, options = {}) {
   const cfg = await getAuthConfig();
   const headers = new Headers(options.headers || {});
@@ -221,6 +282,13 @@ export async function authFetch(url, options = {}) {
     if (token) {
       headers.set('Authorization', `Bearer ${token}`);
     }
+  } else {
+    const identity = getMainSystemSocialEyeIdentity();
+    headers.set('X-MDC-User-Sub', identity.sub);
+    headers.set('X-MDC-User-Role', identity.role);
+    headers.set('X-MDC-User-Tier', identity.tier);
+    headers.set('X-MDC-User-Name', encodeURIComponent(identity.name));
+    headers.set('X-MDC-User-Email', encodeURIComponent(identity.email));
   }
 
   const res = await fetch(resolveSocialEyeUrl(url), { ...options, headers });
