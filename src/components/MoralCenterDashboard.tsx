@@ -380,12 +380,12 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                       <span className="mdc-nav-text">หน่วยงาน</span>
                     </button>
 
-                    {/* 3. Social Eye (เปิดแพลตฟอร์มจริง https://socialeye.addpay.in.th/ ในแท็บใหม่) */}
+                    {/* 3. Social Eye (embedded SocialEye-main inside our platform) */}
                     <button
                       type="button"
-                      className="mdc-nav-item"
-                      onClick={() => window.open('https://socialeye.addpay.in.th/', '_blank', 'noopener,noreferrer')}
-                      title="Social Eye — ระบบติดตามดัชนีคุณธรรม 5 ด้านจากสื่อออนไลน์ (เปิด https://socialeye.addpay.in.th/ ในแท็บใหม่)"
+                      className={`mdc-nav-item ${selectedSubItem === 'social-eye' ? 'active' : ''}`}
+                      onClick={() => setSelectedSubItem('social-eye')}
+                      title="Social Eye — ระบบติดตามดัชนีคุณธรรม 5 ด้านจากสื่อออนไลน์"
                     >
                       <div className="mdc-nav-icon-box">
                         <Eye size={21} />
@@ -393,10 +393,8 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                       <span
                         className="mdc-nav-text"
                         data-no-translate="true"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                       >
                         Social Eye
-                        <ExternalLink size={12} style={{ opacity: 0.7 }} />
                       </span>
                     </button>
 
@@ -507,17 +505,17 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                       <span className="moral-slim-btn-label">หน่วยงาน</span>
                     </button>
 
-                    {/* 3. Social Eye (เปิดแพลตฟอร์มจริง https://socialeye.addpay.in.th/ ในแท็บใหม่) */}
+                    {/* 3. Social Eye (embedded SocialEye-main inside our platform) */}
                     <button
                       type="button"
-                      className="moral-slim-icon-btn"
-                      onClick={() => window.open('https://socialeye.addpay.in.th/', '_blank', 'noopener,noreferrer')}
-                      title="Social Eye — ระบบติดตามดัชนีคุณธรรม 5 ด้านจากสื่อออนไลน์ (เปิด https://socialeye.addpay.in.th/ ในแท็บใหม่)"
+                      className={`moral-slim-icon-btn ${selectedSubItem === 'social-eye' ? 'active' : ''}`}
+                      onClick={() => setSelectedSubItem('social-eye')}
+                      title="Social Eye — ระบบติดตามดัชนีคุณธรรม 5 ด้านจากสื่อออนไลน์"
                     >
                       <div className="moral-nav-item-icon">
                         <Eye size={19} />
                       </div>
-                      <span className="moral-slim-btn-label" data-no-translate="true">Social Eye ↗</span>
+                      <span className="moral-slim-btn-label" data-no-translate="true">Social Eye</span>
                     </button>
 
                     {/* 6. กิจกรรม */}

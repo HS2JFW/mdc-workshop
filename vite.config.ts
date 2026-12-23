@@ -4078,10 +4078,22 @@ export default defineConfig({
             '/api': {
               target: apiProxyTarget,
               changeOrigin: true
+            },
+            '/socialeye-api': {
+              target: apiProxyTarget,
+              changeOrigin: true
             }
           }
         }
-      : {}),
+      : {
+          proxy: {
+            '/socialeye-api': {
+              target: 'http://127.0.0.1:8000',
+              changeOrigin: true,
+              rewrite: (p) => p.replace(/^\/socialeye-api/, '/api')
+            }
+          }
+        }),
     watch: {
       ignored: [
         '**/dist/**',

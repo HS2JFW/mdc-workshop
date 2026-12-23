@@ -37,7 +37,11 @@ preview_slides_v2/
 *.sqlite-wal
 data/moral_index_datasets.duckdb
 _*.html
-*.py
+/*.py
+!socialeye/backend/**/*.py
+socialeye-venv/
+socialeye/backend/.venv/
+socialeye/frontend/node_modules/
 *.cjs
 *.bat
 *.pptx

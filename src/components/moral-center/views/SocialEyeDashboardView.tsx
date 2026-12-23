@@ -15,7 +15,7 @@ export interface SocialEyeDashboardViewProps {
   onNavigatePage?: (pageId: string) => void;
 }
 
-const SOCIAL_EYE_LIVE_URL = 'https://socialeye.addpay.in.th/';
+const SOCIAL_EYE_EMBED_URL = '/socialeye/';
 
 export const SocialEyeDashboardView: React.FC<SocialEyeDashboardViewProps> = () => {
   const { isThaiModern, isFamily } = useMoralTheme();
@@ -107,7 +107,7 @@ export const SocialEyeDashboardView: React.FC<SocialEyeDashboardViewProps> = () 
                 }}
               >
                 <Radio size={12} />
-                Live Platform (PostgreSQL + pgvector + Neo4j)
+                Integrated Platform (SocialEye-main)
               </span>
             </div>
             <div
@@ -123,7 +123,7 @@ export const SocialEyeDashboardView: React.FC<SocialEyeDashboardViewProps> = () 
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                 <Database size={12} />
-                เชื่อมต่อโดยตรง: {SOCIAL_EYE_LIVE_URL}
+                ระบบภายในแพลตฟอร์ม: {SOCIAL_EYE_EMBED_URL} (FastAPI + PyThaiNLP + SQLite/PostgreSQL)
               </span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                 <ShieldCheck size={12} />
@@ -179,7 +179,7 @@ export const SocialEyeDashboardView: React.FC<SocialEyeDashboardViewProps> = () 
           </button>
 
           <a
-            href={SOCIAL_EYE_LIVE_URL}
+            href={SOCIAL_EYE_EMBED_URL}
             target="_blank"
             rel="noopener noreferrer"
             style={{
@@ -220,14 +220,14 @@ export const SocialEyeDashboardView: React.FC<SocialEyeDashboardViewProps> = () 
           >
             <RefreshCw size={26} color="#0284c7" className="animate-spin" />
             <div style={{ fontSize: '14px', fontWeight: 600, color: textPrimary }}>
-              กำลังโหลดแพลตฟอร์ม SocialEye จริง (socialeye.addpay.in.th)...
+              กำลังโหลดแพลตฟอร์ม SocialEye...
             </div>
           </div>
         )}
 
         <iframe
           key={iframeKey}
-          src={SOCIAL_EYE_LIVE_URL}
+          src={SOCIAL_EYE_EMBED_URL}
           title="SocialEye — ระบบติดตามดัชนีคุณธรรม 5 ด้านจากสื่อออนไลน์"
           onLoad={() => setIsLoading(false)}
           style={{

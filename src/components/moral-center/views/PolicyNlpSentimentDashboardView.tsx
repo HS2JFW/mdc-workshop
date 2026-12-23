@@ -238,10 +238,15 @@ export const PolicyNlpSentimentDashboardView: React.FC<PolicyNlpSentimentDashboa
             </p>
           </div>
 
-          <a
-            href="https://socialeye.addpay.in.th/"
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() => {
+              if (onNavigatePage) {
+                onNavigatePage('social-eye');
+              } else {
+                window.dispatchEvent(new CustomEvent('mdc_navigate_page', { detail: 'social-eye' }));
+              }
+            }}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -253,12 +258,12 @@ export const PolicyNlpSentimentDashboardView: React.FC<PolicyNlpSentimentDashboa
               color: '#ffffff',
               fontSize: '13px',
               fontWeight: 700,
-              textDecoration: 'none'
+              cursor: 'pointer'
             }}
           >
             <span>เปิดแพลตฟอร์ม SocialEye ฉบับเต็ม</span>
             <ExternalLink size={14} />
-          </a>
+          </button>
         </div>
 
         {/* 5 Executive KPI Cards */}

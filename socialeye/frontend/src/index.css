@@ -1,0 +1,549 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================================================
+   SocialEye — Thai Modern Theme (MDC Official Design System Edition)
+   Aligned with Project Map Summary Project Synergy (ThaiModernTheme.css)
+   ========================================================================== */
+
+:root {
+  /* MDC Official Brand Blue Palette */
+  --thai-modern-primary: #3f62d3;
+  --thai-modern-primary-dark: #2158bd;
+  --thai-modern-primary-hover: #3251b5;
+  --thai-modern-blue-vibrant: #4575ff;
+  --thai-modern-blue-light: #4776ff;
+  --thai-modern-blue-soft: #4e73de;
+  --thai-modern-blue-tint: #eef3ff;
+  --thai-modern-blue-ice: #e4eafc;
+  --thai-modern-ice-canvas: #f1f4fb;
+
+  /* MDC Deep Navy & Text Tokens */
+  --thai-modern-navy-deep: #030650;
+  --thai-modern-navy-heading: #3a3a5e;
+  --thai-modern-text-title: #3a3a5e;
+  --thai-modern-text-body: #3a3a3c;
+  --thai-modern-text-muted: #6b7588;
+  --thai-modern-text-subtle: #8f90a6;
+
+  /* Functional Accents */
+  --thai-modern-amber-gold: #f59e0b;
+  --thai-modern-amber-light: #fde68a;
+  --thai-modern-amber-sun: #fbbf24;
+  --thai-modern-amber-gradient: linear-gradient(135deg, #fef08a 0%, #fbbf24 60%, #f59e0b 100%);
+  --thai-modern-success: #41bc63;
+  --thai-modern-danger: #ee434c;
+
+  /* Surface & Border Tokens */
+  --bg-page: #f1f4fb;
+  --bg-card: #ffffff;
+  --border-light: #e4eafc;
+  --border-subtle: #dee2e6;
+  --text-main: #3a3a3c;
+  --text-heading: #3a3a5e;
+  --text-muted: #6b7588;
+
+  /* Gradients */
+  --thai-modern-hero-gradient: linear-gradient(135deg, #3f62d3 0%, #4575ff 55%, #4e73de 100%);
+  --thai-modern-btn-gradient: linear-gradient(135deg, #3f62d3 0%, #4575ff 100%);
+  --thai-modern-btn-hover-gradient: linear-gradient(135deg, #3251b5 0%, #3f62d3 100%);
+  --thai-modern-sidebar-gradient: linear-gradient(180deg, #ffffff 0%, #fbfdff 50%, #f1f4fb 100%);
+
+  /* Shadows */
+  --thai-modern-shadow-card: rgba(99, 99, 99, 0.2) 0px 2px 8px 0px;
+  --thai-modern-shadow-hover: 0 6px 18px rgba(63, 98, 211, 0.18), rgba(99, 99, 99, 0.12) 0px 2px 6px;
+  --thai-modern-shadow-glow: 0px 2px 6px 0px rgba(63, 98, 211, 0.35);
+
+  /* Typography */
+  --thai-modern-font: 'Kanit', 'Noto Sans Thai', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-latin-num: 'Inter', 'Kanit', 'Noto Sans Thai', sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--thai-modern-font);
+    color: var(--thai-modern-text-body);
+    background-color: var(--thai-modern-ice-canvas);
+    line-height: 1.45;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg-page);
+    color: var(--text-main);
+    font-family: var(--thai-modern-font);
+    font-size: 14px;
+    line-height: 1.45;
+    font-feature-settings: 'tnum' on, 'lnum' on;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button, input, select, textarea {
+    font-family: var(--thai-modern-font);
+  }
+
+  h1, h2, h3, h4 {
+    color: var(--thai-modern-navy-heading);
+    line-height: 1.35;
+  }
+
+  /* Custom slim scrollbar aligned with MDC palette */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #c5d2f2;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #8ea6e6;
+  }
+}
+
+/* ==========================================================================
+   Reusable Thai Modern (MDC) Component Classes
+   ========================================================================== */
+@layer components {
+  /* Corporate White Sidebar */
+  .mdc-sidebar {
+    background: var(--thai-modern-sidebar-gradient);
+    border-right: 1.5px solid var(--thai-modern-blue-ice);
+    box-shadow: 3px 0 16px rgba(63, 98, 211, 0.05);
+  }
+
+  .mdc-sidebar-divider {
+    border-color: var(--thai-modern-blue-ice);
+  }
+
+  .mdc-nav-section-title {
+    color: var(--thai-modern-text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  .mdc-nav-item {
+    border-radius: 12px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--thai-modern-text-muted);
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    border: 1px solid transparent;
+  }
+
+  .mdc-nav-item:hover {
+    background: var(--thai-modern-blue-tint);
+    color: var(--thai-modern-primary);
+    border-color: #d6e0fb;
+    transform: translateX(2px);
+  }
+
+  .mdc-nav-item-active {
+    background: var(--thai-modern-btn-gradient);
+    color: #ffffff;
+    font-weight: 600;
+    border-color: transparent;
+    box-shadow: 0 4px 12px rgba(63, 98, 211, 0.35);
+  }
+
+  .mdc-nav-item-active:hover {
+    background: var(--thai-modern-btn-hover-gradient);
+    color: #ffffff;
+    border-color: transparent;
+    transform: translateX(2px);
+  }
+
+  /* Glassy White Topbar */
+  .mdc-topbar {
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1.5px solid var(--thai-modern-blue-ice);
+    box-shadow: 0 2px 10px rgba(63, 98, 211, 0.06);
+  }
+
+  /* Cards */
+  .mdc-card {
+    background: #ffffff;
+    border: 1px solid var(--thai-modern-blue-ice);
+    border-radius: 12px;
+    box-shadow: var(--thai-modern-shadow-card);
+    transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  }
+
+  .mdc-card-hover:hover {
+    border-color: #c5d4fa;
+    box-shadow: var(--thai-modern-shadow-hover);
+  }
+
+  /* Sidebar User Card */
+  .mdc-user-card {
+    background: #ffffff;
+    border: 1.5px solid var(--thai-modern-blue-ice);
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(63, 98, 211, 0.06);
+  }
+
+  /* Pill Buttons */
+  .mdc-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    background: var(--thai-modern-btn-gradient);
+    color: #ffffff;
+    border: none;
+    border-radius: 9999px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35;
+    box-shadow: var(--thai-modern-shadow-glow);
+    transition: all 0.2s ease;
+  }
+
+  .mdc-btn-primary:hover:not(:disabled) {
+    background: var(--thai-modern-btn-hover-gradient);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(63, 98, 211, 0.42);
+  }
+
+  .mdc-btn-primary:active:not(:disabled) {
+    transform: translateY(0) scale(0.99);
+  }
+
+  .mdc-btn-primary:disabled {
+    background: #dbe3f3;
+    color: #6b7588;
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  .mdc-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    background: #ffffff;
+    color: var(--thai-modern-text-body);
+    border: 1.5px solid var(--thai-modern-border-subtle);
+    border-radius: 9999px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+    transition: all 0.2s ease;
+  }
+
+  .mdc-btn-secondary:hover:not(:disabled) {
+    background: var(--thai-modern-ice-canvas);
+    border-color: var(--thai-modern-primary);
+    color: var(--thai-modern-primary);
+    transform: translateY(-1px);
+  }
+
+  .mdc-btn-secondary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .mdc-pill-tab {
+    border-radius: 9999px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--thai-modern-navy-heading);
+    background: #f8faff;
+    border: 1.5px solid #d5e0fa;
+    transition: all 0.18s ease;
+  }
+
+  .mdc-pill-tab:hover {
+    background: var(--thai-modern-blue-tint);
+    border-color: var(--thai-modern-primary);
+    color: var(--thai-modern-primary);
+  }
+
+  .mdc-pill-tab-active {
+    background: var(--thai-modern-btn-gradient);
+    color: #ffffff;
+    border-color: transparent;
+    font-weight: 600;
+    box-shadow: 0 3px 10px rgba(63, 98, 211, 0.3);
+  }
+
+  /* Hero Header Banner (MDC Royal Blue + Prajam Yam Pattern) */
+  .mdc-hero-banner {
+    background: var(--thai-modern-hero-gradient);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 16px;
+    box-shadow: 0 8px 24px -4px rgba(63, 98, 211, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.18) inset;
+    position: relative;
+    overflow: hidden;
+    color: #ffffff;
+  }
+
+  .mdc-hero-banner::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      radial-gradient(circle at 12% 25%, rgba(255, 255, 255, 0.16) 0%, transparent 45%),
+      radial-gradient(circle at 88% 75%, rgba(255, 255, 255, 0.12) 0%, transparent 45%),
+      url("data:image/svg+xml,%3Csvg width='56' height='56' viewBox='0 0 56 56' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23ffffff' fill-opacity='0.06' fill-rule='evenodd'%3E%3Cpath d='M28 28L14 14l14-14 14 14-14 14zm0 0l14 14-14 14-14-14 14-14zm-14-14L0 0l14 14zm28 0L56 0l-14 14zm0 28L56 56l-14-14zm-28 0L0 56l14-14z'/%3E%3C/g%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .mdc-hero-banner::after {
+    content: '';
+    position: absolute;
+    top: -35%;
+    right: -6%;
+    width: 380px;
+    height: 170%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.18) 0%, rgba(69, 117, 255, 0.12) 45%, transparent 72%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .mdc-hero-banner > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .mdc-hero-accent {
+    background: var(--thai-modern-amber-gradient);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    font-weight: 800;
+  }
+
+  .mdc-hero-badge {
+    background: rgba(255, 255, 255, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.38);
+    color: #ffffff;
+    backdrop-filter: blur(8px);
+    border-radius: 9999px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+
+  /* Breadcrumb / Context Chip */
+  .mdc-status-pill {
+    background: var(--thai-modern-blue-tint);
+    color: var(--thai-modern-primary);
+    border: 1px solid var(--thai-modern-blue-ice);
+    border-radius: 9999px;
+    font-size: 12.5px;
+    font-weight: 500;
+    box-shadow: 0 1px 4px rgba(63, 98, 211, 0.08);
+  }
+
+  /* Virtue Arch-Card Pastel Tints (MDC Thai Modern) */
+  .mdc-virtue-card {
+    position: relative;
+    overflow: hidden;
+    border-radius: 12px;
+    border: 1px solid var(--thai-modern-blue-ice);
+    box-shadow: var(--thai-modern-shadow-card);
+    transition: all 0.22s ease;
+  }
+
+  .mdc-virtue-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg width='36' height='36' viewBox='0 0 36 36' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M18 0l18 18-18 18L0 18z' fill='%233f62d3' fill-opacity='0.025'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .mdc-virtue-card > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .mdc-virtue-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--thai-modern-shadow-hover);
+  }
+
+  .mdc-virtue-sufficiency {
+    background: linear-gradient(145deg, #fdf0dc 0%, #fbe4c7 100%);
+    border-color: #f7d6af;
+  }
+  .mdc-virtue-discipline {
+    background: linear-gradient(145deg, #e1effc 0%, #d5e6f8 100%);
+    border-color: #c5ddf6;
+  }
+  .mdc-virtue-integrity {
+    background: linear-gradient(145deg, #e1f5f1 0%, #d4eee8 100%);
+    border-color: #c4e5dd;
+  }
+  .mdc-virtue-public_mind {
+    background: linear-gradient(145deg, #e4f3fd 0%, #d8ecfa 100%);
+    border-color: #cae4f8;
+  }
+  .mdc-virtue-gratitude {
+    background: linear-gradient(145deg, #eee8f8 0%, #e2daf3 100%);
+    border-color: #d4c7eb;
+  }
+
+  /* Focus ring for inputs and selects */
+  .mdc-input {
+    background: #ffffff;
+    border: 1.5px solid var(--thai-modern-blue-ice);
+    border-radius: 10px;
+    color: var(--thai-modern-text-body);
+    font-size: 13.5px;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .mdc-input:focus {
+    outline: none;
+    border-color: var(--thai-modern-primary);
+    box-shadow: 0 0 0 3px rgba(63, 98, 211, 0.14);
+  }
+}
+
+/* ==========================================================================
+   Markdown / AI Chat Prose (MDC Styled)
+   ========================================================================== */
+.gemini-prose {
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: #3a3a3c;
+  word-break: break-word;
+}
+
+.gemini-prose > *:first-child {
+  margin-top: 0;
+}
+
+.gemini-prose > *:last-child {
+  margin-bottom: 0;
+}
+
+.gemini-prose h1,
+.gemini-prose h2,
+.gemini-prose h3,
+.gemini-prose h4 {
+  color: #3a3a5e;
+  font-weight: 700;
+  margin-top: 1.15em;
+  margin-bottom: 0.45em;
+  line-height: 1.35;
+}
+
+.gemini-prose h1 { font-size: 1.25rem; }
+.gemini-prose h2 { font-size: 1.125rem; }
+.gemini-prose h3 { font-size: 1rem; }
+.gemini-prose h4 { font-size: 0.9375rem; }
+
+.gemini-prose p {
+  margin-top: 0.5em;
+  margin-bottom: 0.75em;
+}
+
+.gemini-prose ul,
+.gemini-prose ol {
+  margin-top: 0.4em;
+  margin-bottom: 0.8em;
+  padding-left: 1.4em;
+}
+
+.gemini-prose ul { list-style-type: disc; }
+.gemini-prose ol { list-style-type: decimal; }
+
+.gemini-prose li {
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+}
+
+.gemini-prose strong,
+.gemini-prose b {
+  color: #3a3a5e;
+  font-weight: 700;
+}
+
+.gemini-prose a {
+  color: #3f62d3;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.gemini-prose blockquote {
+  border-left: 3px solid #3f62d3;
+  padding-left: 0.9rem;
+  margin: 0.75em 0;
+  color: #3a3a3c;
+  background: #eef3ff;
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.gemini-prose table {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0.85em 0;
+  font-size: 0.875rem;
+  background: #ffffff;
+  border: 1px solid #e4eafc;
+  border-radius: 0.625rem;
+}
+
+.gemini-prose th,
+.gemini-prose td {
+  border: 1px solid #e4eafc;
+  padding: 0.55rem 0.8rem;
+  text-align: left;
+}
+
+.gemini-prose th {
+  background: #eef3ff;
+  font-weight: 700;
+  color: #3a3a5e;
+}
+
+.gemini-prose tr:nth-child(even) td {
+  background: #f8faff;
+}
+
+.gemini-prose code {
+  background: #eef3ff;
+  color: #3a3a5e;
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.3rem;
+  font-size: 0.85em;
+}
+
+.gemini-prose pre {
+  background: #1e2948;
+  color: #f1f4fb;
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  overflow-x: auto;
+  margin: 0.75em 0;
+}
+
+.gemini-prose pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+.gemini-prose hr {
+  border: none;
+  border-top: 1px solid #e4eafc;
+  margin: 1em 0;
+}

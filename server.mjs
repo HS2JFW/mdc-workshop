@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import {
   DEFAULT_AGENCIES,
@@ -850,6 +851,195 @@ if (fs.existsSync(seedDir)) {
   if (!fs.existsSync(taskRecordsDir) && fs.existsSync(seedTasks)) {
     fs.cpSync(seedTasks, taskRecordsDir, { recursive: true });
   }
+}
+
+// Auto-seed SocialEye SQLite database (813 evaluated items) into persistent data/socialeye.db
+const socialEyeDbPath = path.resolve(dataDir, 'socialeye.db');
+if (!fs.existsSync(socialEyeDbPath)) {
+  const seSeedCandidates = [
+    path.resolve(seedDir, 'socialeye.db'),
+    path.resolve(cwd, 'socialeye', 'backend', 'socialeye.db')
+  ];
+  for (const cand of seSeedCandidates) {
+    if (fs.existsSync(cand)) {
+      console.log(`[Init] Seeding SocialEye SQLite database from ${cand}...`);
+      fs.copyFileSync(cand, socialEyeDbPath);
+      break;
+    }
+  }
+}
+
+// Managed SocialEye FastAPI Backend Subprocess
+const SOCIALEYE_BACKEND_PORT = Number(process.env.SOCIALEYE_BACKEND_PORT || 8000);
+const socialEyeBackendDir = path.resolve(cwd, 'socialeye', 'backend');
+let socialEyeChild = null;
+let socialEyeStatus = 'disabled';
+let socialEyeRestartCount = 0;
+let isServerShuttingDown = false;
+const SOCIALEYE_MAX_RESTARTS = 5;
+
+function resolveSocialEyePython() {
+  if (process.env.SOCIALEYE_PYTHON && fs.existsSync(process.env.SOCIALEYE_PYTHON)) {
+    return process.env.SOCIALEYE_PYTHON;
+  }
+  const candidates = [
+    '/app/socialeye-venv/bin/python',
+    path.resolve(socialEyeBackendDir, '.venv', 'bin', 'python'),
+    path.resolve(socialEyeBackendDir, '.venv', 'Scripts', 'python.exe'),
+    process.platform === 'win32' ? 'python' : 'python3'
+  ];
+  for (const c of candidates) {
+    if (c === 'python' || c === 'python3' || fs.existsSync(c)) {
+      return c;
+    }
+  }
+  return process.platform === 'win32' ? 'python' : 'python3';
+}
+
+function startSocialEyeBackend() {
+  if (isServerShuttingDown) return;
+  if (process.env.SOCIALEYE_DISABLE_SUBPROCESS === 'true') {
+    socialEyeStatus = 'external';
+    return;
+  }
+  if (!fs.existsSync(path.resolve(socialEyeBackendDir, 'app', 'main.py'))) {
+    socialEyeStatus = 'missing';
+    console.warn('[SocialEye-Backend] app/main.py not found; skipping subprocess startup.');
+    return;
+  }
+
+  const pythonBin = resolveSocialEyePython();
+  const defaultSqliteUrl = `sqlite+aiosqlite:///${socialEyeDbPath.replace(/\\/g, '/')}`;
+  const childEnv = {
+    ...process.env,
+    // Isolate SocialEye DB from mdc-workshop PostgreSQL DATABASE_URL unless explicitly overridden
+    DATABASE_URL: process.env.SOCIALEYE_DATABASE_URL || defaultSqliteUrl,
+    AUTH_ENABLED: process.env.SOCIALEYE_AUTH_ENABLED ?? 'false',
+    AUTH_DEV_ROLE: process.env.SOCIALEYE_AUTH_DEV_ROLE || 'admin',
+    LITELLM_ENDPOINT: process.env.LITELLM_ENDPOINT || 'https://llm.addpay.in.th/v1',
+    LITELLM_API_KEY: process.env.LITELLM_API_KEY || '',
+    LITELLM_MODEL: process.env.LITELLM_MODEL || 'gemma-4-31b-it',
+    LITELLM_EMBEDDING_MODEL: process.env.LITELLM_EMBEDDING_MODEL || 'embeded',
+    ALLOWED_ORIGINS: '*',
+    PYTHONUNBUFFERED: '1'
+  };
+
+  socialEyeStatus = 'starting';
+  console.log(`[SocialEye-Backend] Spawning ${pythonBin} -m uvicorn app.main:app on 127.0.0.1:${SOCIALEYE_BACKEND_PORT}...`);
+
+  try {
+    const child = spawn(
+      pythonBin,
+      ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(SOCIALEYE_BACKEND_PORT)],
+      {
+        cwd: socialEyeBackendDir,
+        env: childEnv,
+        stdio: ['ignore', 'pipe', 'pipe']
+      }
+    );
+    socialEyeChild = child;
+
+    child.stdout?.on('data', (chunk) => {
+      const text = chunk.toString('utf-8').trim();
+      if (text) {
+        console.log(`[SocialEye-Backend] ${text}`);
+        if (text.includes('Uvicorn running') || text.includes('Application startup complete')) {
+          socialEyeStatus = 'running';
+          socialEyeRestartCount = 0;
+        }
+      }
+    });
+
+    child.stderr?.on('data', (chunk) => {
+      const text = chunk.toString('utf-8').trim();
+      if (text) {
+        console.log(`[SocialEye-Backend] ${text}`);
+        if (text.includes('Uvicorn running') || text.includes('Application startup complete')) {
+          socialEyeStatus = 'running';
+          socialEyeRestartCount = 0;
+        }
+      }
+    });
+
+    child.on('error', (err) => {
+      socialEyeStatus = 'error';
+      console.warn('[SocialEye-Backend] Failed to start subprocess:', err.message);
+    });
+
+    child.on('exit', (code, signal) => {
+      socialEyeChild = null;
+      if (isServerShuttingDown) {
+        socialEyeStatus = 'stopped';
+        return;
+      }
+      socialEyeStatus = `exited(${code ?? signal ?? 'unknown'})`;
+      if (socialEyeRestartCount < SOCIALEYE_MAX_RESTARTS) {
+        socialEyeRestartCount += 1;
+        console.warn(`[SocialEye-Backend] Exited (${code ?? signal}). Restarting (${socialEyeRestartCount}/${SOCIALEYE_MAX_RESTARTS}) in 3s...`);
+        setTimeout(() => startSocialEyeBackend(), 3000);
+      } else {
+        console.error('[SocialEye-Backend] Reached max restart attempts.');
+      }
+    });
+  } catch (err) {
+    socialEyeStatus = 'error';
+    console.warn('[SocialEye-Backend] Spawn exception:', err?.message || err);
+  }
+}
+
+function proxyToSocialEyeBackend(req, res, urlObj) {
+  const suffix = urlObj.pathname.slice('/socialeye-api'.length) || '/';
+  const rewrittenPath = `/api${suffix.startsWith('/') ? suffix : '/' + suffix}${urlObj.search || ''}`;
+
+  const proxyHeaders = { ...req.headers };
+  delete proxyHeaders.host;
+  delete proxyHeaders.connection;
+  delete proxyHeaders['keep-alive'];
+  proxyHeaders.host = `127.0.0.1:${SOCIALEYE_BACKEND_PORT}`;
+  if (!proxyHeaders['x-forwarded-for']) {
+    proxyHeaders['x-forwarded-for'] = getClientIp(req);
+  }
+  if (!proxyHeaders['x-forwarded-proto']) {
+    proxyHeaders['x-forwarded-proto'] = String(req.headers['x-forwarded-proto'] || 'https');
+  }
+
+  const proxyReq = http.request(
+    {
+      hostname: '127.0.0.1',
+      port: SOCIALEYE_BACKEND_PORT,
+      path: rewrittenPath,
+      method: req.method || 'GET',
+      headers: proxyHeaders,
+      timeout: 300000
+    },
+    (proxyRes) => {
+      if (!res.headersSent) {
+        res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+      }
+      proxyRes.pipe(res);
+    }
+  );
+
+  proxyReq.on('timeout', () => {
+    proxyReq.destroy(new Error('SocialEye backend timeout'));
+  });
+
+  proxyReq.on('error', (err) => {
+    if (!res.headersSent) {
+      res.statusCode = 503;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(
+        JSON.stringify({
+          ok: false,
+          detail: 'กำลังเริ่มต้นระบบ SocialEye Backend กรุณารอสักครู่แล้วลองใหม่อีกครั้ง',
+          error: String(err?.message || err),
+          status: socialEyeStatus
+        })
+      );
+    }
+  });
+
+  req.pipe(proxyReq);
 }
 
 if (!fs.existsSync(recordsDir)) {
@@ -6375,6 +6565,12 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    // Proxy /socialeye-api/* -> embedded SocialEye FastAPI backend (/api/*)
+    if (pathname === '/socialeye-api' || pathname.startsWith('/socialeye-api/')) {
+      proxyToSocialEyeBackend(req, res, urlObj);
+      return;
+    }
+
     if (pathname === '/api/logs/ingest' || pathname.startsWith('/api/admin/logs')) {
       const handled = await platformLogEngine.handleHttpRequest(req, res, urlObj, readJsonBody);
       if (handled) return;
@@ -6418,7 +6614,8 @@ const server = http.createServer(async (req, res) => {
         timestamp: new Date().toISOString(),
         sqlite: 'pms-only',
         postgres: pgMdcStatus,
-        database: 'DB-MDC'
+        database: 'DB-MDC',
+        socialeyeBackend: socialEyeStatus
       }));
       return;
     }
@@ -6446,6 +6643,14 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // Ensure trailing slash on /socialeye so relative/sub-path assets resolve properly
+    if (pathname === '/socialeye') {
+      res.statusCode = 302;
+      res.setHeader('Location', `/socialeye/${urlObj.search || ''}`);
+      res.end();
+      return;
+    }
+
     // Serve static files from dist/
     let safePath = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '');
     let filePath = path.join(distDir, safePath);
@@ -6464,6 +6669,17 @@ const server = http.createServer(async (req, res) => {
       }
       fs.createReadStream(filePath).pipe(res);
       return;
+    }
+
+    // Sub-app SPA Fallback for SocialEye (/socialeye/* -> dist/socialeye/index.html)
+    if (pathname.startsWith('/socialeye/')) {
+      const socialEyeIndex = path.join(distDir, 'socialeye', 'index.html');
+      if (fs.existsSync(socialEyeIndex)) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        fs.createReadStream(socialEyeIndex).pipe(res);
+        return;
+      }
     }
 
     // SPA Fallback to dist/index.html
@@ -6518,6 +6734,12 @@ platformLogEngine.enqueue({
 });
 
 const gracefulShutdown = async (signal) => {
+  isServerShuttingDown = true;
+  if (socialEyeChild) {
+    try {
+      socialEyeChild.kill('SIGTERM');
+    } catch {}
+  }
   try {
     platformLogEngine.enqueue({
       category: 'system',
@@ -6536,4 +6758,5 @@ process.on('SIGTERM', () => { void gracefulShutdown('SIGTERM'); });
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`[Workshop Production Server] Listening on http://0.0.0.0:${PORT}`);
+  startSocialEyeBackend();
 });
