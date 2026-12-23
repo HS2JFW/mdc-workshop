@@ -703,13 +703,17 @@ export function exportReportToAnimatedHtml(doc: ReportDocument): void {
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&family=Kanit:wght@400;600;700;800&family=Noto+Sans+Thai:wght@400;600;700&family=Prompt:wght@400;600;700&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; background: #0f172a; color: #0f172a; font-family: ${theme.bodyFont}; display: flex; flex-direction: column; min-height: 100vh; }
-    .topbar { display: flex; align-items: center; justify-content: space-between; padding: 12px 24px; background: #1e293b; color: #f8fafc; gap: 12px; flex-wrap: wrap; font-family: 'Kanit', sans-serif; }
-    .topbar button { padding: 8px 16px; border-radius: 9px; border: 1px solid #475569; background: #334155; color: #fff; font-family: inherit; font-weight: 700; cursor: pointer; }
+    body { margin: 0; background: #0f172a; color: #0f172a; font-family: ${theme.bodyFont}; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 20px; background: #1e293b; color: #f8fafc; gap: 10px; flex-wrap: wrap; font-family: 'Kanit', sans-serif; flex-shrink: 0; border-bottom: 1px solid #334155; }
+    .topbar-meta { font-size: 12px; color: #cbd5e1; background: #0f172a; border: 1px solid #334155; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+    .topbar button { padding: 7px 14px; border-radius: 9px; border: 1px solid #475569; background: #334155; color: #fff; font-family: inherit; font-weight: 700; font-size: 13px; cursor: pointer; }
+    .topbar button.active { border-color: #38bdf8; background: rgba(56, 189, 248, 0.16); color: #bae6fd; }
     .topbar button.primary { background: #0284c7; border-color: #38bdf8; }
-    .stage { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; overflow: auto; }
-    .slide { width: ${spec.widthPx}px; max-width: 96vw; min-height: ${spec.heightPx}px; background: ${theme.pageBg}; border-radius: 16px; padding: ${theme.pagePadding}; padding-top: calc(${theme.topAccentHeight}px + 16px); box-shadow: 0 24px 60px rgba(0,0,0,0.45); position: relative; display: flex; flex-direction: column; overflow: hidden; }
-    .slide-bar { position: absolute; top: 0; left: 0; right: 0; height: ${theme.topAccentHeight}px; background: ${theme.topAccentBar}; }
+    .stage { flex: 1; min-height: 0; display: flex; padding: 24px; overflow: auto; }
+    .slide-wrap { position: relative; margin: auto; flex-shrink: 0; }
+    .slide { width: ${spec.widthPx}px; height: ${spec.heightPx}px; background: ${theme.pageBg}; border-radius: 16px; border: ${theme.pageBorder}; padding: ${theme.pagePadding}; padding-top: calc(${theme.topAccentHeight}px + 16px); box-shadow: 0 24px 60px rgba(0,0,0,0.45); position: absolute; top: 0; left: 0; transform-origin: top left; display: flex; flex-direction: column; overflow: hidden; }
+    .slide-bar { position: absolute; top: 0; left: 0; right: 0; height: ${theme.topAccentHeight}px; background: ${theme.topAccentBar}; z-index: 2; }
+    .slide-content { width: 100%; min-height: 100%; display: flex; flex-direction: column; transform-origin: top center; }
     .slide-grid { flex: 1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: ${theme.gridGap}; align-items: stretch; }
     .slide-footer { margin-top: 12px; padding-top: 8px; border-top: ${theme.footerBorder}; display: flex; justify-content: space-between; font-size: 11.5px; color: ${theme.footerTextColor}; font-weight: 600; }
     .blk { min-width: 0; height: 100%; }
@@ -731,20 +735,83 @@ export function exportReportToAnimatedHtml(doc: ReportDocument): void {
 </head>
 <body>
   <div class="topbar">
-    <div style="font-weight:800;font-size:16px;" id="deckTitle"></div>
-    <div style="display:flex;align-items:center;gap:10px;">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div style="font-weight:800;font-size:15.5px;" id="deckTitle"></div>
+      <span id="pageCounter" class="topbar-meta"></span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <button onclick="prevSlide()">◀ ก่อนหน้า</button>
-      <span id="pageCounter" style="font-weight:700;"></span>
       <button onclick="nextSlide()">ถัดไป ▶</button>
+      <button id="fitBtn" class="active" onclick="toggleScaleMode()">พอดีจอ (Fit)</button>
+      <button id="fsBtn" onclick="toggleFullscreen()">เต็มหน้าจอ</button>
       <button class="primary" onclick="renderSlide()">↻ เล่นแอนิเมชันซ้ำ</button>
     </div>
   </div>
-  <div class="stage"><div id="slideRoot" class="slide"><div class="slide-bar"></div><div id="slideGrid" class="slide-grid"></div><div id="slideFooter" class="slide-footer"></div></div></div>
+  <div id="stage" class="stage"><div id="slideWrap" class="slide-wrap"><div id="slideRoot" class="slide"><div class="slide-bar"></div><div id="slideContent" class="slide-content"><div id="slideGrid" class="slide-grid"></div><div id="slideFooter" class="slide-footer"></div></div></div></div></div>
   <script>
     const DOC = ${safeJson};
     const THEME = ${safeThemeJson};
+    const SPEC = { widthPx: ${spec.widthPx}, heightPx: ${spec.heightPx}, shortLabel: ${JSON.stringify(spec.shortLabel)} };
     let currentIdx = 0;
+    let scaleMode = 'fit';
     document.getElementById('deckTitle').textContent = DOC.title;
+
+    function applyFitScale() {
+      const stageEl = document.getElementById('stage');
+      const wrapEl = document.getElementById('slideWrap');
+      const slideEl = document.getElementById('slideRoot');
+      const contentEl = document.getElementById('slideContent');
+      if (!stageEl || !wrapEl || !slideEl || !contentEl) return;
+
+      const availW = Math.max(240, stageEl.clientWidth - 48);
+      const availH = Math.max(200, stageEl.clientHeight - 48);
+      const stageScale = scaleMode === 'fit'
+        ? Math.min(availW / SPEC.widthPx, availH / SPEC.heightPx)
+        : 1;
+
+      wrapEl.style.width = Math.round(SPEC.widthPx * stageScale) + 'px';
+      wrapEl.style.height = Math.round(SPEC.heightPx * stageScale) + 'px';
+      slideEl.style.transform = 'scale(' + stageScale + ')';
+
+      const cs = window.getComputedStyle(slideEl);
+      const padTop = parseFloat(cs.paddingTop) || 0;
+      const padBottom = parseFloat(cs.paddingBottom) || 0;
+      const availInnerH = Math.max(120, slideEl.clientHeight - padTop - padBottom);
+      const naturalH = contentEl.scrollHeight || 0;
+      const contentScale = naturalH > availInnerH + 2
+        ? Math.max(0.45, Math.min(1, availInnerH / naturalH))
+        : 1;
+      contentEl.style.transform = contentScale < 0.999 ? 'scale(' + contentScale + ')' : '';
+
+      const pct = Math.round(stageScale * 100);
+      document.getElementById('pageCounter').textContent =
+        SPEC.shortLabel + ' (' + SPEC.widthPx + '×' + SPEC.heightPx + ') • ' + pct + '% • หน้า ' + (currentIdx + 1) + ' / ' + DOC.pages.length;
+    }
+
+    function toggleScaleMode() {
+      scaleMode = scaleMode === 'fit' ? 'actual' : 'fit';
+      const btn = document.getElementById('fitBtn');
+      if (btn) {
+        btn.textContent = scaleMode === 'fit' ? 'พอดีจอ (Fit)' : 'ขนาดจริง (100%)';
+        btn.classList.toggle('active', scaleMode === 'fit');
+      }
+      applyFitScale();
+    }
+
+    function toggleFullscreen() {
+      if (document.fullscreenElement) {
+        document.exitFullscreen && document.exitFullscreen().catch(() => {});
+      } else {
+        document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {});
+      }
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      const btn = document.getElementById('fsBtn');
+      if (btn) btn.textContent = document.fullscreenElement ? 'ออกเต็มจอ' : 'เต็มหน้าจอ';
+      requestAnimationFrame(applyFitScale);
+    });
+    window.addEventListener('resize', () => requestAnimationFrame(applyFitScale));
 
     function buildAnimatedSvgChart(cfg) {
       const data = cfg.data || [];
@@ -839,6 +906,10 @@ export function exportReportToAnimatedHtml(doc: ReportDocument): void {
           div.innerHTML = '<div style="border:' + THEME.cardBorder + ';border-radius:' + THEME.cardRadius + ';overflow:hidden;"><div style="padding:10px 14px;background:' + THEME.calloutAccentBg + ';font-weight:800;color:' + THEME.primaryColor + ';">' + b.tableData.title + '</div><table><thead><tr>' + b.tableData.columns.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>' + b.tableData.rows.map(r => '<tr>' + r.map(v => '<td>' + v + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
         }
         root.appendChild(div);
+      });
+      requestAnimationFrame(() => {
+        applyFitScale();
+        setTimeout(applyFitScale, 120);
       });
     }
 

@@ -5,7 +5,7 @@ import {
   Palette,
   Play,
   Sparkles,
-  RefreshCw,
+  Loader2,
   Sliders,
   Check
 } from 'lucide-react';
@@ -629,24 +629,38 @@ export const ChartPropertyDialog: React.FC<ChartPropertyDialogProps> = ({
             <button
               type="button"
               disabled={isApplyingAi || !aiPrompt.trim()}
+              aria-busy={isApplyingAi}
               onClick={handleRunChartAi}
               style={{
                 padding: '11px 18px',
                 borderRadius: '11px',
                 border: 'none',
-                background: isApplyingAi ? '#64748b' : 'linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)',
+                background: isApplyingAi
+                  ? 'linear-gradient(135deg, #1d4ed8 0%, #6d28d9 100%)'
+                  : 'linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)',
                 color: '#ffffff',
                 fontSize: '14.5px',
                 fontWeight: 800,
-                cursor: isApplyingAi ? 'wait' : 'pointer',
+                opacity: isApplyingAi ? 0.92 : !aiPrompt.trim() ? 0.55 : 1,
+                cursor: isApplyingAi ? 'wait' : !aiPrompt.trim() ? 'not-allowed' : 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '8px',
-                fontFamily: 'inherit'
+                fontFamily: 'inherit',
+                boxShadow: isApplyingAi ? '0 4px 16px rgba(37, 99, 235, 0.35)' : undefined,
+                transition: 'opacity 0.15s ease, box-shadow 0.15s ease'
               }}
             >
-              {isApplyingAi ? <RefreshCw size={16} className="spin" /> : <Sparkles size={16} />}
+              {isApplyingAi ? (
+                <Loader2
+                  size={16}
+                  className="ai-spin"
+                  style={{ animation: 'aiSpin 0.85s linear infinite' }}
+                />
+              ) : (
+                <Sparkles size={16} />
+              )}
               <span>{isApplyingAi ? 'AI กำลังปรับแต่งกราฟ...' : 'สั่ง AI ปรับแต่งกราฟนี้'}</span>
             </button>
 

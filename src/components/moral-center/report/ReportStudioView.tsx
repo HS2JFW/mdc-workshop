@@ -24,6 +24,7 @@ import {
   Type,
   Table as TableIcon,
   RefreshCw,
+  Loader2,
   Code2,
   Check,
   X,
@@ -830,7 +831,6 @@ export const ReportStudioView: React.FC = () => {
       const res = await applyAiPromptToReport(reportAiPrompt.trim(), doc);
       commitDocChange(res.document);
       showToast(`✨ AI ปรับแต่งรายงานแล้ว: ${res.summary}`);
-      setReportAiPrompt('');
     } catch (err: any) {
       showToast(`⚠️ ${String(err?.message || err)}`);
     } finally {
@@ -1179,29 +1179,56 @@ export const ReportStudioView: React.FC = () => {
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => toggleTopZone('aiPrompt')}
-              title={collapsedZones.aiPrompt ? 'ขยายโซน AI Prompt' : 'ซ่อนโซน AI Prompt ให้เล็กลง'}
-              style={{
-                border: '1px solid #bfdbfe',
-                background: '#ffffff',
-                color: '#1d4ed8',
-                borderRadius: '7px',
-                padding: collapsedZones.aiPrompt ? '3px 7px' : '3px 6px',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                fontSize: '11.5px',
-                fontWeight: 700,
-                fontFamily: 'inherit',
-                flexShrink: 0
-              }}
-            >
-              {collapsedZones.aiPrompt && <span>แสดง AI Prompt</span>}
-              {collapsedZones.aiPrompt ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+              {!collapsedZones.aiPrompt && reportAiPrompt.length > 0 && !isRunningReportAi && (
+                <button
+                  type="button"
+                  onClick={() => setReportAiPrompt('')}
+                  title="ล้างข้อความคำสั่ง AI"
+                  style={{
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#475569',
+                    borderRadius: '7px',
+                    padding: '3px 8px',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '3px',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    flexShrink: 0
+                  }}
+                >
+                  <X size={13} />
+                  <span>ล้าง</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => toggleTopZone('aiPrompt')}
+                title={collapsedZones.aiPrompt ? 'ขยายโซน AI Prompt' : 'ซ่อนโซน AI Prompt ให้เล็กลง'}
+                style={{
+                  border: '1px solid #bfdbfe',
+                  background: '#ffffff',
+                  color: '#1d4ed8',
+                  borderRadius: '7px',
+                  padding: collapsedZones.aiPrompt ? '3px 7px' : '3px 6px',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  flexShrink: 0
+                }}
+              >
+                {collapsedZones.aiPrompt && <span>แสดง AI Prompt</span>}
+                {collapsedZones.aiPrompt ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+              </button>
+            </div>
           </div>
 
           {!collapsedZones.aiPrompt && (
@@ -1237,27 +1264,42 @@ export const ReportStudioView: React.FC = () => {
               <button
                 type="button"
                 disabled={isRunningReportAi || !reportAiPrompt.trim()}
+                aria-busy={isRunningReportAi}
                 onClick={handleRunReportAi}
                 style={{
                   padding: '10px 20px',
                   borderRadius: '10px',
                   border: 'none',
-                  background: isRunningReportAi ? '#64748b' : 'linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)',
+                  background: isRunningReportAi
+                    ? 'linear-gradient(135deg, #1d4ed8 0%, #6d28d9 100%)'
+                    : 'linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)',
                   color: '#ffffff',
                   fontSize: '14px',
                   fontWeight: 800,
-                  cursor: isRunningReportAi ? 'wait' : 'pointer',
+                  opacity: isRunningReportAi ? 0.92 : !reportAiPrompt.trim() ? 0.55 : 1,
+                  cursor: isRunningReportAi ? 'wait' : !reportAiPrompt.trim() ? 'not-allowed' : 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: '6px',
+                  gap: '7px',
                   fontFamily: 'inherit',
                   whiteSpace: 'nowrap',
                   flexShrink: 0,
-                  boxShadow: '0 4px 12px rgba(37, 99, 235, 0.22)'
+                  boxShadow: isRunningReportAi
+                    ? '0 4px 16px rgba(37, 99, 235, 0.35)'
+                    : '0 4px 12px rgba(37, 99, 235, 0.22)',
+                  transition: 'opacity 0.15s ease, box-shadow 0.15s ease'
                 }}
               >
-                {isRunningReportAi ? <RefreshCw size={15} className="spin" /> : <Sparkles size={15} />}
+                {isRunningReportAi ? (
+                  <Loader2
+                    size={16}
+                    className="ai-spin"
+                    style={{ animation: 'aiSpin 0.85s linear infinite' }}
+                  />
+                ) : (
+                  <Sparkles size={15} />
+                )}
                 <span>{isRunningReportAi ? 'AI กำลังปรับ...' : 'ให้ AI ปรับรายงาน'}</span>
               </button>
             </div>
