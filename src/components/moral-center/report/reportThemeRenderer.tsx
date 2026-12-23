@@ -23,7 +23,7 @@ export function getThemedTextBoxStyle(
       borderRadius: theme.headerRadius,
       background: block.textStyle?.backgroundColor || theme.headerBg,
       border: theme.headerBorder,
-      color: theme.headerTextColor,
+      color: block.textStyle?.color || theme.headerTextColor,
       height: '100%',
       boxSizing: 'border-box',
       position: 'relative',
@@ -127,8 +127,19 @@ export function getThemedBadgeStyle(
 export const ThemedKpiRow: React.FC<{
   kpis: ReportKpiItem[];
   theme: ReportTemplateThemeSpec;
-}> = ({ kpis, theme }) => {
-  const cols = Math.min(4, Math.max(1, kpis.length));
+  colSpan?: number;
+}> = ({ kpis, theme, colSpan }) => {
+  const maxColsBySpan =
+    typeof colSpan === 'number'
+      ? colSpan <= 4
+        ? 1
+        : colSpan <= 7
+          ? 2
+          : colSpan <= 9
+            ? 3
+            : 4
+      : 4;
+  const cols = Math.min(maxColsBySpan, Math.max(1, kpis.length));
   return (
     <div
       style={{

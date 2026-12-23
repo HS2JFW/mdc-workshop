@@ -713,7 +713,8 @@ export function exportReportToAnimatedHtml(doc: ReportDocument): void {
     .slide-grid { flex: 1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: ${theme.gridGap}; align-items: stretch; }
     .slide-footer { margin-top: 12px; padding-top: 8px; border-top: ${theme.footerBorder}; display: flex; justify-content: space-between; font-size: 11.5px; color: ${theme.footerTextColor}; font-weight: 600; }
     .blk { min-width: 0; height: 100%; }
-    .dark-hdr, .dark-hdr * { color: #ffffff !important; }
+    .dark-hdr { color: #ffffff; }
+    .dark-hdr h1, .dark-hdr h2, .dark-hdr h3, .dark-hdr p, .dark-hdr small, .dark-hdr li, .dark-hdr div { color: inherit; }
     .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; height: 100%; }
     .kpi-card { background: ${theme.kpiCardBg}; border: ${theme.kpiCardBorder}; border-radius: ${theme.cardRadius}; padding: 13px 16px; box-shadow: ${theme.cardShadow}; }
     .chart-card { border: ${theme.cardBorder}; border-radius: ${theme.cardRadius}; padding: 16px; background: ${theme.cardBg}; box-shadow: ${theme.cardShadow}; height: 100%; display: flex; flex-direction: column; justify-content: space-between; }
@@ -797,22 +798,38 @@ export function exportReportToAnimatedHtml(doc: ReportDocument): void {
         const div = document.createElement('div');
         div.className = 'blk anim-fade' + (b.type === 'header' && THEME.headerIsDark ? ' dark-hdr' : '');
         div.style.gridColumn = 'span ' + Math.max(3, Math.min(12, b.colSpan || 12));
+        if (b.heightPx) div.style.minHeight = b.heightPx + 'px';
         div.style.setProperty('--dur', '600ms');
         div.style.setProperty('--delay', (idx * 90) + 'ms');
 
         if (b.type === 'header') {
           div.style.padding = THEME.headerPadding;
           div.style.borderRadius = THEME.headerRadius;
-          div.style.background = THEME.headerBg;
+          div.style.background = (b.textStyle && b.textStyle.backgroundColor) || THEME.headerBg;
           div.style.border = THEME.headerBorder;
-          div.style.fontFamily = THEME.headingFont;
+          div.style.fontFamily = (b.textStyle && b.textStyle.fontFamily) || THEME.headingFont;
+          div.style.color = (b.textStyle && b.textStyle.color) || THEME.headerTextColor;
+          if (b.textStyle && b.textStyle.fontSize) div.style.fontSize = b.textStyle.fontSize + 'px';
+          if (b.textStyle && b.textStyle.textAlign) div.style.textAlign = b.textStyle.textAlign;
+          if (b.textStyle && b.textStyle.bold) div.style.fontWeight = '700';
+          if (b.textStyle && b.textStyle.italic) div.style.fontStyle = 'italic';
+          if (b.textStyle && b.textStyle.underline) div.style.textDecoration = 'underline';
           div.innerHTML = (b.badgeText ? '<div style="margin-bottom:6px;font-size:11.5px;font-weight:800;opacity:0.9;">' + b.badgeText + '</div>' : '') + (b.htmlContent || '');
         } else if (b.type === 'text' || b.type === 'callout') {
           div.style.padding = '15px 18px';
           div.style.borderRadius = THEME.cardRadius;
-          div.style.background = b.type === 'callout' ? THEME.calloutBg : THEME.textBg;
+          div.style.background = (b.textStyle && b.textStyle.backgroundColor) || (b.type === 'callout' ? THEME.calloutBg : THEME.textBg);
           div.style.border = b.type === 'callout' ? THEME.calloutBorder : THEME.textBorder;
           if (b.type === 'callout') div.style.borderLeft = '5px solid ' + (b.accentColor || THEME.primaryColor);
+          if (b.textStyle) {
+            if (b.textStyle.fontFamily) div.style.fontFamily = b.textStyle.fontFamily;
+            if (b.textStyle.fontSize) div.style.fontSize = b.textStyle.fontSize + 'px';
+            if (b.textStyle.color) div.style.color = b.textStyle.color;
+            if (b.textStyle.textAlign) div.style.textAlign = b.textStyle.textAlign;
+            if (b.textStyle.bold) div.style.fontWeight = '700';
+            if (b.textStyle.italic) div.style.fontStyle = 'italic';
+            if (b.textStyle.underline) div.style.textDecoration = 'underline';
+          }
           div.innerHTML = b.htmlContent || '';
         } else if (b.type === 'kpi-row' && b.kpis) {
           div.innerHTML = '<div class="kpi-grid">' + b.kpis.map(k => '<div class="kpi-card" style="border-top:4px solid ' + k.accentColor + '"><div style="font-size:12.5px;font-weight:700;color:#475569">' + k.label + '</div><div style="font-size:26px;font-weight:800;font-family:' + THEME.numberFont + ';color:' + k.accentColor + ';margin:4px 0">' + k.value + '</div><div style="font-size:12px;color:#64748b">' + (k.sublabel || '') + '</div></div>').join('') + '</div>';

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Bold,
   Italic,
@@ -31,6 +31,7 @@ export interface FloatingRichTextDialogProps {
     textAlign?: 'left' | 'center' | 'right';
   }) => void;
   onUpdateBlockStyle: (patch: Partial<ReportTextStyle>) => void;
+  onToolbarInteractChange?: (active: boolean) => void;
   onClose: () => void;
 }
 
@@ -42,8 +43,20 @@ const TEXT_COLOR_SWATCHES = [
   '#b45309',
   '#dc2626',
   '#7c3aed',
-  '#475569'
+  '#475569',
+  '#ffffff'
 ];
+
+function toHexColorInputValue(color?: string): string {
+  if (!color) return '#0f172a';
+  const trimmed = color.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(trimmed)) return trimmed;
+  if (/^#[0-9a-f]{3}$/.test(trimmed)) {
+    const [, r, g, b] = trimmed;
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return '#0f172a';
+}
 
 const HIGHLIGHT_SWATCHES = [
   'transparent',
@@ -64,9 +77,14 @@ export const FloatingRichTextDialog: React.FC<FloatingRichTextDialogProps> = ({
   hasTextSelection,
   onApplyInlineStyle,
   onUpdateBlockStyle,
+  onToolbarInteractChange,
   onClose
 }) => {
   const [customSize, setCustomSize] = useState<number>(styleState.fontSize || 15);
+
+  useEffect(() => {
+    setCustomSize(styleState.fontSize || 15);
+  }, [styleState.fontSize]);
 
   if (!visible) return null;
 
@@ -137,6 +155,9 @@ export const FloatingRichTextDialog: React.FC<FloatingRichTextDialogProps> = ({
       <select
         aria-label="เลือกฟอนต์"
         value={styleState.fontFamily}
+        onMouseDown={() => onToolbarInteractChange?.(true)}
+        onFocus={() => onToolbarInteractChange?.(true)}
+        onBlur={() => onToolbarInteractChange?.(false)}
         onChange={(e) => {
           const val = e.target.value as ReportFontFamily;
           applyTarget({ fontFamily: val }, { fontFamily: val });
@@ -167,6 +188,9 @@ export const FloatingRichTextDialog: React.FC<FloatingRichTextDialogProps> = ({
           min={10}
           max={56}
           value={customSize}
+          onMouseDown={() => onToolbarInteractChange?.(true)}
+          onFocus={() => onToolbarInteractChange?.(true)}
+          onBlur={() => onToolbarInteractChange?.(false)}
           onChange={(e) => {
             const next = Math.max(10, Math.min(56, Number(e.target.value) || 14));
             setCustomSize(next);
@@ -302,7 +326,10 @@ export const FloatingRichTextDialog: React.FC<FloatingRichTextDialogProps> = ({
         <input
           type="color"
           aria-label="เลือกสีตัวอักษรแบบกำหนดเอง"
-          value={styleState.color || '#0f172a'}
+          value={toHexColorInputValue(styleState.color)}
+          onMouseDown={() => onToolbarInteractChange?.(true)}
+          onFocus={() => onToolbarInteractChange?.(true)}
+          onBlur={() => onToolbarInteractChange?.(false)}
           onChange={(e) => applyTarget({ color: e.target.value }, { color: e.target.value })}
           style={{ width: '24px', height: '22px', border: 'none', background: 'transparent', cursor: 'pointer', padding: 0 }}
         />

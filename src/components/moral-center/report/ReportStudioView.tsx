@@ -15,6 +15,7 @@ import {
   Trash2,
   Copy,
   GripVertical,
+  ArrowLeftRight,
   Sliders,
   LayoutTemplate,
   ChevronUp,
@@ -45,7 +46,8 @@ import {
   applyReportTemplate,
   computeFullCanvasGridRows,
   getTemplateMeta,
-  getTemplateThemeSpec
+  getTemplateThemeSpec,
+  swapReportBlocksInDocument
 } from './reportTemplates';
 import {
   ReportPageFooter,
@@ -63,6 +65,52 @@ import {
   saveReportToApi
 } from './reportStorageService';
 import { buildDefaultStarterReport } from './reportSnapshotBuilder';
+
+/**
+ * ลบ inline `color` และ legacy `<font color="...">` ออกจาก HTML ของบล็อกข้อความ
+ * โดยยังคง `background-color`, `border-color` และสไตล์อื่นทั้งหมดไว้อย่างปลอดภัย
+ */
+export function stripInlineColorStylesFromHtml(html?: string): string {
+  if (!html) return '';
+  if (typeof document !== 'undefined') {
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = html;
+    wrapper.querySelectorAll('*').forEach((node) => {
+      const el = node as HTMLElement;
+      if (el.style && el.style.color) {
+        el.style.removeProperty('color');
+      }
+      if (el.hasAttribute('color')) {
+        el.removeAttribute('color');
+      }
+    });
+    return wrapper.innerHTML;
+  }
+  return html
+    .replace(/(^|[;\s"'])color\s*:\s*[^;"']+;?/gi, '$1')
+    .replace(/\scolor\s*=\s*["'][^"']*["']/gi, '');
+}
+
+export function stripInlineFontFamilyFromHtml(html?: string): string {
+  if (!html) return '';
+  if (typeof document !== 'undefined') {
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = html;
+    wrapper.querySelectorAll('*').forEach((node) => {
+      const el = node as HTMLElement;
+      if (el.style && el.style.fontFamily) {
+        el.style.removeProperty('font-family');
+      }
+      if (el.hasAttribute('face')) {
+        el.removeAttribute('face');
+      }
+    });
+    return wrapper.innerHTML;
+  }
+  return html
+    .replace(/(^|[;\s"'])font-family\s*:\s*[^;"']+;?/gi, '$1')
+    .replace(/\sface\s*=\s*["'][^"']*["']/gi, '');
+}
 import { applyAiPromptToReport } from './reportAiCopilotService';
 import {
   exportReportToAnimatedHtml,
@@ -97,10 +145,12 @@ export const ReportStudioView: React.FC = () => {
   const [hasTextSelection, setHasTextSelection] = useState<boolean>(false);
   const [selectedChartBlockRef, setSelectedChartBlockRef] = useState<{ pageId: string; blockId: string } | null>(null);
   const [hoveredBlockId, setHoveredBlockId] = useState<string | null>(null);
+  const savedSelectionRef = useRef<{ blockId: string; pageId: string; range: Range } | null>(null);
+  const interactingWithToolbarRef = useRef<boolean>(false);
 
-  // Drag-and-drop state
+  // Drag-and-drop state (Swap in place preserving slot layout)
   const [dragInfo, setDragInfo] = useState<{ sourcePageId: string; blockId: string } | null>(null);
-  const [dragOverTarget, setDragOverTarget] = useState<{ pageId: string; blockId: string; zone: 'before' | 'side' | 'after' } | null>(null);
+  const [dragOverTarget, setDragOverTarget] = useState<{ pageId: string; blockId: string } | null>(null);
 
   // Report-level AI Copilot state
   const [reportAiPrompt, setReportAiPrompt] = useState<string>('');
@@ -127,6 +177,7 @@ export const ReportStudioView: React.FC = () => {
   const [toastMsg, setToastMsg] = useState<string>('');
 
   const pageRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const blockRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const chartRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const editableRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
@@ -190,21 +241,30 @@ export const ReportStudioView: React.FC = () => {
     };
   }, [showToast]);
 
-  // Track active text highlight selection inside contentEditable
+  // Track active text highlight selection inside contentEditable (keep saved range alive while using toolbar inputs/color picker)
   useEffect(() => {
     const onSelectionChange = () => {
       const sel = window.getSelection();
-      if (!sel || sel.isCollapsed || !sel.toString().trim()) {
-        setHasTextSelection(false);
-        return;
-      }
-      if (selectedTextBlockRef) {
+      if (sel && !sel.isCollapsed && sel.toString().trim() && sel.rangeCount > 0 && selectedTextBlockRef) {
         const el = editableRefs.current[selectedTextBlockRef.blockId];
         if (el && el.contains(sel.anchorNode)) {
+          savedSelectionRef.current = {
+            blockId: selectedTextBlockRef.blockId,
+            pageId: selectedTextBlockRef.pageId,
+            range: sel.getRangeAt(0).cloneRange()
+          };
           setHasTextSelection(true);
           return;
         }
       }
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (
+        interactingWithToolbarRef.current ||
+        (activeEl && activeEl.closest('[data-report-ui-chrome="true"]'))
+      ) {
+        return;
+      }
+      savedSelectionRef.current = null;
       setHasTextSelection(false);
     };
     document.addEventListener('selectionchange', onSelectionChange);
@@ -212,6 +272,8 @@ export const ReportStudioView: React.FC = () => {
   }, [selectedTextBlockRef]);
 
   const clearAllSelections = useCallback(() => {
+    savedSelectionRef.current = null;
+    interactingWithToolbarRef.current = false;
     setSelectedBlockRef(null);
     setSelectedTextBlockRef(null);
     setSelectedChartBlockRef(null);
@@ -395,8 +457,8 @@ export const ReportStudioView: React.FC = () => {
     commitDocChange(next);
   };
 
-  // Drag & Drop Block Reorder + Side-by-Side Auto-Split (Auto-Reflow) + Cross-Page Drop
-  const handleDropOnBlock = (targetPageId: string, targetBlockId: string, zone: 'before' | 'side' | 'after') => {
+  // Drag & Drop Block Swap (Preserves original slot position, colSpan, and heightPx layout)
+  const handleDropOnBlock = (targetPageId: string, targetBlockId: string) => {
     if (!dragInfo) return;
     if (dragInfo.sourcePageId === targetPageId && dragInfo.blockId === targetBlockId) {
       setDragInfo(null);
@@ -404,49 +466,39 @@ export const ReportStudioView: React.FC = () => {
       return;
     }
 
-    const nextDoc = cloneDoc(doc);
-    let movingBlock: ReportBlock | null = null;
-    for (const p of nextDoc.pages) {
-      if (p.id === dragInfo.sourcePageId) {
-        const idx = p.blocks.findIndex((b) => b.id === dragInfo.blockId);
-        if (idx >= 0) {
-          movingBlock = p.blocks.splice(idx, 1)[0];
-        }
-      }
-    }
-    if (!movingBlock) {
-      setDragInfo(null);
-      setDragOverTarget(null);
-      return;
-    }
+    const sourceEl = blockRefs.current[dragInfo.blockId];
+    const targetEl = blockRefs.current[targetBlockId];
+    const sourceHeightPx = sourceEl ? Math.round(sourceEl.getBoundingClientRect().height) : undefined;
+    const targetHeightPx = targetEl ? Math.round(targetEl.getBoundingClientRect().height) : undefined;
 
-    const targetPage = nextDoc.pages.find((p) => p.id === targetPageId);
-    if (targetPage) {
-      const targetIdx = targetPage.blocks.findIndex((b) => b.id === targetBlockId);
-      if (targetIdx >= 0) {
-        if (zone === 'side') {
-          // Auto-resize both blocks to fit side-by-side cleanly (6 + 6 columns)
-          targetPage.blocks[targetIdx].colSpan = 6;
-          movingBlock.colSpan = 6;
-          if (movingBlock.chartConfig) {
-            movingBlock.chartConfig.animation.replayNonce = (movingBlock.chartConfig.animation.replayNonce || 0) + 1;
-          }
-          targetPage.blocks.splice(targetIdx + 1, 0, movingBlock);
-        } else {
-          // Auto-expand to full width when dropped onto its own row
-          if (movingBlock.colSpan < 12) {
-            movingBlock.colSpan = 12;
-          }
-          const insertAt = zone === 'before' ? targetIdx : targetIdx + 1;
-          targetPage.blocks.splice(insertAt, 0, movingBlock);
-        }
-      }
+    const { nextDoc, swapped, crossPage } = swapReportBlocksInDocument(
+      doc,
+      { pageId: dragInfo.sourcePageId, blockId: dragInfo.blockId },
+      { pageId: targetPageId, blockId: targetBlockId },
+      { sourceHeightPx, targetHeightPx }
+    );
+
+    if (swapped) {
+      commitDocChange(nextDoc);
+      const remapRef = (ref: { pageId: string; blockId: string } | null) => {
+        if (!ref) return null;
+        if (ref.blockId === dragInfo.blockId) return { pageId: targetPageId, blockId: ref.blockId };
+        if (ref.blockId === targetBlockId) return { pageId: dragInfo.sourcePageId, blockId: ref.blockId };
+        return ref;
+      };
+      setSelectedBlockRef(remapRef);
+      setSelectedTextBlockRef(remapRef);
+      setSelectedChartBlockRef(remapRef);
+      setEditingTextBlockId(null);
+      showToast(
+        crossPage
+          ? 'สลับบล็อกข้ามหน้าและปรับขนาดตามตำแหน่งเดิมเรียบร้อยแล้ว (Ctrl+Z ย้อนกลับได้)'
+          : 'สลับตำแหน่งและขนาดบล็อกตาม Layout เดิมเรียบร้อยแล้ว (Ctrl+Z ย้อนกลับได้)'
+      );
     }
 
     setDragInfo(null);
     setDragOverTarget(null);
-    commitDocChange(nextDoc);
-    showToast(zone === 'side' ? 'แทรกข้างกันและปรับขนาดคอลัมน์ 6+6 อัตโนมัติแล้ว' : 'ย้ายตำแหน่ง Zone เรียบร้อยแล้ว');
   };
 
   // Manual Drag Resize (Right edge -> colSpan, Bottom edge -> heightPx)
@@ -461,7 +513,7 @@ export const ReportStudioView: React.FC = () => {
     const startX = e.clientX;
     const startY = e.clientY;
     const startCol = block.colSpan || 12;
-    const startH = block.heightPx || (block.type === 'chart' ? 360 : 180);
+    const startH = block.type === 'chart' ? Math.max(220, block.heightPx || 360) : (block.heightPx || 180);
     const snapshotBeforeResize = cloneDoc(doc);
     let didResizeChange = false;
     const pageEl = pageRefs.current[pageId];
@@ -509,6 +561,38 @@ export const ReportStudioView: React.FC = () => {
     window.addEventListener('mouseup', onUp);
   };
 
+  const handleUpdateSelectedTextBlockStyle = (patch: Partial<ReportTextStyle>) => {
+    if (!selectedTextBlockRef) return;
+    const { pageId, blockId } = selectedTextBlockRef;
+    const editableEl = editableRefs.current[blockId];
+    const isColorChanged = patch.color !== undefined;
+    const isFontChanged = patch.fontFamily !== undefined;
+
+    updateBlock(pageId, blockId, (b) => {
+      let nextHtml = b.htmlContent;
+      if (nextHtml && isColorChanged) {
+        nextHtml = stripInlineColorStylesFromHtml(nextHtml);
+      }
+      if (nextHtml && isFontChanged) {
+        nextHtml = stripInlineFontFamilyFromHtml(nextHtml);
+      }
+      if (editableEl && nextHtml !== undefined && editableEl.innerHTML !== nextHtml && (isColorChanged || isFontChanged)) {
+        editableEl.innerHTML = nextHtml;
+      }
+      return {
+        ...b,
+        htmlContent: nextHtml,
+        textStyle: {
+          fontFamily: "'Kanit', sans-serif",
+          fontSize: 15,
+          color: '#0f172a',
+          ...(b.textStyle || {}),
+          ...patch
+        }
+      };
+    });
+  };
+
   // Apply inline Rich Text style to Highlighted Selection inside contentEditable
   const handleApplyInlineTextStyle = (cmd: {
     fontFamily?: any;
@@ -520,54 +604,126 @@ export const ReportStudioView: React.FC = () => {
     highlightColor?: string;
   }) => {
     if (!selectedTextBlockRef) return;
-    const editableEl = editableRefs.current[selectedTextBlockRef.blockId];
+    const { pageId, blockId } = selectedTextBlockRef;
+    const editableEl = editableRefs.current[blockId];
     if (!editableEl) return;
 
-    editableEl.focus();
     const sel = window.getSelection();
+    let targetRange: Range | null = null;
     if (sel && !sel.isCollapsed && sel.rangeCount > 0 && editableEl.contains(sel.anchorNode)) {
-      if (cmd.bold) {
-        document.execCommand('bold');
-      } else if (cmd.italic) {
-        document.execCommand('italic');
-      } else if (cmd.underline) {
-        document.execCommand('underline');
-      } else if (cmd.color) {
-        document.execCommand('foreColor', false, cmd.color);
-      } else if (cmd.highlightColor) {
-        document.execCommand('hiliteColor', false, cmd.highlightColor);
-      } else if (cmd.fontSize || cmd.fontFamily) {
-        const range = sel.getRangeAt(0);
-        const span = document.createElement('span');
-        if (cmd.fontSize) span.style.fontSize = `${cmd.fontSize}px`;
-        if (cmd.fontFamily) span.style.fontFamily = cmd.fontFamily;
-        try {
-          range.surroundContents(span);
-        } catch {
-          const frag = range.extractContents();
-          span.appendChild(frag);
-          range.insertNode(span);
-        }
+      targetRange = sel.getRangeAt(0).cloneRange();
+    } else if (
+      savedSelectionRef.current &&
+      savedSelectionRef.current.blockId === blockId &&
+      !savedSelectionRef.current.range.collapsed &&
+      editableEl.contains(savedSelectionRef.current.range.commonAncestorContainer)
+    ) {
+      targetRange = savedSelectionRef.current.range.cloneRange();
+    }
+
+    // No valid non-collapsed range -> fall back to whole-block style so picking color/font never silently fails
+    if (!targetRange) {
+      const blockPatch: Partial<ReportTextStyle> = {};
+      if (cmd.color !== undefined) blockPatch.color = cmd.color;
+      if (cmd.highlightColor !== undefined) {
+        blockPatch.backgroundColor = cmd.highlightColor === 'transparent' ? undefined : cmd.highlightColor;
       }
+      if (cmd.fontSize !== undefined) blockPatch.fontSize = cmd.fontSize;
+      if (cmd.fontFamily !== undefined) blockPatch.fontFamily = cmd.fontFamily;
+      if (cmd.bold !== undefined) blockPatch.bold = cmd.bold;
+      if (cmd.italic !== undefined) blockPatch.italic = cmd.italic;
+      if (cmd.underline !== undefined) blockPatch.underline = cmd.underline;
+      if (Object.keys(blockPatch).length > 0) {
+        handleUpdateSelectedTextBlockStyle(blockPatch);
+      }
+      return;
+    }
+
+    if (cmd.color !== undefined || cmd.highlightColor !== undefined || cmd.fontSize !== undefined || cmd.fontFamily !== undefined) {
+      const frag = targetRange.extractContents();
+      if (cmd.color !== undefined) {
+        frag.querySelectorAll('*').forEach((node) => {
+          const el = node as HTMLElement;
+          if (el.style && el.style.color) {
+            el.style.removeProperty('color');
+          }
+          if (el.hasAttribute('color')) {
+            el.removeAttribute('color');
+          }
+        });
+      }
+      if (cmd.fontFamily !== undefined) {
+        frag.querySelectorAll('*').forEach((node) => {
+          const el = node as HTMLElement;
+          if (el.style && el.style.fontFamily) {
+            el.style.removeProperty('font-family');
+          }
+        });
+      }
+
+      const span = document.createElement('span');
+      span.setAttribute('data-mdc-inline', 'true');
+      if (cmd.color !== undefined) span.style.color = cmd.color;
+      if (cmd.highlightColor !== undefined) span.style.backgroundColor = cmd.highlightColor;
+      if (cmd.fontSize !== undefined) span.style.fontSize = `${cmd.fontSize}px`;
+      if (cmd.fontFamily !== undefined) span.style.fontFamily = cmd.fontFamily;
+      span.appendChild(frag);
+      targetRange.insertNode(span);
+
+      const newRange = document.createRange();
+      newRange.selectNodeContents(span);
+      savedSelectionRef.current = {
+        blockId,
+        pageId,
+        range: newRange.cloneRange()
+      };
+      if (sel && !interactingWithToolbarRef.current) {
+        try {
+          sel.removeAllRanges();
+          sel.addRange(newRange);
+        } catch {}
+      }
+
       const nextHtml = editableEl.innerHTML;
-      updateBlock(selectedTextBlockRef.pageId, selectedTextBlockRef.blockId, (b) => ({
+      updateBlock(pageId, blockId, (b) => ({
         ...b,
         htmlContent: nextHtml
       }));
+      return;
     }
-  };
 
-  const handleUpdateSelectedTextBlockStyle = (patch: Partial<ReportTextStyle>) => {
-    if (!selectedTextBlockRef) return;
-    updateBlock(selectedTextBlockRef.pageId, selectedTextBlockRef.blockId, (b) => ({
+    // Bold / Italic / Underline via execCommand with restored selection
+    const wasEditable = editableEl.contentEditable;
+    if (wasEditable !== 'true') {
+      editableEl.contentEditable = 'true';
+    }
+    editableEl.focus();
+    const activeSel = window.getSelection();
+    if (activeSel) {
+      activeSel.removeAllRanges();
+      activeSel.addRange(targetRange);
+    }
+    if (cmd.bold) {
+      document.execCommand('bold');
+    } else if (cmd.italic) {
+      document.execCommand('italic');
+    } else if (cmd.underline) {
+      document.execCommand('underline');
+    }
+    if (activeSel && activeSel.rangeCount > 0 && !activeSel.isCollapsed) {
+      savedSelectionRef.current = {
+        blockId,
+        pageId,
+        range: activeSel.getRangeAt(0).cloneRange()
+      };
+    }
+    if (wasEditable !== 'true') {
+      editableEl.contentEditable = wasEditable;
+    }
+    const nextHtml = editableEl.innerHTML;
+    updateBlock(pageId, blockId, (b) => ({
       ...b,
-      textStyle: {
-        fontFamily: "'Kanit', sans-serif",
-        fontSize: 15,
-        color: '#0f172a',
-        ...(b.textStyle || {}),
-        ...patch
-      }
+      htmlContent: nextHtml
     }));
   };
 
@@ -747,8 +903,8 @@ export const ReportStudioView: React.FC = () => {
       style={{ minHeight: '100vh', background: '#e2e8f0', fontFamily: "'Kanit', sans-serif", display: 'flex', flexDirection: 'column' }}
     >
       <style>{`
-        .mdc-dark-header, .mdc-dark-header * { color: #ffffff !important; }
-        .mdc-dark-header p, .mdc-dark-header small { color: rgba(255,255,255,0.88) !important; }
+        .mdc-dark-header { color: #ffffff; }
+        .mdc-dark-header h1, .mdc-dark-header h2, .mdc-dark-header h3, .mdc-dark-header p, .mdc-dark-header small, .mdc-dark-header li, .mdc-dark-header div { color: inherit; }
       `}</style>
       {/* =====================================================================
           TOP GLOBAL BAR (Report Studio Title + Language Switcher + User Account)
@@ -1567,18 +1723,27 @@ export const ReportStudioView: React.FC = () => {
           <div style={{ width: `${spec.widthPx}px`, maxWidth: '100%' }}>
             <FloatingRichTextDialog
               visible={Boolean(activeTextBlock)}
-              styleState={
-                activeTextBlock?.textStyle || {
-                  fontFamily: "'Kanit', sans-serif",
-                  fontSize: 15,
-                  color: '#0f172a',
-                  textAlign: 'left'
-                }
-              }
+              styleState={{
+                fontFamily: activeTextBlock?.textStyle?.fontFamily || (activeTextBlock?.type === 'header' ? theme.headingFont : theme.bodyFont),
+                fontSize: activeTextBlock?.textStyle?.fontSize || (activeTextBlock?.type === 'header' ? 21 : 15),
+                ...(activeTextBlock?.textStyle || {}),
+                color:
+                  activeTextBlock?.textStyle?.color ||
+                  (activeTextBlock?.type === 'header' ? theme.headerTextColor : '#0f172a'),
+                textAlign: activeTextBlock?.textStyle?.textAlign || 'left'
+              }}
               hasTextSelection={hasTextSelection}
+              onToolbarInteractChange={(active) => {
+                interactingWithToolbarRef.current = active;
+              }}
               onApplyInlineStyle={handleApplyInlineTextStyle}
               onUpdateBlockStyle={handleUpdateSelectedTextBlockStyle}
-              onClose={() => setSelectedTextBlockRef(null)}
+              onClose={() => {
+                savedSelectionRef.current = null;
+                interactingWithToolbarRef.current = false;
+                setSelectedTextBlockRef(null);
+                setHasTextSelection(false);
+              }}
             />
           </div>
 
@@ -1603,7 +1768,7 @@ export const ReportStudioView: React.FC = () => {
                     {spec.category === 'presentation' ? `สไลด์ ${pIdx + 1}` : `หน้า ${pIdx + 1}`} / {doc.pages.length} • {spec.shortLabel}
                   </span>
                   <span style={{ fontSize: '12.5px', color: '#475569' }}>
-                    คลิกเลือกวัตถุแล้วกด <strong>Delete</strong> ลบ • <strong>Ctrl+Z</strong> ย้อนกลับ • ดับเบิลคลิกกล่องข้อความเพื่อพิมพ์ • คลิกพื้นที่ว่างเพื่อยกเลิกเลือก
+                    คลิกเลือกวัตถุแล้วกด <strong>Delete</strong> ลบ • <strong>Ctrl+Z</strong> ย้อนกลับ • ลากบล็อกไปวางทับอีกบล็อกเพื่อสลับตำแหน่งและขนาดตาม Layout เดิม • ดับเบิลคลิกกล่องข้อความเพื่อพิมพ์ • คลิกพื้นที่ว่างเพื่อยกเลิกเลือก
                   </span>
                 </div>
 
@@ -1736,12 +1901,21 @@ export const ReportStudioView: React.FC = () => {
                     const isSelectedAny = isSelectedBlock || isSelectedChart || isSelectedText;
                     const isEditingThisText = editingTextBlockId === block.id;
                     const isHovered = hoveredBlockId === block.id;
-                    const isDropTarget = dragOverTarget?.pageId === page.id && dragOverTarget?.blockId === block.id;
+                    const isDraggingSelf = dragInfo?.sourcePageId === page.id && dragInfo?.blockId === block.id;
+                    const isDropTarget = Boolean(
+                      dragInfo &&
+                        !isDraggingSelf &&
+                        dragOverTarget?.pageId === page.id &&
+                        dragOverTarget?.blockId === block.id
+                    );
                     const isTextLike = block.type === 'header' || block.type === 'text' || block.type === 'callout';
 
                     return (
                       <div
                         key={block.id}
+                        ref={(el) => {
+                          blockRefs.current[block.id] = el;
+                        }}
                         draggable={!isEditingThisText}
                         onMouseEnter={() => setHoveredBlockId(block.id)}
                         onMouseLeave={() => setHoveredBlockId((prev) => (prev === block.id ? null : prev))}
@@ -1750,28 +1924,46 @@ export const ReportStudioView: React.FC = () => {
                             e.preventDefault();
                             return;
                           }
+                          setEditingTextBlockId(null);
                           setDragInfo({ sourcePageId: page.id, blockId: block.id });
                           e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', block.id);
                         }}
                         onDragOver={(e) => {
                           e.preventDefault();
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const relX = (e.clientX - rect.left) / rect.width;
-                          const relY = (e.clientY - rect.top) / rect.height;
-                          const zone: 'before' | 'side' | 'after' =
-                            relX > 0.68 ? 'side' : relY < 0.45 ? 'before' : 'after';
-                          setDragOverTarget({ pageId: page.id, blockId: block.id, zone });
+                          e.dataTransfer.dropEffect = 'move';
+                          if (!dragInfo || (dragInfo.sourcePageId === page.id && dragInfo.blockId === block.id)) {
+                            setDragOverTarget(null);
+                            return;
+                          }
+                          setDragOverTarget((prev) =>
+                            prev?.pageId === page.id && prev?.blockId === block.id
+                              ? prev
+                              : { pageId: page.id, blockId: block.id }
+                          );
                         }}
-                        onDragLeave={() => {
-                          if (dragOverTarget?.blockId === block.id) setDragOverTarget(null);
+                        onDragLeave={(e) => {
+                          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                          setDragOverTarget((prev) =>
+                            prev?.pageId === page.id && prev?.blockId === block.id ? null : prev
+                          );
                         }}
                         onDrop={(e) => {
                           e.preventDefault();
-                          const zone = dragOverTarget?.zone || 'after';
-                          handleDropOnBlock(page.id, block.id, zone);
+                          e.stopPropagation();
+                          handleDropOnBlock(page.id, block.id);
+                        }}
+                        onDragEnd={() => {
+                          setDragInfo(null);
+                          setDragOverTarget(null);
                         }}
                         onClick={(e) => {
                           e.stopPropagation();
+                          if (selectedTextBlockRef?.blockId !== block.id) {
+                            savedSelectionRef.current = null;
+                            interactingWithToolbarRef.current = false;
+                            setHasTextSelection(false);
+                          }
                           setSelectedBlockRef({ pageId: page.id, blockId: block.id });
                           if (block.type === 'chart') {
                             setSelectedChartBlockRef({ pageId: page.id, blockId: block.id });
@@ -1807,26 +1999,63 @@ export const ReportStudioView: React.FC = () => {
                           height: '100%',
                           position: 'relative',
                           borderRadius: theme.cardRadius,
-                          outline: isSelectedAny
-                            ? '2px solid #2563eb'
-                            : isDropTarget
-                              ? '2px dashed #059669'
-                              : isHovered
-                                ? '1.5px solid rgba(37, 99, 235, 0.35)'
-                                : '1px solid transparent',
-                          boxShadow:
-                            isDropTarget && dragOverTarget?.zone === 'side'
-                              ? 'inset -8px 0 0 0 #10b981'
-                              : isDropTarget && dragOverTarget?.zone === 'before'
-                                ? 'inset 0 6px 0 0 #0284c7'
-                                : isDropTarget
-                                  ? 'inset 0 -6px 0 0 #0284c7'
-                                  : undefined,
-                          transition: 'outline-color 0.14s ease',
+                          opacity: isDraggingSelf ? 0.45 : 1,
+                          outline: isDropTarget
+                            ? '2.5px dashed #0284c7'
+                            : isDraggingSelf
+                              ? '2px dashed #64748b'
+                              : isSelectedAny
+                                ? '2px solid #2563eb'
+                                : isHovered
+                                  ? '1.5px solid rgba(37, 99, 235, 0.35)'
+                                  : '1px solid transparent',
+                          boxShadow: isDropTarget ? '0 0 0 4px rgba(2, 132, 199, 0.18)' : undefined,
+                          transition: 'outline-color 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease',
                           minWidth: 0,
                           cursor: isEditingThisText ? 'text' : 'pointer'
                         }}
                       >
+                        {/* Swap Target Overlay Indicator (Excluded from exports) */}
+                        {isDropTarget && (
+                          <div
+                            data-report-ui-chrome="true"
+                            style={{
+                              position: 'absolute',
+                              inset: 0,
+                              zIndex: 30,
+                              borderRadius: theme.cardRadius,
+                              background: 'rgba(2, 132, 199, 0.08)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              pointerEvents: 'none',
+                              padding: '8px'
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                padding: '6px 12px',
+                                borderRadius: '999px',
+                                background: '#0284c7',
+                                color: '#ffffff',
+                                fontSize: '12px',
+                                fontWeight: 800,
+                                boxShadow: '0 8px 20px rgba(2, 132, 199, 0.35)',
+                                textAlign: 'center'
+                              }}
+                            >
+                              <ArrowLeftRight size={14} />
+                              <span>
+                                {dragInfo?.sourcePageId !== page.id
+                                  ? 'ปล่อยเพื่อสลับข้ามหน้าและปรับขนาดตามตำแหน่งเดิม'
+                                  : 'ปล่อยเพื่อสลับตำแหน่งและขนาด (คง Layout เดิม)'}
+                              </span>
+                            </div>
+                          </div>
+                        )}
                         {/* Hover / Selected Block Floating Action Mini-Bar (Excluded from exports) */}
                         {(isSelectedAny || isHovered) && (
                           <div
@@ -1849,7 +2078,7 @@ export const ReportStudioView: React.FC = () => {
                               boxShadow: '0 6px 16px rgba(15,23,42,0.28)'
                             }}
                           >
-                            <span style={{ cursor: 'grab', display: 'inline-flex', alignItems: 'center', paddingRight: '3px' }} title="ลากเพื่อย้าย Zone">
+                            <span style={{ cursor: 'grab', display: 'inline-flex', alignItems: 'center', paddingRight: '3px' }} title="ลากไปวางบนบล็อกอื่นเพื่อสลับตำแหน่งและขนาด (คง Layout เดิม)">
                               <GripVertical size={13} />
                             </span>
 
@@ -1990,6 +2219,13 @@ export const ReportStudioView: React.FC = () => {
                                 if (nextHtml !== block.htmlContent) {
                                   updateBlock(page.id, block.id, (b) => ({ ...b, htmlContent: nextHtml }));
                                 }
+                                const nextTarget = e.relatedTarget as HTMLElement | null;
+                                if (
+                                  interactingWithToolbarRef.current ||
+                                  (nextTarget && nextTarget.closest('[data-report-ui-chrome="true"]'))
+                                ) {
+                                  return;
+                                }
                                 setEditingTextBlockId((prev) => (prev === block.id ? null : prev));
                               }}
                               style={{
@@ -1999,9 +2235,8 @@ export const ReportStudioView: React.FC = () => {
                                   (block.type === 'header' ? theme.headingFont : theme.bodyFont),
                                 fontSize: `${block.textStyle?.fontSize || (block.type === 'header' ? 21 : 15)}px`,
                                 color:
-                                  block.type === 'header'
-                                    ? theme.headerTextColor
-                                    : block.textStyle?.color || '#0f172a',
+                                  block.textStyle?.color ||
+                                  (block.type === 'header' ? theme.headerTextColor : '#0f172a'),
                                 fontWeight: block.textStyle?.bold ? 700 : 400,
                                 fontStyle: block.textStyle?.italic ? 'italic' : 'normal',
                                 textDecoration: block.textStyle?.underline ? 'underline' : 'none',
@@ -2015,7 +2250,7 @@ export const ReportStudioView: React.FC = () => {
                         )}
 
                         {block.type === 'kpi-row' && block.kpis && (
-                          <ThemedKpiRow kpis={block.kpis} theme={theme} />
+                          <ThemedKpiRow kpis={block.kpis} theme={theme} colSpan={block.colSpan} />
                         )}
 
                         {block.type === 'chart' && block.chartConfig && (
@@ -2027,7 +2262,7 @@ export const ReportStudioView: React.FC = () => {
                           >
                             <AnimatedReportChart
                               config={block.chartConfig}
-                              heightPx={block.heightPx || 360}
+                              heightPx={block.heightPx ? Math.max(220, block.heightPx) : 360}
                               fontFamily={theme.bodyFont}
                               cardBorder={theme.cardBorder}
                               cardRadius={theme.cardRadius}
@@ -2063,6 +2298,7 @@ export const ReportStudioView: React.FC = () => {
                         {/* MANUAL RESIZE HANDLES: Right Edge (Width), Bottom Edge (Height), Corner (Both) */}
                         <div
                           data-report-ui-chrome="true"
+                          draggable={false}
                           onMouseDown={(e) => startManualResize(e, page.id, block, 'width')}
                           title="ลากขอบขวาเพื่อปรับความกว้าง Zone แบบ Manual"
                           style={{
@@ -2078,6 +2314,7 @@ export const ReportStudioView: React.FC = () => {
                         />
                         <div
                           data-report-ui-chrome="true"
+                          draggable={false}
                           onMouseDown={(e) => startManualResize(e, page.id, block, 'height')}
                           title="ลากขอบล่างเพื่อปรับความสูง Zone แบบ Manual"
                           style={{
@@ -2093,6 +2330,7 @@ export const ReportStudioView: React.FC = () => {
                         />
                         <div
                           data-report-ui-chrome="true"
+                          draggable={false}
                           onMouseDown={(e) => startManualResize(e, page.id, block, 'both')}
                           title="ลากมุมขวาล่างเพื่อขยาย-หดทั้งกว้างและสูง"
                           style={{

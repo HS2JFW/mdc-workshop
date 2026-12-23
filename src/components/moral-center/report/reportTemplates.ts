@@ -386,6 +386,104 @@ export function getTemplateThemeSpec(templateId?: ReportTemplateId): ReportTempl
   return getTemplateMeta(templateId).theme;
 }
 
+export interface BlockSwapEndpoint {
+  pageId: string;
+  blockId: string;
+}
+
+export interface BlockSwapMeasuredHeights {
+  sourceHeightPx?: number;
+  targetHeightPx?: number;
+}
+
+/**
+ * สลับบล็อก A ↔ B ในตำแหน่งเดิมพร้อมสลับขนาดช่อง (colSpan และ heightPx) ตาม Layout ต้นทางของแต่ละช่อง
+ * รองรับทั้งการสลับภายในหน้าเดียวกันและข้ามหน้า/ข้ามสไลด์
+ */
+export function swapReportBlocksInDocument(
+  doc: ReportDocument,
+  source: BlockSwapEndpoint,
+  target: BlockSwapEndpoint,
+  measuredHeights?: BlockSwapMeasuredHeights
+): { nextDoc: ReportDocument; swapped: boolean; crossPage: boolean } {
+  if (source.pageId === target.pageId && source.blockId === target.blockId) {
+    return { nextDoc: doc, swapped: false, crossPage: false };
+  }
+
+  const nextDoc = JSON.parse(JSON.stringify(doc)) as ReportDocument;
+  const sourcePage = nextDoc.pages.find((p) => p.id === source.pageId);
+  const targetPage = nextDoc.pages.find((p) => p.id === target.pageId);
+  if (!sourcePage || !targetPage) {
+    return { nextDoc: doc, swapped: false, crossPage: false };
+  }
+
+  const sourceIdx = sourcePage.blocks.findIndex((b) => b.id === source.blockId);
+  const targetIdx = targetPage.blocks.findIndex((b) => b.id === target.blockId);
+  if (sourceIdx < 0 || targetIdx < 0 || (sourcePage === targetPage && sourceIdx === targetIdx)) {
+    return { nextDoc: doc, swapped: false, crossPage: false };
+  }
+
+  const blockA = sourcePage.blocks[sourceIdx];
+  const blockB = targetPage.blocks[targetIdx];
+
+  const normalizeSpan = (span?: number) => Math.max(3, Math.min(12, span || 12));
+  const clampHeight = (h?: number) =>
+    typeof h === 'number' && Number.isFinite(h) && h > 0
+      ? Math.max(80, Math.min(760, Math.round(h)))
+      : undefined;
+
+  const slotAColSpan = normalizeSpan(blockA.colSpan);
+  const slotBColSpan = normalizeSpan(blockB.colSpan);
+  const explicitA = clampHeight(blockA.heightPx);
+  const explicitB = clampHeight(blockB.heightPx);
+  const measuredA = clampHeight(measuredHeights?.sourceHeightPx);
+  const measuredB = clampHeight(measuredHeights?.targetHeightPx);
+
+  let nextHeightForA: number | undefined;
+  let nextHeightForB: number | undefined;
+
+  if (explicitA !== undefined && explicitB !== undefined) {
+    nextHeightForA = explicitB;
+    nextHeightForB = explicitA;
+  } else if (explicitA === undefined && explicitB === undefined) {
+    if (measuredA !== undefined && measuredB !== undefined && Math.abs(measuredA - measuredB) > 8) {
+      nextHeightForA = measuredB;
+      nextHeightForB = measuredA;
+    } else {
+      nextHeightForA = undefined;
+      nextHeightForB = undefined;
+    }
+  } else {
+    const slotAHeight = explicitA ?? measuredA;
+    const slotBHeight = explicitB ?? measuredB;
+    nextHeightForA = slotBHeight;
+    nextHeightForB = slotAHeight;
+  }
+
+  const updatedA: ReportBlock = {
+    ...blockA,
+    colSpan: slotBColSpan,
+    heightPx: nextHeightForA
+  };
+  const updatedB: ReportBlock = {
+    ...blockB,
+    colSpan: slotAColSpan,
+    heightPx: nextHeightForB
+  };
+
+  if (updatedA.chartConfig) {
+    updatedA.chartConfig.animation.replayNonce = (updatedA.chartConfig.animation?.replayNonce || 0) + 1;
+  }
+  if (updatedB.chartConfig) {
+    updatedB.chartConfig.animation.replayNonce = (updatedB.chartConfig.animation?.replayNonce || 0) + 1;
+  }
+
+  sourcePage.blocks[sourceIdx] = updatedB;
+  targetPage.blocks[targetIdx] = updatedA;
+
+  return { nextDoc, swapped: true, crossPage: source.pageId !== target.pageId };
+}
+
 /**
  * คำนวณ CSS gridTemplateRows ให้แถวที่มีกราฟ/ตาราง/กล่องหลักขยายยืดเต็มความสูงของหน้ากระดาษ/สไลด์อัตโนมัติ
  */
@@ -417,18 +515,19 @@ export function computeFullCanvasGridRows(blocks: ReportBlock[]): string {
       const manualMaxH = r.reduce((m, b) => Math.max(m, b.heightPx || 0), 0);
 
       if (hasChart) {
-        const minH = Math.max(250, manualMaxH || 300);
+        const minH = manualMaxH > 0 ? Math.max(220, manualMaxH) : 300;
         return `minmax(${minH}px, 1fr)`;
       }
       if (hasTable) {
-        return `minmax(${Math.max(200, manualMaxH || 220)}px, 1fr)`;
+        const minH = manualMaxH > 0 ? Math.max(160, manualMaxH) : 220;
+        return `minmax(${minH}px, 1fr)`;
       }
       // If a slide/page has no chart/table (e.g. Cover Slide or Narrative Slide), let the last non-header row fill remaining vertical space
       if (!hasChartOrTableRow && !onlyHeaderOrKpi && rIdx === rows.length - 1) {
         return `minmax(${Math.max(140, manualMaxH || 160)}px, 1fr)`;
       }
       if (onlyHeaderOrKpi) {
-        return 'auto';
+        return manualMaxH > 0 ? `minmax(${manualMaxH}px, auto)` : 'auto';
       }
       return manualMaxH > 0 ? `minmax(${manualMaxH}px, auto)` : 'auto';
     })
@@ -490,8 +589,10 @@ export const CHART_ANIMATION_PRESETS: AnimationPresetMeta[] = [
 
 function stripInlineHeaderColors(html?: string): string | undefined {
   if (!html) return html;
-  // Remove hardcoded inline text colors inside headers so dark/light theme headers always keep high contrast
-  return html.replace(/color\s*:\s*[^;"']+;?/gi, '');
+  // Remove hardcoded inline text colors (without touching background-color / border-color) so dark/light theme headers always keep high contrast
+  return html
+    .replace(/(^|[;\s"'])color\s*:\s*[^;"']+;?/gi, '$1')
+    .replace(/\scolor\s*=\s*["'][^"']*["']/gi, '');
 }
 
 function styleBlockForTheme(

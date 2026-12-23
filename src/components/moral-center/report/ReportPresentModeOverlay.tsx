@@ -192,8 +192,8 @@ export const ReportPresentModeOverlay: React.FC<ReportPresentModeOverlayProps> =
         style={{ flex: 1, overflow: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}
       >
         <style>{`
-          .mdc-dark-header, .mdc-dark-header * { color: #ffffff !important; }
-          .mdc-dark-header p, .mdc-dark-header small { color: rgba(255,255,255,0.88) !important; }
+          .mdc-dark-header { color: #ffffff; }
+          .mdc-dark-header h1, .mdc-dark-header h2, .mdc-dark-header h3, .mdc-dark-header p, .mdc-dark-header small, .mdc-dark-header li, .mdc-dark-header div { color: inherit; }
         `}</style>
         <div
           key={`${activePage.id}-${replayNonce}`}
@@ -265,9 +265,8 @@ export const ReportPresentModeOverlay: React.FC<ReportPresentModeOverlayProps> =
                           (block.type === 'header' ? theme.headingFont : theme.bodyFont),
                         fontSize: `${block.textStyle?.fontSize || (block.type === 'header' ? 21 : 15)}px`,
                         color:
-                          block.type === 'header'
-                            ? theme.headerTextColor
-                            : block.textStyle?.color || '#0f172a',
+                          block.textStyle?.color ||
+                          (block.type === 'header' ? theme.headerTextColor : '#0f172a'),
                         fontWeight: block.textStyle?.bold ? 700 : 400,
                         fontStyle: block.textStyle?.italic ? 'italic' : 'normal',
                         textDecoration: block.textStyle?.underline ? 'underline' : 'none',
@@ -280,7 +279,7 @@ export const ReportPresentModeOverlay: React.FC<ReportPresentModeOverlayProps> =
                 )}
 
                 {block.type === 'kpi-row' && block.kpis && (
-                  <ThemedKpiRow kpis={block.kpis} theme={theme} />
+                  <ThemedKpiRow kpis={block.kpis} theme={theme} colSpan={block.colSpan} />
                 )}
 
                 {block.type === 'chart' && block.chartConfig && (
@@ -292,7 +291,7 @@ export const ReportPresentModeOverlay: React.FC<ReportPresentModeOverlayProps> =
                         replayNonce
                       }
                     }}
-                    heightPx={block.heightPx || 380}
+                    heightPx={block.heightPx ? Math.max(220, block.heightPx) : 380}
                     hideChrome={true}
                     fontFamily={theme.bodyFont}
                     cardBorder={theme.cardBorder}

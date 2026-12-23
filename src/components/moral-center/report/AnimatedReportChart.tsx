@@ -165,7 +165,10 @@ export const AnimatedReportChart: React.FC<AnimatedReportChartProps> = ({
 
   const animEnabled = animation.preset !== 'none' && animation.durationMs > 0;
   const chartMountKey = `${config.chartType}-${animation.preset}-${animation.durationMs}-${animation.staggerMs}-${animation.replayNonce || 0}`;
-  const chartBodyHeight = Math.max(210, heightPx - (legend.show && (legend.position === 'top' || legend.position === 'bottom') ? 130 : 84));
+  const chartBodyHeight = Math.max(
+    heightPx < 300 ? 130 : 210,
+    heightPx - (legend.show && (legend.position === 'top' || legend.position === 'bottom') ? 130 : 84)
+  );
 
   const formatNum = (val: any) => {
     const num = Number(val);
