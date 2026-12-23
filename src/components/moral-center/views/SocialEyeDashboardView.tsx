@@ -4,9 +4,7 @@ import {
   ExternalLink,
   RefreshCw,
   Maximize2,
-  Minimize2,
-  Radio,
-  Settings
+  Minimize2
 } from 'lucide-react';
 import { useMoralTheme } from '../utils/moralThemeManager';
 import { MdcTopSearchBar } from '../components/MdcTopSearchBar';
@@ -15,8 +13,6 @@ import {
   applyDomLanguageTranslationToRoot
 } from '../utils/moralLanguageTranslator';
 import {
-  isAdminAuthenticated,
-  getCurrentUserProfile,
   onAdminAuthChange,
   onUserProfileChange
 } from '../utils/adminAuthService';
@@ -29,19 +25,13 @@ export interface SocialEyeDashboardViewProps {
 const SOCIAL_EYE_EMBED_URL = '/socialeye/?embed=app';
 const SOCIAL_EYE_STANDALONE_URL = '/socialeye/';
 
-export const SocialEyeDashboardView: React.FC<SocialEyeDashboardViewProps> = ({
-  onOpenSocialEyeSettings
-}) => {
+export const SocialEyeDashboardView: React.FC<SocialEyeDashboardViewProps> = () => {
   const { isThaiModern, isFamily } = useMoralTheme();
   const { language } = useMoralLanguage();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [iframeKey, setIframeKey] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
-  const [isAdmin, setIsAdmin] = useState<boolean>(() => {
-    const p = getCurrentUserProfile();
-    return Boolean(p.isAdmin && p.role === 'admin' && isAdminAuthenticated());
-  });
 
   const pageBg = isFamily ? '#fffaf5' : isThaiModern ? '#faf8f5' : '#f1f5f9';
   const borderColor = isThaiModern ? '#e7dfd3' : '#e2e8f0';
@@ -71,8 +61,6 @@ export const SocialEyeDashboardView: React.FC<SocialEyeDashboardViewProps> = ({
 
   useEffect(() => {
     const updateAuth = () => {
-      const p = getCurrentUserProfile();
-      setIsAdmin(Boolean(p.isAdmin && p.role === 'admin' && isAdminAuthenticated()));
       notifyIframeAuthSync();
     };
     const unsubAuth = onAdminAuthChange(updateAuth);
@@ -169,54 +157,10 @@ export const SocialEyeDashboardView: React.FC<SocialEyeDashboardViewProps> = ({
             >
               SocialEye — ระบบติดตามดัชนีคุณธรรม 5 ด้านจากสื่อออนไลน์
             </span>
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '2px 9px',
-                borderRadius: '999px',
-                fontSize: '11px',
-                fontWeight: 700,
-                backgroundColor: '#ecfdf5',
-                color: '#047857',
-                border: '1px solid #a7f3d0',
-                whiteSpace: 'nowrap'
-              }}
-            >
-              <Radio size={11} />
-              Integrated
-            </span>
           </div>
         }
         rightExtra={
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-            {isAdmin && onOpenSocialEyeSettings && (
-              <button
-                type="button"
-                onClick={onOpenSocialEyeSettings}
-                title="เปิดหน้าตั้งค่า Social Eye ในเมนูตั้งค่าระบบหลัก"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  padding: '6px 11px',
-                  borderRadius: '8px',
-                  border: '1px solid #bae6fd',
-                  backgroundColor: '#f0f9ff',
-                  color: '#0369a1',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  fontFamily: "'Kanit', sans-serif",
-                  whiteSpace: 'nowrap'
-                }}
-              >
-                <Settings size={13} />
-                ตั้งค่า Social Eye
-              </button>
-            )}
-
             <button
               type="button"
               onClick={handleReload}
