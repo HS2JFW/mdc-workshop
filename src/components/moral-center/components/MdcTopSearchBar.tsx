@@ -13,6 +13,26 @@ import {
   type UserProfile
 } from '../utils/adminAuthService';
 import { AdminProfileDropdownMenu } from './AdminProfileDropdownMenu';
+import {
+  fetchGeneratedDashboardsFromApi,
+  onGeneratedDashboardsUpdated,
+  type GeneratedDashboardRecord
+} from '../data/aiDashboardGeneratorService';
+import {
+  fetchGeneratedSynergyDashboardsFromApi,
+  onGeneratedSynergyDashboardsUpdated,
+  type GeneratedSynergyDashboardRecord
+} from '../data/aiSynergyDashboardGeneratorService';
+import { fetchMdcCoreTopicsFromApi } from '../data/dataCleansingService';
+
+export interface MdcTopBarTabItem {
+  id: string;
+  label: string;
+  accentColor?: string;
+  badge?: string | number;
+  badgeTone?: 'default' | 'danger';
+  icon?: React.ReactNode;
+}
 
 export interface MdcTopSearchBarProps {
   onExportPdf?: () => void | Promise<void>;
@@ -23,13 +43,19 @@ export interface MdcTopSearchBarProps {
   defaultSubtitle?: string;
   activePillar?: 'policy-1-1' | 'policy-1-2' | 'policy-moral-credit' | 'policy-moral-lecturers' | string;
   onNavigatePillar?: (pageId: string) => void;
+  leftContent?: React.ReactNode;
+  tabs?: MdcTopBarTabItem[];
+  activeTabId?: string;
+  onSelectTab?: (tabId: string) => void;
+  rightExtra?: React.ReactNode;
 }
 
 const PILLAR_NAV_ITEMS = [
   { id: 'policy-1-1', label: 'ดัชนีคุณธรรม' },
   { id: 'policy-1-2', label: 'ทุนชีวิต' },
   { id: 'policy-moral-credit', label: 'Moral Credit' },
-  { id: 'policy-moral-lecturers', label: 'วิทยากรคุณธรรม' }
+  { id: 'policy-moral-lecturers', label: 'วิทยากรคุณธรรม' },
+  { id: 'policy-nlp-sentiment', label: 'สัญญาณสังคม (NLP)' }
 ];
 
 export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
@@ -40,12 +66,18 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
   defaultTitle = 'ศูนย์ข้อมูลคุณธรรม (MDC Dashboard)',
   defaultSubtitle = 'แดชบอร์ดสรุปภาพรวมและตัวชี้วัดเชิงประจักษ์',
   activePillar,
-  onNavigatePillar
+  onNavigatePillar,
+  leftContent,
+  tabs,
+  activeTabId,
+  onSelectTab,
+  rightExtra
 }) => {
   const { language, setLanguage } = useMoralLanguage();
   const [isLangOpen, setIsLangOpen] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const langDropdownRef = useRef<HTMLDivElement | null>(null);
+  const loginBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const [isAdmin, setIsAdmin] = useState<boolean>(() => {
     const p = getCurrentUserProfile();
@@ -55,6 +87,78 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => isAccountLoggedIn());
   const [isDropdownOpen, setIsDropdownOpen] = useState<boolean>(false);
   const dropdownCloseTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const [generatedDashboards, setGeneratedDashboards] = useState<GeneratedDashboardRecord[]>([]);
+  const [publishedSynergies, setPublishedSynergies] = useState<GeneratedSynergyDashboardRecord[]>([]);
+  const [topicTitleOverrides, setTopicTitleOverrides] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!activePillar) return;
+    let mounted = true;
+    const loadDynamicMenus = async () => {
+      const [dashboards, topics, synergies] = await Promise.all([
+        fetchGeneratedDashboardsFromApi(),
+        fetchMdcCoreTopicsFromApi(),
+        fetchGeneratedSynergyDashboardsFromApi({ publishedOnly: true })
+      ]);
+      if (!mounted) return;
+      setGeneratedDashboards(dashboards);
+      setPublishedSynergies(synergies.filter((s) => Boolean(s.dashboardSpec)));
+      const map: Record<string, string> = {};
+      for (const t of topics) {
+        if (t?.id && t?.title) map[t.id] = t.title;
+      }
+      setTopicTitleOverrides(map);
+    };
+    loadDynamicMenus();
+    const unsub = onGeneratedDashboardsUpdated(loadDynamicMenus);
+    const unsubSyn = onGeneratedSynergyDashboardsUpdated(loadDynamicMenus);
+    return () => {
+      mounted = false;
+      unsub();
+      unsubSyn();
+    };
+  }, [activePillar]);
+
+  const dynamicPillarNavItems = React.useMemo(() => {
+    const builtInIdMap: Record<string, string> = {
+      'policy-1-1': 'moral-index',
+      'policy-1-2': 'life-capital',
+      'policy-moral-credit': 'moral-credit',
+      'policy-moral-lecturers': 'moral-lecturers'
+    };
+    const systemDomainIds = new Set(Object.values(builtInIdMap));
+    const baseItems = PILLAR_NAV_ITEMS.map((item) => {
+      const domainKey = builtInIdMap[item.id];
+      return {
+        id: item.id,
+        label: (domainKey && topicTitleOverrides[domainKey]) || item.label,
+        accentColor: '#2563eb'
+      };
+    });
+
+    const customById = new Map<string, { id: string; label: string; accentColor: string }>();
+    for (const d of generatedDashboards) {
+      if (!d.isSystemTopic && d.topicId && d.dashboardSpec && !systemDomainIds.has(d.topicId)) {
+        customById.set(d.topicId, {
+          id: `custom-dashboard:${d.topicId}`,
+          label: topicTitleOverrides[d.topicId] || d.topicTitle,
+          accentColor: d.topicColor || '#2563eb'
+        });
+      }
+    }
+    // Also surface custom MDC domains that have at least one published Synergy dashboard even if Overview wasn't generated yet
+    for (const s of publishedSynergies) {
+      if (s.domainId && !systemDomainIds.has(s.domainId) && !customById.has(s.domainId)) {
+        customById.set(s.domainId, {
+          id: `custom-dashboard:${s.domainId}`,
+          label: topicTitleOverrides[s.domainId] || s.domainTitle || s.domainId,
+          accentColor: s.accentColor || '#059669'
+        });
+      }
+    }
+
+    return [...baseItems, ...Array.from(customById.values())];
+  }, [generatedDashboards, publishedSynergies, topicTitleOverrides]);
 
   const handleDropdownMouseEnter = () => {
     if (dropdownCloseTimerRef.current) {
@@ -143,6 +247,7 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
     <header
       className={`mdc-top-search-row ${className} no-print`}
       data-export-ignore="true"
+      data-report-ui-chrome="true"
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -155,20 +260,100 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
         ...style
       }}
     >
-      {/* Left Side: Submenu as text lined up horizontally (แสดงเฉพาะ 4 หน้าที่ระบุ) */}
-      {activePillar && (
+      {/* Left Side: Page-specific Tabs > Custom Left Content > Analytics Pillar Nav */}
+      {tabs && tabs.length > 0 ? (
+        <nav
+          className="mdc-top-pillar-nav"
+          style={{
+            flex: '1 1 auto',
+            minWidth: 0,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '18px',
+            marginRight: 'auto',
+            flexWrap: 'wrap'
+          }}
+          aria-label={defaultTitle}
+        >
+          {tabs.map((tab) => {
+            const isActive = activeTabId === tab.id;
+            const accent = tab.accentColor || '#2563eb';
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onSelectTab?.(tab.id)}
+                className={`mdc-top-pillar-link ${isActive ? 'active' : ''}`}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: '6px 4px',
+                  fontFamily: "'Kanit', sans-serif",
+                  fontSize: '14.5px',
+                  fontWeight: isActive ? 800 : 500,
+                  color: isActive ? accent : '#64748b',
+                  cursor: 'pointer',
+                  position: 'relative',
+                  transition: 'color 0.18s ease',
+                  borderBottom: isActive ? `2.5px solid ${accent}` : '2.5px solid transparent',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  whiteSpace: 'nowrap'
+                }}
+                onMouseEnter={(e) => {
+                  if (!isActive) e.currentTarget.style.color = '#1e293b';
+                }}
+                onMouseLeave={(e) => {
+                  if (!isActive) e.currentTarget.style.color = '#64748b';
+                }}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+                {tab.badge !== undefined && tab.badge !== null && tab.badge !== '' && (
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      padding: '1px 7px',
+                      borderRadius: '999px',
+                      backgroundColor: tab.badgeTone === 'danger' ? '#dc2626' : isActive ? `${accent}1a` : '#f1f5f9',
+                      color: tab.badgeTone === 'danger' ? '#ffffff' : isActive ? accent : '#475569'
+                    }}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      ) : leftContent ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            flex: '1 1 auto',
+            minWidth: 0,
+            flexWrap: 'wrap'
+          }}
+        >
+          {leftContent}
+        </div>
+      ) : activePillar ? (
         <nav
           className="mdc-top-pillar-nav"
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '24px',
+            gap: '22px',
             marginRight: 'auto',
             flexWrap: 'wrap'
           }}
-          aria-label="เมนูย่อย 4 มิติคุณธรรม"
+          aria-label="เมนูย่อยส่วนวิเคราะห์"
         >
-          {PILLAR_NAV_ITEMS.map((item) => {
+          {dynamicPillarNavItems.map((item) => {
             const isActive = activePillar === item.id;
             return (
               <button
@@ -194,7 +379,7 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
                   cursor: 'pointer',
                   position: 'relative',
                   transition: 'color 0.18s ease',
-                  borderBottom: isActive ? '2.5px solid #2563eb' : '2.5px solid transparent'
+                  borderBottom: isActive ? `2.5px solid ${item.accentColor || '#2563eb'}` : '2.5px solid transparent'
                 }}
                 onMouseEnter={(e) => {
                   if (!isActive) e.currentTarget.style.color = '#1e293b';
@@ -208,9 +393,9 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
             );
           })}
         </nav>
-      )}
+      ) : null}
 
-      {/* Right Side Actions Cluster: Language Dropdown -> Export -> Login (Far Right) */}
+      {/* Right Side Actions Cluster: Optional Extra -> Language Dropdown -> Login/Profile (Far Right) */}
       <div
         className="mdc-top-actions"
         style={{
@@ -218,9 +403,11 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
           display: 'flex',
           alignItems: 'center',
           gap: '10px',
-          flexWrap: 'wrap'
+          flexWrap: 'wrap',
+          flexShrink: 0
         }}
       >
+        {rightExtra}
         {/* 1. Dropdown list เปลี่ยนภาษา */}
         <div ref={langDropdownRef} style={{ position: 'relative' }}>
           <button
@@ -358,34 +545,7 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
           )}
         </div>
 
-        {/* 2. Export รายงาน PDF */}
-        <button
-          type="button"
-          className="mdc-export-btn"
-          onClick={handleExport}
-          disabled={isExporting}
-          title="Export เอกสารรายงานสรุปเป็น PDF"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            background: '#ffffff',
-            color: '#334155',
-            border: '1.5px solid #cbd5e1',
-            borderRadius: '20px',
-            padding: '6px 14px',
-            fontFamily: "'Kanit', sans-serif",
-            fontSize: '13px',
-            fontWeight: 700,
-            cursor: isExporting ? 'not-allowed' : 'pointer',
-            transition: 'all 0.2s ease'
-          }}
-        >
-          {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-          <span>{isExporting ? 'กำลังส่งออก...' : 'Export (PDF)'}</span>
-        </button>
-
-        {/* 3. การเข้าระบบ / ข้อมูลบัญชีผู้ใช้งาน */}
+        {/* 2. การเข้าระบบ / ข้อมูลบัญชีผู้ใช้งาน (ปุ่ม Export ด้านบนถูกย้ายไปจัดการในเมนู รายงาน) */}
         {!isLoggedIn ? (
           <button
             type="button"
@@ -422,6 +582,7 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
             onMouseLeave={handleDropdownMouseLeave}
           >
             <button
+              ref={loginBtnRef}
               type="button"
               className="mdc-login-btn"
               onClick={(e) => {
@@ -497,6 +658,7 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
               onOpenAdminLogin={handleLoginClick}
               position="below"
               align="right"
+              triggerRef={loginBtnRef}
             />
           </div>
         )}

@@ -14,7 +14,12 @@ import {
   type PublishedSynergyItem
 } from './publishedSynergyService';
 
-export type DomainId = 'moral-index' | 'life-capital' | 'moral-credit' | 'moral-lecturers';
+export type DomainId =
+  | 'moral-index'
+  | 'life-capital'
+  | 'moral-credit'
+  | 'moral-lecturers'
+  | (string & {});
 
 export interface SynergyInitiative {
   id: string; // e.g. 'syn_discipline_traffic'
@@ -32,12 +37,13 @@ export interface SynergyInitiative {
 }
 
 export interface DimensionTopicConfig {
-  id: string; // e.g. 'overview', 'discipline', 'sufficiency', ...
+  id: string; // e.g. 'overview', 'discipline', 'sufficiency', 'dim_123456'
   title: string;
   iconName: string;
   color: string;
   description: string;
   initiatives: SynergyInitiative[];
+  isCustom?: boolean;
 }
 
 export interface HierarchicalDomainConfig {
@@ -60,6 +66,8 @@ export interface ResolvedDatasetMeta {
   columnCount: number;
   description: string;
   isExternal: boolean;
+  columns?: string[];
+  isReadyForSynergy?: boolean;
 }
 
 const STORAGE_HIERARCHICAL_REGISTRY_KEY = 'mdc_hierarchical_synergy_registry_v4';
@@ -86,21 +94,7 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         iconName: 'Layers',
         color: '#0284c7',
         description: 'ชุดข้อมูลภาพรวมคุณธรรม 5 มิติระดับประเทศ และการเชื่อมโยงภาพรวม',
-        initiatives: [
-          {
-            id: 'syn_moral_overview_national',
-            title: 'Synergy ภาพรวมคุณธรรม 5 มิติ x ตัวชี้วัดคุณภาพชีวิตประชากร',
-            domainId: 'moral-index',
-            dimensionId: 'overview',
-            targetPageId: 'policy-1-1',
-            description: 'วิเคราะห์ความเชื่อมโยงระหว่างระดับคุณธรรมภาพรวมกับสถิติเศรษฐกิจและสังคม',
-            internalTableIds: ['mdc_moral_regional_breakdown', 'mdc_moral_national_overview', 'mdc_moral_demographics'],
-            externalTableIds: ['ext_traffic_accidents_provincial', 'ext_bot_financial_literacy', 'ext_volunteer_stats'],
-            compatibilityScore: 92,
-            summaryHeadline: 'ความสัมพันธ์เชิงบวกระหว่างคุณธรรมภาพรวมกับความมั่นคงทางสังคมและเศรษฐกิจครัวเรือน',
-            lastSynergizedAt: '2026-11-05 14:30'
-          }
-        ]
+        initiatives: []
       },
       {
         id: 'discipline',
@@ -388,21 +382,7 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         iconName: 'Layers',
         color: '#ec4899',
         description: 'ภาพรวมทุนชีวิต 5 พลังระดับชาติและรายภูมิภาค',
-        initiatives: [
-          {
-            id: 'syn_lifecapital_overview',
-            title: 'Synergy ทุนชีวิต 5 พลัง x ดัชนีสุขภาวะเยาวชนระดับประเทศ',
-            domainId: 'life-capital',
-            dimensionId: 'overview',
-            targetPageId: 'policy-1-2',
-            description: 'บูรณาการข้อมูลทุนชีวิต 5 ด้านกับตัวชี้วัดความพร้อมในการดำเนินชีวิตของเด็กไทย',
-            internalTableIds: ['mdc_lifecapital_regional_breakdown', 'mdc_lifecapital_national_overview'],
-            externalTableIds: ['ext_vulnerable_households', 'ext_elderly_health_depression'],
-            compatibilityScore: 91,
-            summaryHeadline: 'ทุนชีวิตทั้ง 5 พลังช่วยสร้างภูมิคุ้มกันทางใจและลดความเสี่ยงต่อการหลุดออกจากระบบ',
-            lastSynergizedAt: '2026-11-06 14:10'
-          }
-        ]
+        initiatives: []
       },
       {
         id: 'self',
@@ -600,21 +580,7 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         iconName: 'Layers',
         color: '#f59e0b',
         description: 'ภาพรวมระบบ Moral Credit บัญชีสมาชิก 275 ราย และ 726 รายการบันทึกความดี',
-        initiatives: [
-          {
-            id: 'syn_credit_overview',
-            title: 'Synergy ภาพรวม Moral Credit x เครือข่ายจิตอาสาและการมีส่วนร่วม',
-            domainId: 'moral-credit',
-            dimensionId: 'overview',
-            targetPageId: 'policy-moral-credit',
-            description: 'ประเมินภาพรวมการเติบโตของสมาชิกเครดิตคุณธรรมและการขับเคลื่อนกิจกรรมในพื้นที่',
-            internalTableIds: ['moral_credit_members', 'moral_credit_raw_deeds'],
-            externalTableIds: ['ext_volunteer_stats', 'ext_bot_financial_literacy'],
-            compatibilityScore: 87,
-            summaryHeadline: 'ระบบเครดิตความดีกระตุ้นให้ประชาชนทำกิจกรรมสาธารณประโยชน์เพิ่มขึ้นเฉลี่ย 3.2 เท่า',
-            lastSynergizedAt: '2026-11-06 09:40'
-          }
-        ]
+        initiatives: []
       },
       {
         id: 'responsibility',
@@ -747,21 +713,7 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
         iconName: 'Layers',
         color: '#10b981',
         description: 'ทำเนียบวิทยากรทุกสาขา และการกระจายตัวรายจังหวัดใน 77 จังหวัด',
-        initiatives: [
-          {
-            id: 'syn_lecturers_overview',
-            title: 'Synergy ทำเนียบวิทยากร x ความต้องการวิทยากรรายภูมิภาค',
-            domainId: 'moral-lecturers',
-            dimensionId: 'overview',
-            targetPageId: 'policy-moral-lecturers',
-            description: 'วิเคราะห์การกระจายตัวของวิทยากรคุณธรรมเปรียบเทียบกับปัญหาเฉพาะพื้นที่ใน 77 จังหวัด',
-            internalTableIds: ['moral_lecturers_directory', 'moral_lecturers_provinces'],
-            externalTableIds: ['ext_traffic_accidents_provincial', 'ext_corruption_cpi'],
-            compatibilityScore: 88,
-            summaryHeadline: 'การจัดสรรวิทยากรตรงตามบริบทปัญหาในพื้นที่ช่วยเพิ่มประสิทธิผลของโครงการพัฒนาคุณธรรม 48%',
-            lastSynergizedAt: '2026-11-05 17:15'
-          }
-        ]
+        initiatives: []
       },
       {
         id: 'integrity',
@@ -880,31 +832,299 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
 // ----------------------------------------------------------------------------
 // 2. Storage & Persistence Logic
 // ----------------------------------------------------------------------------
+// Legacy seeded overview initiatives removed from "หัวข้อ Synergy" (preserves all user-created topics & sub-dimensions)
+const REMOVED_LEGACY_OVERVIEW_INITIATIVE_IDS = new Set([
+  'syn_moral_overview_national',
+  'syn_lifecapital_overview',
+  'syn_credit_overview',
+  'syn_lecturers_overview'
+]);
+
+function normalizeDomainOverviewSeparation(dom: HierarchicalDomainConfig): HierarchicalDomainConfig {
+  const existingDims = Array.isArray(dom.dimensions) ? dom.dimensions : [];
+  const overviewDim = existingDims.find((d) => d.id === 'overview');
+  const synergyTopicsDim = existingDims.find((d) => d.id === 'synergy_topics');
+  const otherDims = existingDims.filter((d) => d.id !== 'overview' && d.id !== 'synergy_topics');
+
+  // Preserve any user-created Synergy initiatives while filtering out the 4 legacy seeded overview items
+  const migratedFromOverview = (overviewDim?.initiatives || [])
+    .filter((init) => init && init.id && !REMOVED_LEGACY_OVERVIEW_INITIATIVE_IDS.has(init.id))
+    .map((init) => ({
+      ...init,
+      dimensionId: 'synergy_topics'
+    }));
+  const existingSynergyInits = (synergyTopicsDim?.initiatives || [])
+    .filter((init) => init && init.id && !REMOVED_LEGACY_OVERVIEW_INITIATIVE_IDS.has(init.id))
+    .map((init) => ({
+      ...init,
+      dimensionId: 'synergy_topics'
+    }));
+  const seenIds = new Set<string>();
+  const combinedSynergyInits: SynergyInitiative[] = [];
+  for (const init of [...existingSynergyInits, ...migratedFromOverview]) {
+    if (!init || !init.id || seenIds.has(init.id)) continue;
+    seenIds.add(init.id);
+    combinedSynergyInits.push(init);
+  }
+
+  const cleanOverviewDim: DimensionTopicConfig = {
+    id: 'overview',
+    title: 'ภาพรวม',
+    iconName: overviewDim?.iconName || 'Layers',
+    color: overviewDim?.color || dom.color || '#0284c7',
+    description: `ชุดข้อมูลศูนย์คุณธรรมและสร้าง Dashboard ภาพรวมของ ${dom.domainTitle}`,
+    initiatives: []
+  };
+
+  const cleanSynergyTopicsDim: DimensionTopicConfig = {
+    id: 'synergy_topics',
+    title: 'หัวข้อ Synergy',
+    iconName: 'Sparkles',
+    color: dom.color || '#059669',
+    description: `หัวข้อย่อยสำหรับบูรณาการ Synergy ข้อมูลของ ${dom.domainTitle} กับหน่วยงานภายนอก`,
+    initiatives: combinedSynergyInits
+  };
+
+  const customDims = otherDims.filter((d) => d.isCustom);
+  const builtInDims = otherDims.filter((d) => !d.isCustom);
+
+  return {
+    ...dom,
+    dimensions: [cleanOverviewDim, cleanSynergyTopicsDim, ...customDims, ...builtInDims]
+  };
+}
+
 export function getHierarchicalDomainConfigs(): HierarchicalDomainConfig[] {
-  if (typeof window === 'undefined') return DEFAULT_HIERARCHICAL_DOMAINS;
+  if (typeof window === 'undefined') {
+    return DEFAULT_HIERARCHICAL_DOMAINS.map(normalizeDomainOverviewSeparation);
+  }
 
   try {
     const raw = localStorage.getItem(STORAGE_HIERARCHICAL_REGISTRY_KEY);
-    if (!raw) return DEFAULT_HIERARCHICAL_DOMAINS;
+    if (!raw) return DEFAULT_HIERARCHICAL_DOMAINS.map(normalizeDomainOverviewSeparation);
     const parsed: HierarchicalDomainConfig[] = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_HIERARCHICAL_DOMAINS.map(normalizeDomainOverviewSeparation);
 
-    // Merge defaults
-    return DEFAULT_HIERARCHICAL_DOMAINS.map((defDomain) => {
+    const builtInIds = new Set(DEFAULT_HIERARCHICAL_DOMAINS.map((d) => d.domainId));
+
+    // Merge 4 built-in defaults (preserving user-added dimensions/initiatives and title overrides)
+    const mergedBuiltIn = DEFAULT_HIERARCHICAL_DOMAINS.map((defDomain) => {
       const savedDomain = parsed.find((p) => p.domainId === defDomain.domainId);
-      if (!savedDomain) return defDomain;
+      if (!savedDomain) return normalizeDomainOverviewSeparation(defDomain);
 
-      return {
+      const defDimIds = new Set(defDomain.dimensions.map((d) => d.id));
+      const mergedDims = defDomain.dimensions.map((defDim) => {
+        const savedDim = savedDomain.dimensions.find((s) => s.id === defDim.id);
+        return savedDim ? { ...defDim, ...savedDim } : defDim;
+      });
+      const extraDims = (savedDomain.dimensions || []).filter((s) => s && s.id && !defDimIds.has(s.id));
+
+      return normalizeDomainOverviewSeparation({
         ...defDomain,
-        dimensions: defDomain.dimensions.map((defDim) => {
-          const savedDim = savedDomain.dimensions.find((s) => s.id === defDim.id);
-          return savedDim ? { ...defDim, ...savedDim } : defDim;
-        })
-      };
+        domainTitle: savedDomain.domainTitle || defDomain.domainTitle,
+        color: savedDomain.color || defDomain.color,
+        iconName: savedDomain.iconName || defDomain.iconName,
+        description: savedDomain.description || defDomain.description,
+        dimensions: [...mergedDims, ...extraDims]
+      });
     });
+
+    // Preserve dynamic custom MDC domains (e.g. ชุมชนคุณธรรม) synced from PostgreSQL mdc_core_topics
+    const customDomains = parsed
+      .filter((p) => p && p.domainId && !builtInIds.has(p.domainId))
+      .map((c) => normalizeDomainOverviewSeparation(c));
+
+    return [...mergedBuiltIn, ...customDomains];
   } catch (err) {
     console.warn('Failed to parse hierarchical configs from localStorage:', err);
-    return DEFAULT_HIERARCHICAL_DOMAINS;
+    return DEFAULT_HIERARCHICAL_DOMAINS.map(normalizeDomainOverviewSeparation);
   }
+}
+
+export interface SyncMdcTopicInput {
+  id: string;
+  title: string;
+  description?: string;
+  iconName?: string;
+  color?: string;
+  isSystem?: boolean;
+}
+
+export interface SyncSynergyDimensionInput {
+  id: string;
+  domainId: string;
+  title: string;
+  description?: string;
+  iconName?: string;
+  color?: string;
+}
+
+export function syncMdcTopicsAndInitiativesToRegistry(
+  mdcTopics: SyncMdcTopicInput[],
+  dbInitiatives: Array<any> = [],
+  dbDimensions: SyncSynergyDimensionInput[] = []
+): HierarchicalDomainConfig[] {
+  const current = getHierarchicalDomainConfigs();
+  const byId = new Map<string, HierarchicalDomainConfig>(
+    current.map((d) => [
+      d.domainId,
+      {
+        ...d,
+        dimensions: d.dimensions.map((dim) => ({
+          ...dim,
+          initiatives: [...(dim.initiatives || [])]
+        }))
+      }
+    ])
+  );
+
+  const builtInIds = new Set(DEFAULT_HIERARCHICAL_DOMAINS.map((d) => d.domainId));
+  const validTopicIds = new Set<string>([...builtInIds]);
+
+  // 1. Apply MDC Core Topics (built-in overrides + newly added custom topics like ชุมชนคุณธรรม)
+  for (const t of mdcTopics || []) {
+    if (!t || !t.id) continue;
+    validTopicIds.add(t.id);
+    const existing = byId.get(t.id);
+    if (existing) {
+      existing.domainTitle = t.title || existing.domainTitle;
+      if (t.color) existing.color = t.color;
+      if (t.iconName) existing.iconName = t.iconName;
+      if (t.description) existing.description = t.description;
+      if (!existing.dimensions.some((dim) => dim.id === 'overview')) {
+        existing.dimensions.unshift({
+          id: 'overview',
+          title: 'ภาพรวม',
+          iconName: 'Layers',
+          color: existing.color || '#0284c7',
+          description: `ชุดข้อมูลภาพรวมและหัวข้อ Synergy ภายใต้ ${existing.domainTitle}`,
+          initiatives: []
+        });
+      }
+    } else {
+      byId.set(t.id, {
+        domainId: t.id,
+        domainTitle: t.title || t.id,
+        pageId: `custom-dashboard:${t.id}`,
+        iconName: t.iconName || 'FolderKanban',
+        color: t.color || '#0891b2',
+        description:
+          t.description ||
+          `คลังข้อมูลและหัวข้อการ Synergy ภายใต้ "${t.title || t.id}" ของศูนย์คุณธรรม`,
+        dimensions: [
+          {
+            id: 'overview',
+            title: 'ภาพรวม',
+            iconName: 'Layers',
+            color: t.color || '#0891b2',
+            description: `หัวข้อการ Synergy ภายใต้ ${t.title || t.id}`,
+            initiatives: []
+          }
+        ]
+      });
+    }
+  }
+
+  // 1b. Hydrate persisted PostgreSQL synergy_dimensions (Custom Main Synergy Dimensions)
+  for (const dRow of dbDimensions || []) {
+    if (!dRow || !dRow.id || !dRow.domainId || !dRow.title) continue;
+    const dom = byId.get(dRow.domainId);
+    if (!dom) continue;
+    const existingDim = dom.dimensions.find((x) => x.id === dRow.id);
+    if (existingDim) {
+      existingDim.title = dRow.title;
+      if (dRow.description) existingDim.description = dRow.description;
+      if (dRow.iconName) existingDim.iconName = dRow.iconName;
+      if (dRow.color) existingDim.color = dRow.color;
+      existingDim.isCustom = true;
+    } else {
+      dom.dimensions.push({
+        id: dRow.id,
+        title: dRow.title,
+        iconName: dRow.iconName || 'Sparkles',
+        color: dRow.color || dom.color || '#0284c7',
+        description: dRow.description || `หัวข้อหลักสำหรับเชื่อมโยงและชี้ข้อมูล Synergy: ${dRow.title}`,
+        initiatives: [],
+        isCustom: true
+      });
+    }
+  }
+
+  // 2. Hydrate persisted PostgreSQL synergy_initiatives_registry rows
+  for (const row of dbInitiatives || []) {
+    if (!row || !row.id || !row.domainId) continue;
+    const dom = byId.get(row.domainId);
+    if (!dom) continue;
+    const rawDimId = row.dimensionId || 'synergy_topics';
+    const dimId = rawDimId === 'overview' ? 'synergy_topics' : rawDimId;
+    let dim = dom.dimensions.find((d) => d.id === dimId);
+    if (!dim) {
+      dim = dom.dimensions.find((d) => d.id === 'synergy_topics') || dom.dimensions[1] || dom.dimensions[0];
+    }
+    if (!dim) continue;
+
+    const internalIds: string[] = Array.isArray(row.internalTableIds)
+      ? row.internalTableIds.filter(Boolean)
+      : row.internalTableId
+        ? String(row.internalTableId)
+            .split(',')
+            .map((s: string) => s.trim())
+            .filter(Boolean)
+        : [];
+    const externalIds: string[] = Array.isArray(row.externalTableIds)
+      ? row.externalTableIds.filter(Boolean)
+      : row.externalTableId
+        ? String(row.externalTableId)
+            .split(',')
+            .map((s: string) => s.trim())
+            .filter(Boolean)
+        : [];
+
+    const existingInit = dim.initiatives.find((i) => i.id === row.id);
+    if (existingInit) {
+      existingInit.title = row.title || existingInit.title;
+      if (row.description) existingInit.description = row.description;
+      if (internalIds.length > 0 || row.internalTableIds !== undefined) {
+        existingInit.internalTableIds = internalIds;
+      }
+      if (externalIds.length > 0 || row.externalTableIds !== undefined) {
+        existingInit.externalTableIds = externalIds;
+      }
+      if (typeof row.compatibilityScore === 'number') {
+        existingInit.compatibilityScore = row.compatibilityScore;
+      }
+      existingInit.isPublishedToMain = Boolean(row.isPublishedToMain);
+      if (row.updatedAt) existingInit.lastSynergizedAt = row.updatedAt;
+    } else {
+      dim.initiatives.unshift({
+        id: row.id,
+        title: row.title || 'หัวข้อ Synergy',
+        domainId: row.domainId,
+        dimensionId: dim.id,
+        targetPageId: dom.pageId || `custom-dashboard:${dom.domainId}`,
+        description: row.description || `การบูรณาการข้อมูลภายใต้ ${dom.domainTitle}`,
+        internalTableIds: internalIds,
+        externalTableIds: externalIds,
+        compatibilityScore: Number(row.compatibilityScore || 0),
+        summaryHeadline: `การวิเคราะห์ Synergy หัวข้อ "${row.title || 'หัวข้อ Synergy'}"`,
+        lastSynergizedAt: row.updatedAt || row.createdAt || new Date().toISOString(),
+        isPublishedToMain: Boolean(row.isPublishedToMain)
+      });
+    }
+  }
+
+  // Keep built-in domains in canonical order + active custom domains
+  const orderedBuiltIn = DEFAULT_HIERARCHICAL_DOMAINS.map((d) => byId.get(d.domainId)!).filter(Boolean);
+  const orderedCustom: HierarchicalDomainConfig[] = [];
+  for (const [id, dom] of byId.entries()) {
+    if (!builtInIds.has(id) && validTopicIds.has(id)) {
+      orderedCustom.push(dom);
+    }
+  }
+
+  const nextConfigs = [...orderedBuiltIn, ...orderedCustom].map(normalizeDomainOverviewSeparation);
+  saveHierarchicalConfigs(nextConfigs);
+  return nextConfigs;
 }
 
 export function saveHierarchicalConfigs(configs: HierarchicalDomainConfig[]): void {
@@ -927,104 +1147,115 @@ export function onHierarchicalSynergyChange(callback: (configs: HierarchicalDoma
 }
 
 // ----------------------------------------------------------------------------
-// 3. Initiative Operations (Create, Delete, Add/Remove Table, Re-Synergy)
+// 3. Dimension & Initiative Operations (Create, Delete, Add/Remove Table, Re-Synergy)
 // ----------------------------------------------------------------------------
+export function createSynergyDimension(input: {
+  domainId: DomainId;
+  title: string;
+  description?: string;
+  iconName?: string;
+  color?: string;
+}): DimensionTopicConfig {
+  const configs = getHierarchicalDomainConfigs();
+  const domain = configs.find((d) => d.domainId === input.domainId);
+  if (!domain) throw new Error(`Domain ${input.domainId} not found`);
+
+  const cleanTitle = input.title.trim();
+  const dimId = `dim_${Date.now().toString().slice(-7)}`;
+  const newDim: DimensionTopicConfig = {
+    id: dimId,
+    title: cleanTitle,
+    iconName: input.iconName || 'Sparkles',
+    color: input.color || domain.color || '#0284c7',
+    description: input.description || `หัวข้อหลักสำหรับเชื่อมโยงและชี้ข้อมูล Synergy: ${cleanTitle}`,
+    initiatives: [],
+    isCustom: true
+  };
+
+  // Place newly created custom main topic right after 'overview' and 'synergy_topics'
+  const overviewAndSynergyCount = domain.dimensions.filter(
+    (d) => d.id === 'overview' || d.id === 'synergy_topics'
+  ).length;
+  domain.dimensions.splice(overviewAndSynergyCount, 0, newDim);
+  saveHierarchicalConfigs(configs.map(normalizeDomainOverviewSeparation));
+  return newDim;
+}
+
+export function deleteSynergyDimension(domainId: DomainId, dimensionId: string): string[] {
+  const configs = getHierarchicalDomainConfigs();
+  const domain = configs.find((d) => d.domainId === domainId);
+  if (!domain) return [];
+  const target = domain.dimensions.find((d) => d.id === dimensionId);
+  const removedInitiativeIds = (target?.initiatives || []).map((i) => i.id);
+  domain.dimensions = domain.dimensions.filter((d) => d.id !== dimensionId);
+  saveHierarchicalConfigs(configs.map(normalizeDomainOverviewSeparation));
+  return removedInitiativeIds;
+}
+
 export function createSynergyInitiative(input: {
   title: string;
   domainId: DomainId;
   dimensionId: string;
-  internalTableId: string;
-  externalTableId: string;
-  description: string;
+  internalTableId?: string;
+  externalTableId?: string;
+  internalTableIds?: string[];
+  externalTableIds?: string[];
+  description?: string;
 }): SynergyInitiative {
   const configs = getHierarchicalDomainConfigs();
   const domain = configs.find((d) => d.domainId === input.domainId);
   if (!domain) throw new Error(`Domain ${input.domainId} not found`);
 
-  let dim = domain.dimensions.find((d) => d.id === input.dimensionId);
+  const targetDimId = input.dimensionId === 'overview' ? 'synergy_topics' : input.dimensionId;
+  let dim = domain.dimensions.find((d) => d.id === targetDimId);
   if (!dim) {
-    dim = domain.dimensions[0];
+    dim = domain.dimensions.find((d) => d.id === 'synergy_topics') || domain.dimensions[1] || domain.dimensions[0];
   }
 
   const now = new Date();
   const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
     now.getDate()
   ).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const initiativeId = `syn_${input.dimensionId}_${Date.now().toString().slice(-6)}`;
-  const score = Math.floor(Math.random() * 8) + 88; // 88% - 95%
+  const safeDimSlug = String(dim.id || 'overview').replace(/[^a-zA-Z0-9_-]/g, '');
+  const initiativeId = `syn_${safeDimSlug}_${Date.now().toString().slice(-6)}`;
 
-  const internalMeta = resolveDatasetMeta(input.internalTableId);
-  const externalMeta = resolveDatasetMeta(input.externalTableId);
+  const internalIds = Array.isArray(input.internalTableIds)
+    ? input.internalTableIds.filter(Boolean)
+    : input.internalTableId
+      ? [input.internalTableId]
+      : [];
+  const externalIds = Array.isArray(input.externalTableIds)
+    ? input.externalTableIds.filter(Boolean)
+    : input.externalTableId
+      ? [input.externalTableId]
+      : [];
+
+  const externalMeta = externalIds[0] ? resolveDatasetMeta(externalIds[0]) : null;
+  const hasBothSides = internalIds.length > 0 && externalIds.length > 0;
 
   const newInitiative: SynergyInitiative = {
     id: initiativeId,
     title: input.title.trim(),
     domainId: input.domainId,
     dimensionId: dim.id,
-    targetPageId: 'moral-analysis',
-    description: input.description.trim() || `การบูรณาการข้อมูลมิติ ${dim.title} ร่วมกับข้อมูลภายนอก ${externalMeta.sourceAgency}`,
-    internalTableIds: [input.internalTableId],
-    externalTableIds: [input.externalTableId],
-    compatibilityScore: score,
-    summaryHeadline: `การสนธิข้อมูลมิติ ${dim.title} ร่วมกับ ${externalMeta.name} พบความสัมพันธ์ที่มีนัยสำคัญทางพฤติกรรมศาสตร์ระดับสูง (${score}%)`,
-    lastSynergizedAt: dateStr
+    targetPageId: domain.pageId || `custom-dashboard:${domain.domainId}`,
+    description:
+      (input.description || '').trim() ||
+      (externalMeta
+        ? `การบูรณาการข้อมูล ${domain.domainTitle} (${dim.title}) ร่วมกับข้อมูลภายนอก ${externalMeta.sourceAgency}`
+        : `หัวข้อการ Synergy ข้อมูลภายใต้ ${domain.domainTitle} (${dim.title})`),
+    internalTableIds: internalIds,
+    externalTableIds: externalIds,
+    compatibilityScore: hasBothSides ? 90 : 0,
+    summaryHeadline: hasBothSides && externalMeta
+      ? `การสนธิข้อมูล ${domain.domainTitle} ร่วมกับ ${externalMeta.name}`
+      : `กรุณาเลือกชุดข้อมูลศูนย์คุณธรรมและชุดข้อมูลภายนอกเพื่อตรวจสอบความเข้ากันได้และสร้าง Dashboard Synergy`,
+    lastSynergizedAt: dateStr,
+    isPublishedToMain: false
   };
 
   dim.initiatives.unshift(newInitiative);
   saveHierarchicalConfigs(configs);
-
-  // Sync to publishedSynergyService for moral-analysis and domain page
-  publishSynergy({
-    id: newInitiative.id,
-    title: newInitiative.title,
-    themeTitle: dim.title,
-    targetPageId: 'moral-analysis',
-    targetPageTitle: 'หน้าภาพรวมยุทธศาสตร์ 20 ปี และ บวร',
-    internalDatasetName: internalMeta.name,
-    internalDatasetSource: internalMeta.sourceAgency,
-    externalDatasetName: externalMeta.name,
-    externalAgency: externalMeta.sourceAgency,
-    internalTableIds: [input.internalTableId],
-    externalTableIds: [input.externalTableId],
-    compatibilityScore: score,
-    summaryHeadline: newInitiative.summaryHeadline,
-    thematicDescription: newInitiative.description,
-    positiveImpact: {
-      title: `ความสำเร็จเชิงประจักษ์ในมิติ ${dim.title}`,
-      metric: `${score}%`,
-      description: `การประสานข้อมูลกับ ${externalMeta.sourceAgency} ช่วยยกระดับประสิทธิภาพนโยบายในพื้นที่`,
-      championHubs: ['พระนครศรีอยุธยา', 'กาฬสินธุ์', 'น่าน', 'สุราษฎร์ธานี']
-    },
-    negativeImpact: {
-      title: 'ความเสี่ยงเมื่อขาดการสนับสนุนต่อเนื่อง',
-      metric: '1.9 เท่า',
-      description: 'พื้นที่ที่ไม่มีการขับเคลื่อนร่วมกันมีสถิติความเสี่ยงสูงกว่าค่าเฉลี่ย',
-      whiteSpaces: ['พื้นที่ห่างไกล', 'ชุมชนชายขอบ']
-    },
-    chartData: [
-      { name: 'กทม.', moralValue: 85.0, externalMetric: 31.5 },
-      { name: 'กลาง', moralValue: 82.8, externalMetric: 36.2 },
-      { name: 'เหนือ', moralValue: 81.2, externalMetric: 39.8 },
-      { name: 'อีสาน', moralValue: 80.5, externalMetric: 41.2 },
-      { name: 'ใต้', moralValue: 79.8, externalMetric: 44.5 }
-    ],
-    chartConfig: {
-      xKey: 'name',
-      barKey: 'moralValue',
-      barLabel: `${internalMeta.name}`,
-      barColor: '#0284c7',
-      lineKey: 'externalMetric',
-      lineLabel: `${externalMeta.name}`,
-      lineColor: '#ef4444',
-      unitBar: '',
-      unitLine: '%'
-    },
-    methodologyExplanation: 'วิเคราะห์แบบ Spatio-Temporal Correlation ผ่าน DOPA Provincial Code ร่วมกับคะแนนมาตรฐาน Z-Score',
-    policyRecommendation: `ขยายผลการขับเคลื่อนมิติ ${dim.title} ร่วมกับ ${externalMeta.sourceAgency} สู่ระดับอำเภอและตำบล`,
-    publishedAt: dateStr,
-    publishedBy: 'Account Admin (ศูนย์คุณธรรม)'
-  });
-
   return newInitiative;
 }
 
@@ -1045,14 +1276,22 @@ export function deleteSynergyInitiative(initiativeId: string): void {
   }
 }
 
-export function removeTableFromInitiative(initiativeId: string, tableId: string): void {
+export function removeTableFromInitiative(
+  initiativeId: string,
+  tableId: string,
+  side?: 'internal' | 'external'
+): SynergyInitiative | null {
   const configs = getHierarchicalDomainConfigs();
   for (const domain of configs) {
     for (const dim of domain.dimensions) {
       const init = dim.initiatives.find((i) => i.id === initiativeId);
       if (init) {
-        init.internalTableIds = init.internalTableIds.filter((id) => id !== tableId);
-        init.externalTableIds = init.externalTableIds.filter((id) => id !== tableId);
+        if (!side || side === 'internal') {
+          init.internalTableIds = init.internalTableIds.filter((id) => id !== tableId);
+        }
+        if (!side || side === 'external') {
+          init.externalTableIds = init.externalTableIds.filter((id) => id !== tableId);
+        }
         saveHierarchicalConfigs(configs);
 
         // Also sync updated table list to published synergy
@@ -1068,13 +1307,18 @@ export function removeTableFromInitiative(initiativeId: string, tableId: string)
           };
           publishSynergy(updatedPub);
         }
-        return;
+        return init;
       }
     }
   }
+  return null;
 }
 
-export function addTableToInitiative(initiativeId: string, tableId: string, isExternal = false): void {
+export function addTableToInitiative(
+  initiativeId: string,
+  tableId: string,
+  isExternal = false
+): SynergyInitiative | null {
   const configs = getHierarchicalDomainConfigs();
   for (const domain of configs) {
     for (const dim of domain.dimensions) {
@@ -1104,10 +1348,11 @@ export function addTableToInitiative(initiativeId: string, tableId: string, isEx
           };
           publishSynergy(updatedPub);
         }
-        return;
+        return init;
       }
     }
   }
+  return null;
 }
 
 export function getAllInitiativesForAnalysis(): SynergyInitiative[] {
@@ -1133,7 +1378,10 @@ export function onUnifiedSynergySync(callback: () => void): () => void {
   };
 }
 
-export function reSynergizeInitiative(initiativeId: string): SynergyInitiative | null {
+export function reSynergizeInitiative(
+  initiativeId: string,
+  overrideScore?: number
+): SynergyInitiative | null {
   const configs = getHierarchicalDomainConfigs();
   for (const domain of configs) {
     for (const dim of domain.dimensions) {
@@ -1144,13 +1392,19 @@ export function reSynergizeInitiative(initiativeId: string): SynergyInitiative |
           now.getDate()
         ).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
-        // Re-evaluate compatibility score with dynamic jitter between 86% and 95%
-        const newScore = Math.floor(Math.random() * 10) + 86;
+        const newScore =
+          typeof overrideScore === 'number' && Number.isFinite(overrideScore)
+            ? Math.max(0, Math.min(100, Math.round(overrideScore)))
+            : Math.floor(Math.random() * 10) + 86;
         init.compatibilityScore = newScore;
         init.lastSynergizedAt = dateStr;
         init.summaryHeadline = `การประมวลผล Synergy รอบใหม่ (${dateStr}): สังเคราะห์ข้อมูล ${
+          init.internalTableIds.length
+        } ชุดศูนย์คุณธรรม × ${
+          init.externalTableIds.length
+        } ชุดภายนอก (รวม ${
           init.internalTableIds.length + init.externalTableIds.length
-        } ตาราง พบความสอดคล้องเชิงพฤติกรรมศาสตร์ในระดับสูง (${newScore}%) พร้อมส่งออกผลสู่นโยบาย`;
+        } ชุดข้อมูล) พบความสอดคล้องเชิงพฤติกรรมศาสตร์ (${newScore}%) พร้อมส่งออกผลสู่นโยบาย`;
 
         saveHierarchicalConfigs(configs);
 
@@ -1242,7 +1496,43 @@ export function linkTableToSubmenu(domainId: string, submenuId: string, tableId:
 // ----------------------------------------------------------------------------
 // 4. Central Pool Grouped Resolver (Internal vs External)
 // ----------------------------------------------------------------------------
+const dynamicApiPoolDatasetMap = new Map<string, ResolvedDatasetMeta>();
+
+export function syncDynamicCentralPoolDatasetsToRegistry(datasets: Array<any>) {
+  dynamicApiPoolDatasetMap.clear();
+  if (!Array.isArray(datasets)) return;
+  for (const ds of datasets) {
+    if (!ds || !ds.id) continue;
+    const isMdc = ds.category === 'mdc_core' || String(ds.id).startsWith('mdc_custom_');
+    const inferredCols: string[] = Array.isArray(ds.columns) && ds.columns.length > 0
+      ? ds.columns.map((c: any) => String(c))
+      : Array.isArray(ds.headers) && ds.headers.length > 0
+        ? ds.headers.map((c: any) => String(c))
+        : Array.isArray(ds.dataSnippet) && ds.dataSnippet.length > 0 && ds.dataSnippet[0]
+          ? Object.keys(ds.dataSnippet[0])
+          : [];
+    dynamicApiPoolDatasetMap.set(ds.id, {
+      id: ds.id,
+      name: ds.name || ds.id,
+      category: isMdc ? 'ข้อมูลศูนย์คุณธรรม (นำเข้า)' : (ds.category || 'ข้อมูลภายนอก'),
+      sourceType: ds.sourceType || 'CSV/Excel',
+      sourceAgency: ds.sourceAgency || (isMdc ? 'ศูนย์คุณธรรม (องค์การมหาชน)' : 'หน่วยงานพันธมิตร'),
+      rowCount: Number(ds.rowCount || 0),
+      columnCount: Number(ds.columnCount || inferredCols.length || 0),
+      description: `ชุดข้อมูล${isMdc ? 'ภายในศูนย์คุณธรรม' : 'จากหน่วยงานพันธมิตร'} (${ds.sourceType || 'CSV/Excel'})`,
+      isExternal: !isMdc,
+      columns: inferredCols.length > 0 ? inferredCols : undefined,
+      isReadyForSynergy: typeof ds.isReadyForSynergy === 'boolean' ? ds.isReadyForSynergy : true
+    });
+  }
+}
+
 export function resolveDatasetMeta(tableId: string): ResolvedDatasetMeta {
+  const dynamicMeta = dynamicApiPoolDatasetMap.get(tableId);
+  if (dynamicMeta) {
+    return dynamicMeta;
+  }
+
   const pool = getCentralPoolDatasets();
   const foundInPool = pool.find((p) => p.id === tableId);
   if (foundInPool) {
@@ -1253,6 +1543,10 @@ export function resolveDatasetMeta(tableId: string): ResolvedDatasetMeta {
       foundInPool.sourceAgency.includes('สำนักงาน') ||
       foundInPool.sourceAgency.includes('ธปท') ||
       foundInPool.sourceAgency.includes('พม');
+    const snippetCols =
+      Array.isArray((foundInPool as any).dataSnippet) && (foundInPool as any).dataSnippet[0]
+        ? Object.keys((foundInPool as any).dataSnippet[0])
+        : undefined;
     return {
       id: foundInPool.id,
       name: foundInPool.name,
@@ -1262,7 +1556,9 @@ export function resolveDatasetMeta(tableId: string): ResolvedDatasetMeta {
       rowCount: foundInPool.rowCount,
       columnCount: foundInPool.columnCount,
       description: foundInPool.description,
-      isExternal: isExt
+      isExternal: isExt,
+      columns: snippetCols,
+      isReadyForSynergy: typeof (foundInPool as any).isReadyForSynergy === 'boolean' ? (foundInPool as any).isReadyForSynergy : true
     };
   }
 
@@ -1270,16 +1566,21 @@ export function resolveDatasetMeta(tableId: string): ResolvedDatasetMeta {
   const foundDuck = ALL_DUCKDB_TABLES_META.find((d) => d.tableName === tableId);
   if (foundDuck) {
     const isExt = foundDuck.module === 'external_synergy' || tableId.startsWith('ext_');
+    const duckCols = Array.isArray(foundDuck.columns)
+      ? foundDuck.columns.map((c: any) => (typeof c === 'string' ? c : c.name || String(c)))
+      : undefined;
     return {
       id: foundDuck.tableName,
       name: foundDuck.displayName,
       category: foundDuck.category || (isExt ? 'ข้อมูลภายนอก' : 'คุณธรรม'),
       sourceType: 'DuckDB',
-      sourceAgency: foundDuck.sourceAgency || 'ศูนย์คุณธรรม',
+      sourceAgency: foundDuck.sourceAgency || 'ศูนย์คุณธรรม (องค์การมหาชน)',
       rowCount: foundDuck.rowCount,
       columnCount: (foundDuck as any).columnCount || (foundDuck.columns ? foundDuck.columns.length : 6),
       description: foundDuck.description,
-      isExternal: isExt
+      isExternal: isExt,
+      columns: duckCols,
+      isReadyForSynergy: true
     };
   }
 
@@ -1293,7 +1594,8 @@ export function resolveDatasetMeta(tableId: string): ResolvedDatasetMeta {
     rowCount: 20,
     columnCount: 6,
     description: `ตารางข้อมูล ${tableId} สำหรับการวิเคราะห์คุณธรรม`,
-    isExternal: tableId.startsWith('ext_')
+    isExternal: tableId.startsWith('ext_'),
+    isReadyForSynergy: true
   };
 }
 

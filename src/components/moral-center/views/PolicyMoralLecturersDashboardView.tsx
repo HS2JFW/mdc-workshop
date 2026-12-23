@@ -1,4 +1,9 @@
 import { PublishedPageSynergySection } from '../components/PublishedPageSynergySection';
+import { downloadStructuredJson } from '../utils/jsonExportUtils';
+import { GeneratedTopicEmbeddedSection } from '../components/GeneratedTopicDashboardRenderer';
+import { GeneratedSynergyDashboardView } from '../components/GeneratedSynergyDashboardView';
+import { usePublishedDomainSynergies } from '../components/usePublishedDomainSynergies';
+import { MdcTopSynergyMenuBar } from '../components/MdcTopSynergyMenuBar';
 import React, { useState, useMemo } from 'react';
 import {
   ResponsiveContainer,
@@ -50,6 +55,9 @@ import { exportDashboardToPdf } from '../utils/dashboardExportUtils';
 import { MdcTopSubmenuBar, type MdcSubmenuCardItem } from '../components/MdcTopSubmenuBar';
 import { MoralTeacherSynergyTopicView } from '../components/MoralTeacherSynergyTopicView';
 import { MoralTeacherRegionalMapCard } from '../components/MoralTeacherRegionalMapCard';
+import { ReportActionBar } from '../report/ReportActionBar';
+import { buildStructuredReportDocument } from '../report/reportSnapshotBuilder';
+import { openReportInStudio } from '../report/reportStorageService';
 import {
   MDC_LECTURERS_SUMMARY,
   MDC_TOP_15_PROVINCES,
@@ -76,6 +84,11 @@ export const PolicyMoralLecturersDashboardView: React.FC<PolicyMoralLecturersDas
 }) => {
   // Navigation: null = ภาพรวม (Overview), or string key for synergy dimension
   const [selectedDimension, setSelectedDimension] = useState<string | null>(null);
+  const [activePublishedSynergyId, setActivePublishedSynergyId] = useState<string | null>(null);
+  const publishedDomainSynergies = usePublishedDomainSynergies('moral-lecturers');
+  const activePublishedSynergyRecord = activePublishedSynergyId
+    ? publishedDomainSynergies.byTopicKey.get(activePublishedSynergyId) || null
+    : null;
 
   // Active Dataset Tab Switcher (Directory, Provincial 77, Regional 6, Competencies, Annual Trend, White Space)
   type LecturerDatasetTab =
@@ -435,6 +448,95 @@ export const PolicyMoralLecturersDashboardView: React.FC<PolicyMoralLecturersDas
     document.body.removeChild(link);
   };
 
+  // Export JSON Handler (Respects PDPA Toggle)
+  const handleExportJSON = () => {
+    let filePrefix = 'MoralTeacher';
+    let datasetTitle = 'ทำเนียบวิทยากรคุณธรรม';
+    let records: Record<string, any>[] = [];
+
+    if (activeDatasetTab === 'directory') {
+      filePrefix = 'MoralTeacher_Directory_5346';
+      datasetTitle = 'ทำเนียบวิทยากรคุณธรรมรายบุคคล';
+      records = filteredLecturers.map((r) => ({
+        รหัสวิทยากร: r.username,
+        'ชื่อ-นามสกุล': formatName(r.name),
+        จังหวัด: r.province,
+        อำเภอ: r.district,
+        ตำบล: r.subDistrict,
+        ภูมิภาค: r.region,
+        ระดับสมรรถนะ: r.level,
+        หลักสูตรที่ผ่านการอบรม: r.course,
+        'ปีที่อบรม(พ.ศ.)': r.year,
+        มิติความเชี่ยวชาญ: r.competency || '-',
+        สถานะการปฏิบัติงาน: r.status || 'พร้อมปฏิบัติงาน'
+      }));
+    } else if (activeDatasetTab === 'provincial') {
+      filePrefix = 'MoralTeacher_Provincial_77';
+      datasetTitle = 'สถิติวิทยากรคุณธรรมรายจังหวัด (77 จังหวัด)';
+      records = filteredProvincial.map((p) => ({
+        จังหวัด: p.province,
+        ภูมิภาค: p.region,
+        'จำนวนรวม(คน)': p.total,
+        'ระดับCoach(คน)': p.coach,
+        'ระดับNewComer(คน)': p.newComer,
+        'พอเพียง(คน)': p.sufficiency,
+        'วินัยรับผิดชอบ(คน)': p.discipline,
+        'จิตอาสา(คน)': p.volunteering,
+        'สุจริต(คน)': p.integrity,
+        'กตัญญู(คน)': p.gratitude,
+        'เครือข่ายปปช(คน)': p.paccNetwork
+      }));
+    } else if (activeDatasetTab === 'regional') {
+      filePrefix = 'MoralTeacher_Strategic_6_Regions';
+      datasetTitle = 'วิทยากรคุณธรรม 6 ภูมิภาคยุทธศาสตร์';
+      records = MDC_STRATEGIC_6_REGIONS_TABLE.map((r) => ({
+        ภูมิภาคยุทธศาสตร์: r.region,
+        'สัดส่วน(%)': r.sharePct,
+        'จำนวนวิทยากร(คน)': r.dbCount,
+        ความครอบคลุมจังหวัด: r.coverage,
+        ระดับความพร้อม: r.readiness
+      }));
+    } else if (activeDatasetTab === 'competencies') {
+      filePrefix = 'MoralTeacher_Competencies_and_Sectors';
+      datasetTitle = 'วิทยากรคุณธรรมแยกตามมิติคุณธรรมและภาคส่วน';
+      records = [
+        ...MDC_MORAL_COMPETENCIES.map((c) => ({ ประเภท: '5 มิติคุณธรรม', 'ชื่อมิติ/ภาคส่วน': c.name, 'สัดส่วน(%)': c.pct, 'จำนวน(คน)': c.count, 'บทบาท/รายละเอียด': c.note })),
+        ...MDC_INSTITUTIONAL_SECTORS.map((s) => ({ ประเภท: '5 ภาคส่วนสถาบัน', 'ชื่อมิติ/ภาคส่วน': s.name, 'สัดส่วน(%)': s.pct, 'จำนวน(คน)': s.count, 'บทบาท/รายละเอียด': s.role }))
+      ];
+    } else if (activeDatasetTab === 'annual_trend') {
+      filePrefix = 'MoralTeacher_Annual_Trend_2562_2568';
+      datasetTitle = 'แนวโน้มวิทยากรคุณธรรมรายปี (2562–2568)';
+      records = MDC_LECTURERS_YEAR_TREND.map((y) => ({
+        'ปี พ.ศ.': y.year,
+        'จำนวนรวมสะสม(คน)': y.total,
+        'New Comer(คน)': y.newComer,
+        'Coach(คน)': y.coach,
+        ภาคกลาง: y.central,
+        ภาคอีสาน: y.northeast,
+        ภาคเหนือ: y.north,
+        ภาคใต้: y.south
+      }));
+    } else if (activeDatasetTab === 'whitespace') {
+      filePrefix = 'MoralTeacher_WhiteSpace_Deficit_15';
+      datasetTitle = 'จังหวัดขาดแคลนวิทยากรคุณธรรม (White Space)';
+      records = MDC_WHITE_SPACE_PROVINCES.map((w, idx) => ({
+        ลำดับ: idx + 1,
+        จังหวัด: w.province,
+        ภูมิภาค: w.region,
+        'จำนวนวิทยากร(คน)': w.count,
+        สถานะความขาดแคลน: w.status
+      }));
+    }
+
+    downloadStructuredJson(`${filePrefix}_${new Date().toISOString().split('T')[0]}.json`, {
+      datasetName: datasetTitle,
+      source: 'ศูนย์คุณธรรม (องค์การมหาชน) — ทำเนียบวิทยากรคุณธรรม',
+      privacyMode: activeDatasetTab === 'directory' ? (showRealNames ? 'full_admin' : 'pdpa_masked') : 'public_aggregate',
+      records,
+      extraMeta: { activeDatasetTab }
+    });
+  };
+
   return (
     <div
       style={{
@@ -462,12 +564,40 @@ export const PolicyMoralLecturersDashboardView: React.FC<PolicyMoralLecturersDas
       {/* 2. TOP SUBMENU BAR (6 ARCH CARDS) พร้อม Label ด้านบน */}
       <MdcTopSubmenuBar
         title="มิติการวิเคราะห์ข้อมูลวิทยากรคุณธรรม"
-        items={submenuItems}
+        items={submenuItems.map((it) => ({
+          ...it,
+          isActive: it.isActive && !activePublishedSynergyId,
+          onClick: () => {
+            setActivePublishedSynergyId(null);
+            it.onClick();
+          }
+        }))}
       />
+
+      {/* Published AI Synergy Bar (when new Synergy dashboards are published under วิทยากรคุณธรรม) */}
+      {publishedDomainSynergies.records.length > 0 && (
+        <MdcTopSynergyMenuBar
+          dimensionTitle="หัวข้อ Synergy ที่เผยแพร่เพิ่มเติม (วิทยากรคุณธรรม)"
+          accentColor="#059669"
+          topics={publishedDomainSynergies.toMenuItems()}
+          activeTopicId={activePublishedSynergyId || ''}
+          onSelectTopic={(topicId) => {
+            setSelectedDimension(null);
+            setActivePublishedSynergyId(topicId);
+          }}
+          onBackToOverview={() => setActivePublishedSynergyId(null)}
+        />
+      )}
 
       {/* 3. CONDITIONAL RENDERING: OVERVIEW VS SYNERGY DIMENSION TOPIC */}
       <div style={{ padding: '20px 24px 0 24px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-        {selectedDimension !== null ? (
+        {activePublishedSynergyRecord ? (
+          <GeneratedSynergyDashboardView
+            record={activePublishedSynergyRecord}
+            isPreviewModal={false}
+            onBackToOverview={() => setActivePublishedSynergyId(null)}
+          />
+        ) : selectedDimension !== null ? (
         <MoralTeacherSynergyTopicView
           topicKey={selectedDimension}
           onSelectTopic={(key) => setSelectedDimension(key)}
@@ -478,6 +608,72 @@ export const PolicyMoralLecturersDashboardView: React.FC<PolicyMoralLecturersDas
         /* MODE: ภาพรวม (OVERVIEW)                                              */
         /* ==================================================================== */
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', width: '100%' }}>
+          <ReportActionBar
+            tierLabel="วิทยากรคุณธรรม • ภาพรวม"
+            contextLabel="ส่งข้อมูลทำเนียบและสถิติวิทยากรคุณธรรมทั่วประเทศไปจัดทำรายงานสะอาดในเมนู รายงาน"
+            onCreateReport={() => {
+              const doc = buildStructuredReportDocument({
+                pageId: 'policy-moral-lecturers:overview',
+                domainTitle: 'วิทยากรคุณธรรม (ภาพรวม)',
+                topicTitle: 'รายงานสถานการณ์เครือข่ายวิทยากรคุณธรรมแห่งชาติ',
+                subtitle: 'การกระจายตัวของวิทยากรคุณธรรม 77 จังหวัด พัฒนาการรายปี และสมรรถนะ 5 มิติคุณธรรม',
+                userTier: 'A1',
+                themeColor: '#7c3aed',
+                headline: `เครือข่ายวิทยากรคุณธรรมทั่วประเทศ ${(MDC_LECTURERS_SUMMARY as any)?.totalLecturers?.toLocaleString?.() || '5,346'} คน ครอบคลุม 77 จังหวัด`,
+                executiveSummary: 'รายงานสรุปจำนวนวิทยากรคุณธรรมรายจังหวัด 15 อันดับแรก สมรรถนะคุณธรรม 5 มิติ และพื้นที่ White Space ที่ควรเร่งพัฒนาวิทยากรใหม่',
+                kpis: [
+                  { label: 'วิทยากรคุณธรรมทั้งหมด', value: `${(MDC_LECTURERS_SUMMARY as any)?.totalLecturers?.toLocaleString?.() || '5,346'} คน`, sublabel: 'ทำเนียบวิทยากรคุณธรรมแห่งชาติ', badge: 'ศูนย์คุณธรรม', accentColor: '#7c3aed' },
+                  { label: 'จังหวัดที่ครอบคลุม', value: '77 จังหวัด', sublabel: 'ครบทั้ง 6 ภูมิภาคยุทธศาสตร์', badge: '77 จังหวัด', accentColor: '#0284c7' },
+                  { label: 'พื้นที่เป้าหมายเร่งพัฒนา', value: `${MDC_WHITE_SPACE_PROVINCES.length} จว.`, sublabel: 'จังหวัดความหนาแน่นต่ำ (White Space)', badge: 'Priority', accentColor: '#d97706' }
+                ],
+                charts: [
+                  {
+                    chartType: 'horizontal-bar',
+                    title: '10 อันดับจังหวัดที่มีจำนวนวิทยากรคุณธรรมสูงสุด',
+                    subtitle: 'จำนวนวิทยากรคุณธรรมที่ขึ้นทะเบียนจำแนกรายจังหวัด',
+                    xKey: 'name',
+                    xAxisLabel: 'จังหวัด',
+                    yAxisLabel: 'จำนวนวิทยากร (คน)',
+                    series: [
+                      { key: 'count', label: 'จำนวนวิทยากร (คน)', description: 'จำนวนวิทยากรคุณธรรมในแต่ละจังหวัด', color: '#7c3aed', unit: 'คน', yAxisId: 'left', renderAs: 'bar' }
+                    ],
+                    data: (MDC_TOP_15_PROVINCES || []).slice(0, 10).map((p: any) => ({
+                      name: p.province || p.name || '-',
+                      count: Number(p.count ?? p.lecturers ?? p.value ?? 0)
+                    }))
+                  },
+                  {
+                    chartType: 'radar',
+                    title: 'สมรรถนะวิทยากรคุณธรรมแยกตามคุณธรรม 5 มิติ',
+                    subtitle: 'ความเชี่ยวชาญของเครือข่ายวิทยากรคุณธรรมในแต่ละด้าน',
+                    xKey: 'name',
+                    xAxisLabel: 'มิติคุณธรรม',
+                    yAxisLabel: 'จำนวน/สัดส่วน',
+                    series: [
+                      { key: 'value', label: 'ความเชี่ยวชาญวิทยากร', description: 'การกระจายตัวของวิทยากรแยกตาม 5 มิติคุณธรรม', color: '#059669', yAxisId: 'left', renderAs: 'bar' }
+                    ],
+                    data: (MDC_MORAL_COMPETENCIES || []).map((c: any) => ({
+                      name: c.name || c.dimension || '-',
+                      value: Number(c.count ?? c.value ?? c.pct ?? 0)
+                    }))
+                  }
+                ],
+                tables: [
+                  {
+                    title: 'ตารางสรุปวิทยากรคุณธรรม 6 ภูมิภาคยุทธศาสตร์',
+                    columns: ['ภูมิภาค', 'จำนวนวิทยากร (คน)', 'สัดส่วน (%)'],
+                    rows: (MDC_STRATEGIC_6_REGIONS_TABLE || []).map((r: any) => [
+                      r.region || r.name || '-',
+                      Number(r.count ?? r.lecturers ?? 0).toLocaleString(),
+                      `${Number(r.pct ?? r.share ?? 0).toFixed(1)}%`
+                    ]),
+                    highlightFirstColumn: true
+                  }
+                ]
+              });
+              openReportInStudio(doc);
+            }}
+          />
           {/* A. KPI Overview Cards Grid */}
           <div
             style={{
@@ -944,6 +1140,29 @@ export const PolicyMoralLecturersDashboardView: React.FC<PolicyMoralLecturersDas
                 >
                   <Download size={16} />
                   <span>ส่งออก CSV</span>
+                </button>
+
+                {/* Export JSON */}
+                <button
+                  type="button"
+                  onClick={handleExportJSON}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '8px 16px',
+                    borderRadius: '8px',
+                    border: '1.5px solid #c4b5fd',
+                    background: '#f5f3ff',
+                    color: '#5b21b6',
+                    fontSize: '13.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                  title="ส่งออกข้อมูลตารางนี้เป็นไฟล์ JSON (UTF-8)"
+                >
+                  <Download size={16} color="#7c3aed" />
+                  <span>ส่งออก JSON</span>
                 </button>
               </div>
             </div>
@@ -1693,6 +1912,8 @@ export const PolicyMoralLecturersDashboardView: React.FC<PolicyMoralLecturersDas
         </div>
       )}
       </div>
+      {/* AI Generated Overview Dashboard (แสดงเมื่อมีการกด Generate Dashboard ในหัวข้อวิทยากรคุณธรรม) */}
+      <GeneratedTopicEmbeddedSection topicId="moral-lecturers" onNavigatePage={onNavigatePage} />
       {/* Published Synergy Section (ถ้ามีการ Public Synergy มาหน้านี้) */}
       <PublishedPageSynergySection pageId="policy-moral-lecturers" pageTitle="วิทยากรคุณธรรม (Moral Trainers)" />
     </div>

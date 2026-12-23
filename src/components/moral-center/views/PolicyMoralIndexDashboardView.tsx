@@ -32,8 +32,13 @@ import { MdcTopSearchBar } from '../components/MdcTopSearchBar';
 import { MdcTopSynergyMenuBar } from '../components/MdcTopSynergyMenuBar';
 import { MdcProvinceBarChart } from '../components/MdcProvinceBarChart';
 import { MdcDatasetTableViewer } from '../components/MdcDatasetTableViewer';
+import { GeneratedTopicEmbeddedSection } from '../components/GeneratedTopicDashboardRenderer';
+import { GeneratedSynergyDashboardView } from '../components/GeneratedSynergyDashboardView';
+import { usePublishedDomainSynergies } from '../components/usePublishedDomainSynergies';
 import { getMoralDimensionMeta, getAllMoralSynergyTopics } from '../components/MoralSynergyDimensionView';
-import { PublishedPageSynergySection } from '../components/PublishedPageSynergySection';
+import { ReportActionBar } from '../report/ReportActionBar';
+import { buildStructuredReportDocument } from '../report/reportSnapshotBuilder';
+import { openReportInStudio } from '../report/reportStorageService';
 
 const MORAL_DIMENSIONS_SERIES_CONFIG: IsometricSeriesConfig[] = [
   { key: 'gratitude', name: 'กตัญญู', icon: '🙏', color: '#7c3aed' },
@@ -196,8 +201,14 @@ export const PolicyMoralIndexDashboardView: React.FC<PolicyMoralIndexDashboardVi
   const [showMoralTrend, setShowMoralTrend] = useState(false);
   const [showEvaluatorDemographics, setShowEvaluatorDemographics] = useState(false);
   const [overviewSynergyFilter, setOverviewSynergyFilter] = useState<string>('all');
+  const [activePublishedSynergyId, setActivePublishedSynergyId] = useState<string | null>(null);
+  const publishedDomainSynergies = usePublishedDomainSynergies('moral-index');
+  const activePublishedSynergyRecord = activePublishedSynergyId
+    ? publishedDomainSynergies.byTopicKey.get(activePublishedSynergyId) || null
+    : null;
 
   const handleSelectDimension = (dimKey: string | null) => {
+    setActivePublishedSynergyId(null);
     setSelectedDimension(dimKey);
     if (dimKey && dimKey !== 'all') {
       const meta = getMoralDimensionMeta(dimKey);
@@ -485,19 +496,43 @@ export const PolicyMoralIndexDashboardView: React.FC<PolicyMoralIndexDashboardVi
             items={mdcCardItems}
           />
 
-          {/* Top Synergy Submenu Bar (แสดงเฉพาะเมื่อเลือกมิติคุณธรรม ไม่แสดงในส่วนของปุ่มภาพรวม) */}
-          {isDimensionView && currentDimensionMeta && (
+          {/* Top Synergy Submenu Bar */}
+          {isDimensionView && currentDimensionMeta ? (
             <MdcTopSynergyMenuBar
               dimensionTitle={`ดัชนี${currentDimensionMeta.name}`}
               accentColor={currentDimensionMeta.accentColor}
-              topics={currentDimensionMeta.topics}
-              activeTopicId={activeTopicId}
-              onSelectTopic={(topicId) => setActiveTopicId(topicId)}
+              topics={[...currentDimensionMeta.topics, ...publishedDomainSynergies.toMenuItems()]}
+              activeTopicId={activePublishedSynergyId || activeTopicId}
+              onSelectTopic={(topicId) => {
+                if (publishedDomainSynergies.byTopicKey.has(topicId)) {
+                  setActivePublishedSynergyId(topicId);
+                } else {
+                  setActivePublishedSynergyId(null);
+                  setActiveTopicId(topicId);
+                }
+              }}
               onBackToOverview={() => handleSelectDimension(null)}
             />
-          )}
+          ) : publishedDomainSynergies.records.length > 0 ? (
+            <MdcTopSynergyMenuBar
+              dimensionTitle="หัวข้อ Synergy ที่เผยแพร่เพิ่มเติม (ดัชนีคุณธรรม)"
+              accentColor="#059669"
+              topics={publishedDomainSynergies.toMenuItems()}
+              activeTopicId={activePublishedSynergyId || ''}
+              onSelectTopic={(topicId) => setActivePublishedSynergyId(topicId)}
+              onBackToOverview={() => setActivePublishedSynergyId(null)}
+            />
+          ) : null}
 
-          {isDimensionView ? (
+          {activePublishedSynergyRecord ? (
+            <div style={{ padding: '20px 20px 32px 20px' }}>
+              <GeneratedSynergyDashboardView
+                record={activePublishedSynergyRecord}
+                isPreviewModal={false}
+                onBackToOverview={() => setActivePublishedSynergyId(null)}
+              />
+            </div>
+          ) : isDimensionView ? (
             <div style={{ padding: '20px 20px 32px 20px' }}>
               <MoralSynergyDimensionView
                 dimension={selectedDimension as any}
@@ -508,6 +543,72 @@ export const PolicyMoralIndexDashboardView: React.FC<PolicyMoralIndexDashboardVi
             </div>
           ) : (
             <div className="mdc-dashboard-body" style={{ paddingBottom: '32px' }}>
+              <ReportActionBar
+                tierLabel={`ภาพรวมดัชนีคุณธรรม ปี ${selectedYear}`}
+                contextLabel={`ส่งข้อมูลภาพรวมดัชนีคุณธรรม 5 มิติ ปี ${selectedYear} (พ.ศ. 2565–2568) ไปจัดทำรายงานสะอาดในเมนู รายงาน`}
+                onCreateReport={() => {
+                  const ov = MDC_MULTI_YEAR_OVERVIEW.find((y) => y.year === selectedYear) || MDC_MULTI_YEAR_OVERVIEW[MDC_MULTI_YEAR_OVERVIEW.length - 1];
+                  const yearData = MDC_MORAL_BEHAVIOR_DATA[selectedYear];
+                  const doc = buildStructuredReportDocument({
+                    pageId: 'policy-1-1:overview',
+                    domainTitle: 'ดัชนีคุณธรรม 5 มิติ (ภาพรวม)',
+                    topicTitle: `รายงานสถานการณ์ดัชนีคุณธรรม 5 มิติของคนไทย ปี ${selectedYear}`,
+                    subtitle: 'รายงานภาพรวมดัชนีคุณธรรมเชิงพื้นที่ 77 จังหวัด และพัฒนาการรายปี พ.ศ. 2565–2568',
+                    userTier: 'A1',
+                    themeColor: '#0284c7',
+                    headline: `คะแนนดัชนีคุณธรรมเฉลี่ยระดับประเทศปี ${selectedYear} อยู่ที่ ${ov.moralScore.toFixed(2)} / 5.00 (ร้อยละ ${ov.moralPct}%)`,
+                    executiveSummary: `ผลการสำรวจพฤติกรรมคุณธรรมจากกลุ่มตัวอย่าง ${ov.respondents.toLocaleString()} คน ครอบคลุมทุกภูมิภาค แสดงภาพรวมสมดุลของคุณธรรม 5 ประการ (พอเพียง มีวินัย สุจริต จิตอาสา กตัญญู)`,
+                    kpis: [
+                      { label: `ดัชนีคุณธรรมเฉลี่ยปี ${selectedYear}`, value: `${ov.moralScore.toFixed(2)} / 5.00`, sublabel: `คิดเป็นร้อยละ ${ov.moralPct}%`, badge: 'ศูนย์คุณธรรม', accentColor: '#0284c7' },
+                      { label: 'กลุ่มตัวอย่างระดับประเทศ', value: `${ov.respondents.toLocaleString()} คน`, sublabel: 'ครอบคลุม 77 จังหวัด / 6 ภูมิภาค', badge: '77 จังหวัด', accentColor: '#059669' },
+                      { label: 'ดัชนีทุนชีวิตร่วมสมัย', value: `${ov.lifeScore.toFixed(2)}`, sublabel: 'เปรียบเทียบแนวโน้มความเข้มแข็งชุมชน', badge: 'Multi-Year', accentColor: '#7c3aed' }
+                    ],
+                    charts: [
+                      {
+                        chartType: 'dual-axis',
+                        title: 'พัฒนาการดัชนีคุณธรรมและขนาดกลุ่มตัวอย่าง พ.ศ. 2565–2568',
+                        subtitle: 'เปรียบเทียบคะแนนเฉลี่ยดัชนีคุณธรรม (เต็ม 5.00) และร้อยละคะแนนสะสมรายปี',
+                        xKey: 'year',
+                        xAxisLabel: 'ปี พ.ศ.',
+                        yAxisLabel: 'ร้อยละคะแนน (%)',
+                        yAxisRightLabel: 'คะแนนเฉลี่ย (5.00)',
+                        series: [
+                          { key: 'moralPct', label: 'ร้อยละคะแนนคุณธรรม (%)', description: 'สัดส่วนร้อยละดัชนีคุณธรรมภาพรวมประเทศ', color: '#059669', unit: '%', yAxisId: 'left', renderAs: 'bar' },
+                          { key: 'moralScore', label: 'คะแนนเฉลี่ย (เต็ม 5.00)', description: 'ค่าเฉลี่ยคะแนนดัชนีคุณธรรม 5 มิติ', color: '#0284c7', unit: 'คะแนน', yAxisId: 'right', renderAs: 'line' }
+                        ],
+                        data: MDC_MULTI_YEAR_OVERVIEW.map((y) => ({ year: `พ.ศ. ${y.year}`, name: `พ.ศ. ${y.year}`, moralPct: y.moralPct, moralScore: y.moralScore }))
+                      },
+                      {
+                        chartType: 'radar',
+                        title: `สมดุลคะแนนดัชนีคุณธรรม 5 มิติ ปี ${selectedYear}`,
+                        subtitle: 'คะแนนเฉลี่ยรายมิติคุณธรรม 5 ประการระดับประเทศ',
+                        xKey: 'name',
+                        xAxisLabel: 'มิติคุณธรรม',
+                        yAxisLabel: 'คะแนน (เต็ม 5.00)',
+                        series: [
+                          { key: 'score', label: `คะแนนปี ${selectedYear}`, description: 'คะแนนเฉลี่ยดัชนีคุณธรรมแยก 5 มิติ', color: '#2563eb', unit: 'คะแนน', yAxisId: 'left', renderAs: 'bar' }
+                        ],
+                        data: [
+                          { name: 'กตัญญู', score: Number((yearData as any)?.national?.gratitude ?? 4.62) },
+                          { name: 'จิตอาสา', score: Number((yearData as any)?.national?.publicConsciousness ?? 4.54) },
+                          { name: 'วินัยรับผิดชอบ', score: Number((yearData as any)?.national?.responsibility ?? 4.48) },
+                          { name: 'สุจริต', score: Number((yearData as any)?.national?.honesty ?? 4.51) },
+                          { name: 'พอเพียง', score: Number((yearData as any)?.national?.sufficiency ?? 4.56) }
+                        ]
+                      }
+                    ],
+                    tables: [
+                      {
+                        title: 'ตารางพัฒนาการดัชนีคุณธรรมระดับประเทศ (พ.ศ. 2565–2568)',
+                        columns: ['ปี พ.ศ.', 'กลุ่มตัวอย่าง (คน)', 'คะแนนดัชนีคุณธรรม', 'ร้อยละ (%)'],
+                        rows: MDC_MULTI_YEAR_OVERVIEW.map((y) => [`พ.ศ. ${y.year}`, y.respondents.toLocaleString(), y.moralScore.toFixed(2), `${y.moralPct}%`]),
+                        highlightFirstColumn: true
+                      }
+                    ]
+                  });
+                  openReportInStudio(doc);
+                }}
+              />
               {/* Main Content Row: Left (Map ~46%) | Right (Stats & Bar Chart ~54%) */}
               <div className="mdc-main-split-grid">
                 {/* Left: Map Card */}
@@ -682,8 +783,7 @@ export const PolicyMoralIndexDashboardView: React.FC<PolicyMoralIndexDashboardVi
 
               {/* 5 Datasets & Interactive Table Viewer */}
               <MdcDatasetTableViewer module="moral_index" />
-              {/* Published Synergy Section (ถ้ามีการ Public Synergy มาหน้านี้) */}
-              <PublishedPageSynergySection pageId="policy-1-1" pageTitle="ดัชนีคุณธรรม 5 มิติ" />
+              <GeneratedTopicEmbeddedSection topicId="moral-index" onNavigatePage={onNavigatePage} />
             </div>
           )}
 
@@ -1267,8 +1367,6 @@ export const PolicyMoralIndexDashboardView: React.FC<PolicyMoralIndexDashboardVi
           )}
         </>
       )}
-      {/* Published Synergy Section (ถ้ามีการ Public Synergy มาหน้านี้) */}
-      <PublishedPageSynergySection pageId="policy-1-1" pageTitle="ดัชนีคุณธรรม 5 มิติ" />
     </div>
   );
 };

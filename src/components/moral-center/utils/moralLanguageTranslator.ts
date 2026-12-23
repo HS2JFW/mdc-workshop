@@ -36,6 +36,508 @@ export function setStoredMoralLanguage(lang: MoralLanguageCode): void {
 
 // Phrase dictionary ordered from longer/more specific phrases to shorter terms
 const PHRASE_DICTIONARY: Array<{ th: string; en: string; zh: string }> = [
+  // TOR 4.5 AI Governance, Agentic AI, HITL, Token Quota, NLP Sentiment & Platform Logs
+  // Unified Top Header Bar, Report Studio, Agency API Portal, Settings, Dataset Hub, Logs & Admin Lock Cards
+  {
+    th: 'ปุ่มและการเข้าถึงหน้าตั้งค่าระบบ (Settings) เปิดให้ใช้งานเฉพาะเมื่อเข้าสู่ระบบด้วยบัญชีผู้ดูแลระบบ (Admin) เท่านั้น',
+    en: 'System Settings access is restricted to authenticated Admin accounts only.',
+    zh: '系统设置仅限已登录的管理员 (Admin) 账户访问。'
+  },
+  {
+    th: 'เมนูและการเข้าถึงหน้าจัดทำรายงาน (Report Studio) เปิดให้ใช้งานเฉพาะเมื่อเข้าสู่ระบบด้วยบัญชีผู้ดูแลระบบ (Admin) เท่านั้น',
+    en: 'Report Studio access is restricted to authenticated Admin accounts only.',
+    zh: '报告工作室 (Report Studio) 仅限已登录的管理员 (Admin) 账户访问。'
+  },
+  {
+    th: 'หน้าติดตามและตรวจสอบประวัติการทำงานระบบ (Platform Log & Audit Center) เปิดให้ใช้งานเฉพาะบัญชีผู้ดูแลระบบ (Admin) เท่านั้น',
+    en: 'Platform Log & Audit Center access is restricted to authenticated Admin accounts only.',
+    zh: '平台日志与审计中心仅限管理员 (Admin) 账户访问。'
+  },
+  {
+    th: 'กำหนดรูปแบบธีมการแสดงผลของแพลตฟอร์ม และตั้งค่าการเชื่อมต่อ AI วิเคราะห์ผลกระทบโครงการ',
+    en: 'Configure platform display themes and AI connections for project impact analysis.',
+    zh: '配置平台显示主题与用于项目影响分析的 AI 连接。'
+  },
+  {
+    th: 'สงวนสิทธิ์เฉพาะบัญชีผู้ดูแลระบบ (Account Admin Only)',
+    en: 'Restricted to Administrator Accounts Only',
+    zh: '仅限系统管理员账户 (Admin Only)'
+  },
+  {
+    th: 'ระบบจัดการ Dataset & แดชบอร์ด Synergy ข้อมูล',
+    en: 'Dataset Management & Data Synergy Dashboard',
+    zh: '数据集管理与数据协同仪表板'
+  },
+  {
+    th: 'ระบบติดตามการทำงานย้อนกลับ (Traceability)',
+    en: 'System Activity Traceability',
+    zh: '系统活动可追溯性'
+  },
+  {
+    th: 'บัญชีผู้ใช้ไม่ซ้ำกันในช่วงเวลาที่เลือก',
+    en: 'Unique user accounts in the selected time range',
+    zh: '所选时间段内的唯一用户账户'
+  },
+  {
+    th: 'ไม่พบรายการ Log ที่ตรงตามเงื่อนไขที่เลือก',
+    en: 'No log entries match the selected filters',
+    zh: '未找到符合所选条件的日志记录'
+  },
+  {
+    th: 'API Key ประจำหน่วยงาน (Authentication)',
+    en: 'Agency API Key (Authentication)',
+    zh: '机构 API 密钥 (身份验证)'
+  },
+  {
+    th: 'สตูดิโอจัดทำรายงาน (Report Studio)',
+    en: 'Report Studio',
+    zh: '报告工作室 (Report Studio)'
+  },
+  {
+    th: 'คู่มือสอนวิธีใช้งาน API ทีละขั้นตอน',
+    en: 'Step-by-Step API Usage Guide',
+    zh: 'API 分步使用指南'
+  },
+  {
+    th: 'รายการ REST API หัวข้อ Synergy',
+    en: 'Synergy Topics REST API Endpoints',
+    zh: '协同主题 REST API 接口'
+  },
+  {
+    th: 'ตั้งค่าระบบ (System Settings)',
+    en: 'System Settings',
+    zh: '系统设置 (System Settings)'
+  },
+  {
+    th: 'ศูนย์บริการ API หน่วยงานภาคี:',
+    en: 'Partner Agency API Portal:',
+    zh: '合作机构 API 服务门户:'
+  },
+  {
+    th: 'รายการประวัติการทำงานทั้งหมด',
+    en: 'All Activity Log Entries',
+    zh: '所有活动日志记录'
+  },
+  {
+    th: 'คลังข้อมูลภายในศูนย์คุณธรรม',
+    en: 'MDC Internal Datasets',
+    zh: '道德中心内部数据集'
+  },
+  {
+    th: 'จัดการชุดข้อมูล & Synergy',
+    en: 'Dataset & Synergy Hub',
+    zh: '数据集与协同中心'
+  },
+  {
+    th: 'AI Copilot ปรับแต่งรายงาน',
+    en: 'AI Copilot Report Editor',
+    zh: 'AI 助手报告编辑器'
+  },
+  {
+    th: 'วัฒนธรรมจังหวัดเชียงราย',
+    en: 'Chiang Rai Cultural Office',
+    zh: '清莱府文化办公室'
+  },
+  {
+    th: 'กำลังสร้าง PowerPoint...',
+    en: 'Generating PowerPoint...',
+    zh: '正在生成 PowerPoint...'
+  },
+  {
+    th: 'คลังรายงานที่บันทึกไว้',
+    en: 'Saved Reports Library',
+    zh: '已保存报告库'
+  },
+  {
+    th: 'ผู้ใช้งานที่เคลื่อนไหว',
+    en: 'Active Users',
+    zh: '活跃用户'
+  },
+  {
+    th: 'กำลังโหลดข้อมูล Log...',
+    en: 'Loading log entries...',
+    zh: '正在加载日志数据...'
+  },
+  {
+    th: 'รายละเอียด & Metadata',
+    en: 'Details & Metadata',
+    zh: '详情与元数据'
+  },
+  {
+    th: 'คัดลอก API Key แล้ว',
+    en: 'API Key Copied',
+    zh: '已复制 API 密钥'
+  },
+  {
+    th: 'คัดลอก Header แล้ว',
+    en: 'Header Copied',
+    zh: '已复制请求头'
+  },
+  {
+    th: 'กิจกรรม / รายละเอียด',
+    en: 'Action / Details',
+    zh: '操作 / 详情'
+  },
+  {
+    th: 'ล้าง Log หมดอายุทันที',
+    en: 'Purge Expired Logs Now',
+    zh: '立即清理过期日志'
+  },
+  {
+    th: 'ขอบเขตพารามิเตอร์:',
+    en: 'Parameter Scope:',
+    zh: '参数范围:'
+  },
+  {
+    th: 'กำลังสร้าง Word...',
+    en: 'Generating Word...',
+    zh: '正在生成 Word...'
+  },
+  {
+    th: 'กำลังสร้างสไลด์...',
+    en: 'Generating Slides...',
+    zh: '正在生成幻灯片...'
+  },
+  {
+    th: 'กำลังสร้าง PDF...',
+    en: 'Generating PDF...',
+    zh: '正在生成 PDF...'
+  },
+  {
+    th: 'ให้ AI ปรับรายงาน',
+    en: 'Apply with AI',
+    zh: '使用 AI 调整报告'
+  },
+  {
+    th: 'แสดงแถบเครื่องมือ',
+    en: 'Show Toolbar',
+    zh: '显示工具栏'
+  },
+  {
+    th: 'ไล่รอยทั้ง Request',
+    en: 'Trace Full Request',
+    zh: '追踪完整请求'
+  },
+  {
+    th: 'เข้าสู่ระบบ Admin',
+    en: 'Admin Login',
+    zh: '管理员登录'
+  },
+  {
+    th: 'AI กำลังปรับ...',
+    en: 'AI Updating...',
+    zh: 'AI 正在调整...'
+  },
+  {
+    th: 'แสดง AI Prompt',
+    en: 'Show AI Prompt',
+    zh: '显示 AI 提示词'
+  },
+  {
+    th: 'คัดลอก API Key',
+    en: 'Copy API Key',
+    zh: '复制 API 密钥'
+  },
+  {
+    th: 'กำลังสร้างใหม่...',
+    en: 'Regenerating...',
+    zh: '正在重新生成...'
+  },
+  {
+    th: 'เหตุการณ์ทั้งหมด',
+    en: 'Total Events',
+    zh: '总事件数'
+  },
+  {
+    th: 'บันทึกเป็นสำเนา',
+    en: 'Save as Copy',
+    zh: '另存为副本'
+  },
+  {
+    th: 'Export รายงาน',
+    en: 'Export Report',
+    zh: '导出报告'
+  },
+  {
+    th: 'กำลังบันทึก...',
+    en: 'Saving...',
+    zh: '正在保存...'
+  },
+  {
+    th: 'คัดลอก Header',
+    en: 'Copy Header',
+    zh: '复制请求头'
+  },
+  {
+    th: 'Live 10s: เปิด',
+    en: 'Live 10s: On',
+    zh: '实时 10 秒: 开'
+  },
+  {
+    th: 'Live 10s: ปิด',
+    en: 'Live 10s: Off',
+    zh: '实时 10 秒: 关'
+  },
+  {
+    th: 'สร้าง Key ใหม่',
+    en: 'Rotate Key',
+    zh: '重新生成密钥'
+  },
+  {
+    th: '+ รายงานใหม่',
+    en: '+ New Report',
+    zh: '+ 新建报告'
+  },
+  {
+    th: 'คลังชุดข้อมูล',
+    en: 'Dataset Repository',
+    zh: '数据集仓库'
+  },
+  {
+    th: 'หัวข้อ SYNERGY',
+    en: 'SYNERGY TOPICS',
+    zh: '协同主题'
+  },
+  {
+    th: 'บันทึกนโยบาย',
+    en: 'Save Policy',
+    zh: '保存策略'
+  },
+  {
+    th: 'กลับหน้าหลัก',
+    en: 'Back to Home',
+    zh: '返回主页'
+  },
+  {
+    th: 'กลับหน้าแรก',
+    en: 'Back Home',
+    zh: '返回首页'
+  },
+  {
+    th: 'ขยายทั้งหมด',
+    en: 'Expand All',
+    zh: '全部展开'
+  },
+  {
+    th: 'คลังรายงาน',
+    en: 'Library',
+    zh: '报告库'
+  },
+  {
+    th: 'แสดงหน้าละ:',
+    en: 'Per page:',
+    zh: '每页显示:'
+  },
+  {
+    th: 'ยุบทั้งหมด',
+    en: 'Collapse All',
+    zh: '全部折叠'
+  },
+  {
+    th: 'คัดลอกแล้ว',
+    en: 'Copied',
+    zh: '已复制'
+  },
+  {
+    th: 'ทั้งประเทศ',
+    en: 'Nationwide',
+    zh: '全国'
+  },
+  {
+    th: '+ ข้อความ',
+    en: '+ Text',
+    zh: '+ 文本'
+  },
+  {
+    th: 'ผู้ใช้งาน',
+    en: 'User',
+    zh: '用户'
+  },
+  {
+    th: 'หมวดหมู่',
+    en: 'Category',
+    zh: '类别'
+  },
+  {
+    th: 'วัน-เวลา',
+    en: 'Timestamp',
+    zh: '时间'
+  },
+  {
+    th: 'คัดลอก',
+    en: 'Copy',
+    zh: '复制'
+  },
+  {
+    th: 'นำเสนอ',
+    en: 'Present',
+    zh: '演示'
+  },
+  {
+    th: 'รีเฟรช',
+    en: 'Refresh',
+    zh: '刷新'
+  },
+  {
+    th: '+ กราฟ',
+    en: '+ Chart',
+    zh: '+ 图表'
+  },
+  {
+    th: '+ ตาราง',
+    en: '+ Table',
+    zh: '+ 表格'
+  },
+  {
+    th: 'แดชบอร์ดสัญญาณทางสังคมและแนวโน้มความพึงพอใจสำหรับผู้บริหาร',
+    en: 'Executive Social Signal & Public Satisfaction Trend Dashboard',
+    zh: '行政社会信号与公众满意度趋势仪表板'
+  },
+  {
+    th: 'แนวโน้มคะแนนความพึงพอใจสำหรับผู้บริหารตามช่วงเวลา (Executive Satisfaction Trend)',
+    en: 'Executive Satisfaction Score Trend Over Time',
+    zh: '行政满意度评分时间趋势'
+  },
+  {
+    th: 'แนวโน้มความรู้สึก (Positive / Neutral / Negative) แยกตามคุณธรรม 5 ประการ',
+    en: 'Sentiment Distribution (Positive / Neutral / Negative) by 5 Moral Virtues',
+    zh: '按五大道德维度划分的情感分布'
+  },
+  {
+    th: 'วิเคราะห์ข้อความ / ข้อร้องเรียน / URL เว็บราชการด้วย NLP Agent',
+    en: 'Analyze Text / Complaints / Official Gov URL with NLP Agent',
+    zh: '使用 NLP 智能体分析文本/投诉/政府网址'
+  },
+  {
+    th: 'คิวตรวจสอบและอนุมัติผลวิเคราะห์ AI (Human-in-the-Loop : HITL)',
+    en: 'AI Analysis Human-in-the-Loop (HITL) Approval Queue',
+    zh: 'AI 分析人工审核批准队列 (HITL)'
+  },
+  {
+    th: 'กำหนดเพดาน Token รายเดือน, สมมติฐาน และ Per-User Rate Limit',
+    en: 'Monthly Token Quota, Assumptions & Per-User Rate Limits',
+    zh: '月度令牌配额、假设与用户速率限制'
+  },
+  {
+    th: 'ตั้งค่าบทบาท สิทธิ์เครื่องมือ และขอบเขตข้อมูล',
+    en: 'Agent Role, Tool Permissions & Data Scope Configuration',
+    zh: '智能体角色、工具权限与数据范围配置'
+  },
+  {
+    th: 'ทดสอบสั่งงาน Agentic AI แบบ Multi-Step (Planning → Tool Calling → Reasoning → HITL)',
+    en: 'Multi-Step Agentic AI Playground (Planning → Tool Calling → Reasoning → HITL)',
+    zh: '多步骤智能体演练场 (规划→调用工具→推理→人工审核)'
+  },
+  {
+    th: 'สัญญาณสังคม (NLP)',
+    en: 'Social Signals (NLP)',
+    zh: '社会信号 (NLP)'
+  },
+  {
+    th: '1. AI Provider & No-Training',
+    en: '1. AI Provider & No-Training',
+    zh: '1. AI 提供商与零训练策略'
+  },
+  {
+    th: '2. จัดการตัวแทน AI (Agents)',
+    en: '2. Agent Management',
+    zh: '2. 智能体管理 (Agents)'
+  },
+  {
+    th: '3. คิวอนุมัติ AI (HITL)',
+    en: '3. HITL Approval Queue',
+    zh: '3. 人工审批队列 (HITL)'
+  },
+  {
+    th: '4. โควตา Token & งบประมาณ',
+    en: '4. Token Quota & Budget',
+    zh: '4. 令牌配额与预算'
+  },
+  {
+    th: '5. ธีมระบบ, Key Pool & ฐานข้อมูล',
+    en: '5. Theme, Key Pool & Database',
+    zh: '5. 主题、密钥池与数据库'
+  },
+  {
+    th: 'ดัชนีความพึงพอใจเฉลี่ย',
+    en: 'Average Satisfaction Score',
+    zh: '平均满意度评分'
+  },
+  {
+    th: 'สัญญาณทั้งหมดในระบบ',
+    en: 'Total Verified Signals',
+    zh: '已验证信号总数'
+  },
+  {
+    th: 'ความรู้สึกเชิงบวก (Positive)',
+    en: 'Positive Sentiment',
+    zh: '正面情感'
+  },
+  {
+    th: 'ความรู้สึกเชิงลบ (Negative)',
+    en: 'Negative Sentiment',
+    zh: '负面情感'
+  },
+  {
+    th: 'ประเด็นความรุนแรงสูง (4–5)',
+    en: 'High Severity Alerts (4–5)',
+    zh: '高严重度预警 (4-5)'
+  },
+  {
+    th: 'ดูเหตุผล & แหล่งที่มา',
+    en: 'View Reasoning & Sources',
+    zh: '查看推理与来源'
+  },
+  {
+    th: 'ซ่อนเหตุผล AI',
+    en: 'Hide AI Reasoning',
+    zh: '隐藏 AI 推理'
+  },
+  {
+    th: 'วิเคราะห์ด้วย NLP Agent',
+    en: 'Analyze with NLP Agent',
+    zh: '使用 NLP 智能体分析'
+  },
+  {
+    th: 'นำเข้าไฟล์ชุด (.CSV / .JSON / .TXT)',
+    en: 'Bulk Import (.CSV / .JSON / .TXT)',
+    zh: '批量导入 (.CSV / .JSON / .TXT)'
+  },
+  {
+    th: 'อนุมัติเผยแพร่ทันที',
+    en: 'Approve & Publish',
+    zh: '批准并发布'
+  },
+  {
+    th: 'บันทึกฉบับแก้ไขและอนุมัติ',
+    en: 'Save Edits & Approve',
+    zh: '保存修改并批准'
+  },
+  {
+    th: 'ตีกลับ / ไม่อนุมัติ',
+    en: 'Reject',
+    zh: '退回/不批准'
+  },
+  {
+    th: 'ทดสอบการเชื่อมต่อ Provider',
+    en: 'Test Provider Connection',
+    zh: '测试提供商连接'
+  },
+  {
+    th: 'รันรอบ Autonomous ตามตารางทันที',
+    en: 'Trigger Autonomous Cycle Now',
+    zh: '立即运行自动计划周期'
+  },
+  {
+    th: 'พิมพ์รายงานไตรมาส',
+    en: 'Print Quarterly Report',
+    zh: '打印季度报告'
+  },
+  {
+    th: 'ร่างหนังสือชี้แจงล่วงหน้า 15 วัน',
+    en: 'Draft 15-Day Advance Notice',
+    zh: '起草15天提前通知函'
+  },
   // Main Sectors & Headers
   {
     th: 'ระดับนโยบาย (Policy Maker Dashboard)',
@@ -446,7 +948,7 @@ export function applyDomLanguageTranslation(lang: MoralLanguageCode): void {
         parentEl &&
         parentEl.tagName !== 'SCRIPT' &&
         parentEl.tagName !== 'STYLE' &&
-        !parentEl.closest('[data-no-translate="true"]')
+        !parentEl.closest('code, pre, [contenteditable="true"], [data-no-translate="true"]')
       ) {
         const currentVal = currentNode.nodeValue || '';
         if (currentVal.trim().length > 0) {

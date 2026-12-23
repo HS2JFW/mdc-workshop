@@ -14,6 +14,8 @@ import {
   PieChart,
   BookOpen,
   FileText,
+  FileBarChart2,
+  Building2,
   HelpCircle,
   Vote,
   Trophy,
@@ -23,10 +25,13 @@ import {
   User,
   Eye,
   EyeOff,
+  ExternalLink,
   CheckCircle2,
   AlertCircle,
-  X
+  X,
+  ScrollText
 } from 'lucide-react';
+import { MdcTopSearchBar } from './moral-center/components/MdcTopSearchBar';
 import {
   isAdminAuthenticated,
   loginAdmin,
@@ -50,6 +55,9 @@ import { PolicyMoralCreditDashboardView } from './moral-center/views/PolicyMoral
 import { PolicyNationalIndexView } from './moral-center/views/PolicyNationalIndexView';
 import { PilotRegionalMainView } from './moral-center/views/PilotRegionalMainView';
 import { PilotHackathonVoteView } from './moral-center/views/PilotHackathonVoteView';
+import { AdminSystemLogsView } from './moral-center/views/AdminSystemLogsView';
+import { PolicyNlpSentimentDashboardView } from './moral-center/views/PolicyNlpSentimentDashboardView';
+import { logAudit } from '../services/platformLogService';
 import { ProjectTrackingMainView } from './moral-center/views/ProjectTrackingMainView';
 import {
   useMoralLanguage,
@@ -60,6 +68,11 @@ import './moral-center/styles/ThaiModernTheme.css';
 import { SettingsPage } from './SettingsPage';
 import { MoralCenterFooter } from './moral-center/components/MoralCenterFooter';
 import { DatasetManagementHubView } from './moral-center/views/DatasetManagementHubView';
+import { GeneratedTopicDashboardView } from './moral-center/views/GeneratedTopicDashboardView';
+import { ReportStudioView } from './moral-center/report/ReportStudioView';
+import { AgencyApiPortalView } from './moral-center/views/AgencyApiPortalView';
+import { SocialEyeDashboardView } from './moral-center/views/SocialEyeDashboardView';
+import { onOpenReportStudio } from './moral-center/report/reportStorageService';
 
 interface MoralCenterDashboardProps {
   onLogout?: () => void;
@@ -190,13 +203,24 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
         window.history.pushState({}, '', url.toString());
       }
     };
+    const handleOpenSystemLogs = () => {
+      setSelectedSubItem('admin-logs');
+      logAudit('OPEN_SYSTEM_LOGS', 'ผู้ดูแลระบบเปิดหน้า Platform Log & Audit Center');
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.set('page', 'admin-logs');
+        window.history.pushState({}, '', url.toString());
+      }
+    };
 
     window.addEventListener('mdc_open_database_modal', handleOpenDb);
     window.addEventListener('mdc_open_dataset_pool_modal', handleOpenDataset);
+    window.addEventListener('mdc_open_system_logs', handleOpenSystemLogs);
 
     return () => {
       window.removeEventListener('mdc_open_database_modal', handleOpenDb);
       window.removeEventListener('mdc_open_dataset_pool_modal', handleOpenDataset);
+      window.removeEventListener('mdc_open_system_logs', handleOpenSystemLogs);
     };
   }, [isAdmin]);
 
@@ -216,7 +240,16 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
       }
     };
     window.addEventListener('mdc_navigate_page', handleNavigatePageEvent);
-    return () => window.removeEventListener('mdc_navigate_page', handleNavigatePageEvent);
+    const unsubOpenReport = onOpenReportStudio(() => {
+      const p = getCurrentUserProfile();
+      if (p.isAdmin && p.role === 'admin' && isAdminAuthenticated()) {
+        setSelectedSubItem('reports');
+      }
+    });
+    return () => {
+      window.removeEventListener('mdc_navigate_page', handleNavigatePageEvent);
+      unsubOpenReport();
+    };
   }, []);
 
 
@@ -309,7 +342,7 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                     {/* 0. วิเคราะห์ (อยู่ด้านบนของเมนูดัชนีคุณธรรม) */}
                     <button
                       type="button"
-                      className={`mdc-nav-item ${selectedSubItem === 'moral-analysis' ? 'active' : ''}`}
+                      className={`mdc-nav-item ${selectedSubItem === 'moral-analysis' || selectedSubItem.startsWith('custom-dashboard:') ? 'active' : ''}`}
                       onClick={() => setSelectedSubItem('moral-analysis')}
                       title="วิเคราะห์ (ภาพรวมแผนยุทธศาสตร์ 20 ปี, บวร และความสัมพันธ์ 4 ดัชนีหลัก)"
                     >
@@ -317,6 +350,54 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                         <Network size={21} />
                       </div>
                       <span className="mdc-nav-text">วิเคราะห์</span>
+                    </button>
+
+                    {/* 1. รายงาน (สงวนสิทธิ์มองเห็นเฉพาะ Account Admin เท่านั้น — อยู่ใต้เมนู วิเคราะห์ และเหนือเมนู หน่วยงาน) */}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        className={`mdc-nav-item ${selectedSubItem === 'reports' ? 'active' : ''}`}
+                        onClick={() => setSelectedSubItem('reports')}
+                        title="รายงาน (สตูดิโอจัดทำรายงาน กราฟเคลื่อนไหว AI ปรับแต่ง และส่งออก Word/PDF/PowerPoint)"
+                      >
+                        <div className="mdc-nav-icon-box">
+                          <FileBarChart2 size={21} />
+                        </div>
+                        <span className="mdc-nav-text">รายงาน</span>
+                      </button>
+                    )}
+
+                    {/* 2. หน่วยงาน (อยู่ใต้เมนู รายงาน และเหนือเมนู Social Eye — ศูนย์บริการ API วัฒนธรรมจังหวัดเชียงราย) */}
+                    <button
+                      type="button"
+                      className={`mdc-nav-item ${selectedSubItem === 'agencies' ? 'active' : ''}`}
+                      onClick={() => setSelectedSubItem('agencies')}
+                      title="หน่วยงาน (ศูนย์บริการ Open REST API & API Key ข้อมูล Synergy และคลังข้อมูลศูนย์คุณธรรม)"
+                    >
+                      <div className="mdc-nav-icon-box">
+                        <Building2 size={21} />
+                      </div>
+                      <span className="mdc-nav-text">หน่วยงาน</span>
+                    </button>
+
+                    {/* 3. Social Eye (เปิดแพลตฟอร์มจริง https://socialeye.addpay.in.th/ ในแท็บใหม่) */}
+                    <button
+                      type="button"
+                      className="mdc-nav-item"
+                      onClick={() => window.open('https://socialeye.addpay.in.th/', '_blank', 'noopener,noreferrer')}
+                      title="Social Eye — ระบบติดตามดัชนีคุณธรรม 5 ด้านจากสื่อออนไลน์ (เปิด https://socialeye.addpay.in.th/ ในแท็บใหม่)"
+                    >
+                      <div className="mdc-nav-icon-box">
+                        <Eye size={21} />
+                      </div>
+                      <span
+                        className="mdc-nav-text"
+                        data-no-translate="true"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                      >
+                        Social Eye
+                        <ExternalLink size={12} style={{ opacity: 0.7 }} />
+                      </span>
                     </button>
 
                     {/* 6. กิจกรรม */}
@@ -388,7 +469,7 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                     {/* 0. วิเคราะห์ (อยู่ด้านบนของเมนูดัชนีคุณธรรม) */}
                     <button
                       type="button"
-                      className={`moral-slim-icon-btn ${selectedSubItem === 'moral-analysis' ? 'active' : ''}`}
+                      className={`moral-slim-icon-btn ${selectedSubItem === 'moral-analysis' || selectedSubItem.startsWith('custom-dashboard:') ? 'active' : ''}`}
                       onClick={() => setSelectedSubItem('moral-analysis')}
                       title="วิเคราะห์ (ภาพรวมแผนยุทธศาสตร์ 20 ปี, บวร และความสัมพันธ์ 4 ดัชนีหลัก)"
                     >
@@ -396,6 +477,47 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                         <Network size={19} />
                       </div>
                       <span className="moral-slim-btn-label">วิเคราะห์</span>
+                    </button>
+
+                    {/* 1. รายงาน (สงวนสิทธิ์มองเห็นเฉพาะ Account Admin เท่านั้น — อยู่ใต้เมนู วิเคราะห์ และเหนือเมนู หน่วยงาน) */}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        className={`moral-slim-icon-btn ${selectedSubItem === 'reports' ? 'active' : ''}`}
+                        onClick={() => setSelectedSubItem('reports')}
+                        title="รายงาน (สตูดิโอจัดทำรายงาน กราฟเคลื่อนไหว AI ปรับแต่ง และส่งออก Word/PDF/PowerPoint)"
+                      >
+                        <div className="moral-nav-item-icon">
+                          <FileBarChart2 size={19} />
+                        </div>
+                        <span className="moral-slim-btn-label">รายงาน</span>
+                      </button>
+                    )}
+
+                    {/* 2. หน่วยงาน (อยู่ใต้เมนู รายงาน และเหนือเมนู Social Eye — ศูนย์บริการ API วัฒนธรรมจังหวัดเชียงราย) */}
+                    <button
+                      type="button"
+                      className={`moral-slim-icon-btn ${selectedSubItem === 'agencies' ? 'active' : ''}`}
+                      onClick={() => setSelectedSubItem('agencies')}
+                      title="หน่วยงาน (ศูนย์บริการ Open REST API & API Key ข้อมูล Synergy และคลังข้อมูลศูนย์คุณธรรม)"
+                    >
+                      <div className="moral-nav-item-icon">
+                        <Building2 size={19} />
+                      </div>
+                      <span className="moral-slim-btn-label">หน่วยงาน</span>
+                    </button>
+
+                    {/* 3. Social Eye (เปิดแพลตฟอร์มจริง https://socialeye.addpay.in.th/ ในแท็บใหม่) */}
+                    <button
+                      type="button"
+                      className="moral-slim-icon-btn"
+                      onClick={() => window.open('https://socialeye.addpay.in.th/', '_blank', 'noopener,noreferrer')}
+                      title="Social Eye — ระบบติดตามดัชนีคุณธรรม 5 ด้านจากสื่อออนไลน์ (เปิด https://socialeye.addpay.in.th/ ในแท็บใหม่)"
+                    >
+                      <div className="moral-nav-item-icon">
+                        <Eye size={19} />
+                      </div>
+                      <span className="moral-slim-btn-label" data-no-translate="true">Social Eye ↗</span>
                     </button>
 
                     {/* 6. กิจกรรม */}
@@ -537,37 +659,67 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
             {/* Supporting: Moral Credit */}
             {selectedSubItem === 'policy-moral-credit' && <PolicyMoralCreditDashboardView onNavigatePage={(pageId) => setSelectedSubItem(pageId)} />}
 
+            {/* Supporting: สัญญาณสังคม & ความพึงพอใจ (NLP Sentiment & Severity — TOR 4.5.5) */}
+            {selectedSubItem === 'policy-nlp-sentiment' && <PolicyNlpSentimentDashboardView onNavigatePage={(pageId) => setSelectedSubItem(pageId)} />}
+
             {/* Supporting: การตั้งค่า (สงวนสิทธิ์เฉพาะ Account Admin เท่านั้น) */}
             {selectedSubItem === 'settings' && (
               isAdmin ? (
                 <SettingsPage onNavigateHome={() => setSelectedSubItem('moral-analysis')} />
               ) : (
-                <div style={{ padding: '48px 24px', maxWidth: '580px', margin: '48px auto', textAlign: 'center', backgroundColor: '#ffffff', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.06)', border: '1px solid #e2e8f0', fontFamily: "'Kanit', sans-serif" }}>
-                  <div style={{ width: 60, height: 60, borderRadius: '50%', backgroundColor: '#fef2f2', color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
-                    <Lock size={30} />
-                  </div>
-                  <h3 style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', marginBottom: '8px' }}>
-                    สงวนสิทธิ์เฉพาะบัญชีผู้ดูแลระบบ (Account Admin Only)
-                  </h3>
-                  <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '24px', lineHeight: 1.6 }}>
-                    ปุ่มและการเข้าถึงหน้าตั้งค่าระบบ (Settings) เปิดให้ใช้งานเฉพาะเมื่อเข้าสู่ระบบด้วยบัญชีผู้ดูแลระบบ (Admin) เท่านั้น
-                  </p>
-                  <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
-                    <button
-                      type="button"
-                      onClick={handleOpenAdminModal}
-                      style={{ padding: '10px 22px', backgroundColor: '#2563eb', color: '#ffffff', border: 'none', borderRadius: '8px', fontWeight: 700, fontSize: '14px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    >
-                      <Lock size={16} />
-                      <span>เข้าสู่ระบบ Admin</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedSubItem('moral-analysis')}
-                      style={{ padding: '10px 20px', backgroundColor: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1', borderRadius: '8px', fontWeight: 600, fontSize: '14px', cursor: 'pointer' }}
-                    >
-                      กลับหน้าหลัก
-                    </button>
+                <div style={{ width: '100%' }}>
+                  <MdcTopSearchBar
+                    defaultTitle="ตั้งค่าระบบ (System Settings)"
+                    leftContent={
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+                        <div
+                          style={{
+                            width: '32px',
+                            height: '32px',
+                            borderRadius: '9px',
+                            background: 'linear-gradient(135deg, #2563eb 0%, #475569 100%)',
+                            color: '#ffffff',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0
+                          }}
+                        >
+                          <Settings size={17} />
+                        </div>
+                        <span style={{ fontSize: '15.5px', fontWeight: 800, color: '#0f172a', fontFamily: "'Kanit', sans-serif" }}>
+                          ตั้งค่าระบบ (System Settings)
+                        </span>
+                      </div>
+                    }
+                  />
+                  <div style={{ padding: '48px 24px', maxWidth: '580px', margin: '48px auto', textAlign: 'center', backgroundColor: '#ffffff', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.06)', border: '1px solid #e2e8f0', fontFamily: "'Kanit', sans-serif" }}>
+                    <div style={{ width: 60, height: 60, borderRadius: '50%', backgroundColor: '#fef2f2', color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+                      <Lock size={30} />
+                    </div>
+                    <h3 style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', marginBottom: '8px' }}>
+                      สงวนสิทธิ์เฉพาะบัญชีผู้ดูแลระบบ (Account Admin Only)
+                    </h3>
+                    <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '24px', lineHeight: 1.6 }}>
+                      ปุ่มและการเข้าถึงหน้าตั้งค่าระบบ (Settings) เปิดให้ใช้งานเฉพาะเมื่อเข้าสู่ระบบด้วยบัญชีผู้ดูแลระบบ (Admin) เท่านั้น
+                    </p>
+                    <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+                      <button
+                        type="button"
+                        onClick={handleOpenAdminModal}
+                        style={{ padding: '10px 22px', backgroundColor: '#2563eb', color: '#ffffff', border: 'none', borderRadius: '8px', fontWeight: 700, fontSize: '14px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      >
+                        <Lock size={16} />
+                        <span>เข้าสู่ระบบ Admin</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSubItem('moral-analysis')}
+                        style={{ padding: '10px 20px', backgroundColor: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1', borderRadius: '8px', fontWeight: 600, fontSize: '14px', cursor: 'pointer' }}
+                      >
+                        กลับหน้าหลัก
+                      </button>
+                    </div>
                   </div>
                 </div>
               )
@@ -592,10 +744,152 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
               />
             )}
 
-            {!['moral-analysis', 'policy-1-1', 'policy-1-2', 'policy-national', 'policy-moral-lecturers', 'policy-moral-credit',
+            {/* 9. AI-Generated Custom Topic Dashboards (เมนูที่สร้างจาก Generate Dashboard) */}
+            {selectedSubItem.startsWith('custom-dashboard:') && (
+              <GeneratedTopicDashboardView
+                topicId={selectedSubItem.slice('custom-dashboard:'.length)}
+                onNavigatePage={(pageId) => setSelectedSubItem(pageId)}
+              />
+            )}
+
+            {/* 10. รายงาน (Interactive Report & Presentation Studio — สงวนสิทธิ์เฉพาะ Account Admin เท่านั้น) */}
+            {selectedSubItem === 'reports' && (
+              isAdmin ? (
+                <ReportStudioView />
+              ) : (
+                <div style={{ width: '100%' }}>
+                  <MdcTopSearchBar
+                    defaultTitle="สตูดิโอจัดทำรายงาน (Report Studio)"
+                    leftContent={
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+                        <div
+                          style={{
+                            width: '32px',
+                            height: '32px',
+                            borderRadius: '9px',
+                            background: 'linear-gradient(135deg, #1e40af 0%, #0284c7 100%)',
+                            color: '#ffffff',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0
+                          }}
+                        >
+                          <FileBarChart2 size={17} />
+                        </div>
+                        <span style={{ fontSize: '15.5px', fontWeight: 800, color: '#0f172a', fontFamily: "'Kanit', sans-serif" }}>
+                          สตูดิโอจัดทำรายงาน (Report Studio)
+                        </span>
+                      </div>
+                    }
+                  />
+                  <div style={{ padding: '48px 24px', maxWidth: '580px', margin: '48px auto', textAlign: 'center', backgroundColor: '#ffffff', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.06)', border: '1px solid #e2e8f0', fontFamily: "'Kanit', sans-serif" }}>
+                    <div style={{ width: 60, height: 60, borderRadius: '50%', backgroundColor: '#fef2f2', color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+                      <Lock size={30} />
+                    </div>
+                    <h3 style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', marginBottom: '8px' }}>
+                      สงวนสิทธิ์เฉพาะบัญชีผู้ดูแลระบบ (Account Admin Only)
+                    </h3>
+                    <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '24px', lineHeight: 1.6 }}>
+                      เมนูและการเข้าถึงหน้าจัดทำรายงาน (Report Studio) เปิดให้ใช้งานเฉพาะเมื่อเข้าสู่ระบบด้วยบัญชีผู้ดูแลระบบ (Admin) เท่านั้น
+                    </p>
+                    <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+                      <button
+                        type="button"
+                        onClick={handleOpenAdminModal}
+                        style={{ padding: '10px 22px', backgroundColor: '#2563eb', color: '#ffffff', border: 'none', borderRadius: '8px', fontWeight: 700, fontSize: '14px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      >
+                        <Lock size={16} />
+                        <span>เข้าสู่ระบบ Admin</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSubItem('moral-analysis')}
+                        style={{ padding: '10px 20px', backgroundColor: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1', borderRadius: '8px', fontWeight: 600, fontSize: '14px', cursor: 'pointer' }}
+                      >
+                        กลับหน้าหลัก
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            )}
+
+            {/* 11. หน่วยงาน (Agency Open API Portal: Synergy + MDC Internal Datasets) */}
+            {selectedSubItem === 'agencies' && <AgencyApiPortalView />}
+
+            {/* 12. Social Eye (Social Listening & Public Moral Perception Monitor) */}
+            {selectedSubItem === 'social-eye' && (
+              <SocialEyeDashboardView onNavigatePage={(pageId) => setSelectedSubItem(pageId)} />
+            )}
+
+            {/* 13. Platform System & Audit Log Center (สงวนสิทธิ์เฉพาะ Account Admin เท่านั้น) */}
+            {selectedSubItem === 'admin-logs' && (
+              isAdmin ? (
+                <AdminSystemLogsView />
+              ) : (
+                <div style={{ width: '100%' }}>
+                  <MdcTopSearchBar
+                    defaultTitle="Platform Log & Audit Center"
+                    leftContent={
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+                        <div
+                          style={{
+                            width: '32px',
+                            height: '32px',
+                            borderRadius: '9px',
+                            background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
+                            color: '#ffffff',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0
+                          }}
+                        >
+                          <ScrollText size={17} />
+                        </div>
+                        <span style={{ fontSize: '15.5px', fontWeight: 800, color: '#0f172a', fontFamily: "'Kanit', sans-serif" }}>
+                          Platform Log &amp; Audit Center
+                        </span>
+                      </div>
+                    }
+                  />
+                  <div style={{ padding: '48px 24px', maxWidth: '580px', margin: '48px auto', textAlign: 'center', backgroundColor: '#ffffff', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.06)', border: '1px solid #e2e8f0', fontFamily: "'Kanit', sans-serif" }}>
+                    <div style={{ width: 60, height: 60, borderRadius: '50%', backgroundColor: '#f5f3ff', color: '#7c3aed', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+                      <Lock size={30} />
+                    </div>
+                    <h3 style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', marginBottom: '8px' }}>
+                      สงวนสิทธิ์เฉพาะบัญชีผู้ดูแลระบบ (Account Admin Only)
+                    </h3>
+                    <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '24px', lineHeight: 1.6 }}>
+                      หน้าติดตามและตรวจสอบประวัติการทำงานระบบ (Platform Log & Audit Center) เปิดให้ใช้งานเฉพาะบัญชีผู้ดูแลระบบ (Admin) เท่านั้น
+                    </p>
+                    <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+                      <button
+                        type="button"
+                        onClick={handleOpenAdminModal}
+                        style={{ padding: '10px 22px', backgroundColor: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: '8px', fontWeight: 700, fontSize: '14px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      >
+                        <Lock size={16} />
+                        <span>เข้าสู่ระบบ Admin</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSubItem('moral-analysis')}
+                        style={{ padding: '10px 20px', backgroundColor: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1', borderRadius: '8px', fontWeight: 600, fontSize: '14px', cursor: 'pointer' }}
+                      >
+                        กลับหน้าหลัก
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            )}
+
+            {!['moral-analysis', 'reports', 'agencies', 'social-eye', 'policy-1-1', 'policy-1-2', 'policy-national', 'policy-moral-lecturers', 'policy-moral-credit', 'policy-nlp-sentiment',
                'project-tracking', 'public-meeting', 'public-realtime-projects',
-               'settings', 'pilot-vote', 'datasets'
-               ].includes(selectedSubItem) && !selectedSubItem.startsWith('pilot-') && (
+               'settings', 'pilot-vote', 'datasets', 'admin-logs'
+               ].includes(selectedSubItem) && !selectedSubItem.startsWith('pilot-') && !selectedSubItem.startsWith('custom-dashboard:') && (
               <PolicyMoralAnalysisDashboardView onNavigatePage={(pageId) => setSelectedSubItem(pageId)} />
             )}
 

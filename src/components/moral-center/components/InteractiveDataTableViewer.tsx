@@ -17,6 +17,7 @@ import {
   type UnifiedTableDataResult,
   type DatasetColumn
 } from '../data/centralDatasetPoolService';
+import { downloadStructuredJson } from '../utils/jsonExportUtils';
 
 interface InteractiveDataTableViewerProps {
   tableName: string;
@@ -143,6 +144,19 @@ export const InteractiveDataTableViewer: React.FC<InteractiveDataTableViewerProp
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportJson = () => {
+    if (!tableData || !tableData.rows.length) return;
+    const rawHeaders = tableData.columns.map((c) => c.name);
+    downloadStructuredJson(`${tableName}_export_${new Date().toISOString().split('T')[0]}.json`, {
+      datasetName: displayName || tableName,
+      source: sourceAgency || 'Moral Data Center (MDC Synergy)',
+      privacyMode: 'public_aggregate',
+      columns: rawHeaders,
+      records: processedRows,
+      extraMeta: { tableName }
+    });
   };
 
   return (
@@ -306,6 +320,31 @@ export const InteractiveDataTableViewer: React.FC<InteractiveDataTableViewerProp
             <Download size={15} color="#0284c7" />
             <span>ส่งออก CSV</span>
           </button>
+
+          {/* Export JSON Button */}
+          <button
+            type="button"
+            onClick={handleExportJson}
+            disabled={loading || !tableData || !tableData.rows.length}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              backgroundColor: '#f5f3ff',
+              border: '1.5px solid #c4b5fd',
+              color: '#5b21b6',
+              padding: '7px 14px',
+              borderRadius: '10px',
+              fontSize: '13px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              transition: 'all 0.15s ease'
+            }}
+            title="ส่งออกตารางเป็นไฟล์ JSON (UTF-8)"
+          >
+            <Download size={15} color="#7c3aed" />
+            <span>ส่งออก JSON</span>
+          </button>
         </div>
       </div>
 
@@ -329,8 +368,13 @@ export const InteractiveDataTableViewer: React.FC<InteractiveDataTableViewerProp
             <span style={{ fontSize: '14px', fontWeight: 600 }}>กำลังดึงข้อมูลตาราง {tableName}...</span>
           </div>
         ) : !tableData || tableData.columns.length === 0 ? (
-          <div style={{ padding: '40px', textAlign: 'center', color: '#94a3b8' }}>
-            ไม่พบโครงสร้างข้อมูลในตารางนี้
+          <div style={{ padding: '40px 24px', textAlign: 'center', color: '#b45309', background: '#fffbeb' }}>
+            <div style={{ fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>
+              ⚠️ {tableData?.error || `ไม่พบโครงสร้างข้อมูลในตาราง "${tableName}"`}
+            </div>
+            <div style={{ fontSize: '12px', color: '#92400e' }}>
+              ระบบไม่สร้างข้อมูลจำลองปลอม กรุณาตรวจสอบชื่อตารางหรือนำเข้าข้อมูลเข้าฐานข้อมูลจริง
+            </div>
           </div>
         ) : (
           <table
@@ -385,9 +429,11 @@ export const InteractiveDataTableViewer: React.FC<InteractiveDataTableViewerProp
                 <tr>
                   <td
                     colSpan={tableData.columns.length + 1}
-                    style={{ padding: '40px 20px', textAlign: 'center', color: '#94a3b8' }}
+                    style={{ padding: '40px 20px', textAlign: 'center', color: '#64748b' }}
                   >
-                    ไม่พบข้อมูลที่ตรงกับคำค้นหา "{searchQuery}"
+                    {searchQuery.trim()
+                      ? `ไม่พบข้อมูลที่ตรงกับคำค้นหา "${searchQuery}"`
+                      : `ยังไม่มีข้อมูลในตาราง "${tableName}" (0 แถว)`}
                   </td>
                 </tr>
               ) : (

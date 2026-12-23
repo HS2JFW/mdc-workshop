@@ -1,7 +1,33 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import {
+  DEFAULT_AGENCIES,
+  CANONICAL_SYNERGY_DOMAINS,
+  flattenCanonicalTopics,
+  buildProvinceHighlightForTopic,
+  buildEnrichedTopicApiPayload
+} from './synergyOpenApiCatalog.mjs';
+import {
+  buildInternalDatasetsCatalog,
+  resolveInternalDatasetPayload
+} from './mdcInternalDatasetsApi.mjs';
+import {
+  PLATFORM_LOGS_DDL_PG,
+  PLATFORM_LOGS_DDL_SQLITE,
+  createPlatformLogEngine,
+  generateTraceId,
+  getClientIp
+} from './platformLogEngine.mjs';
+import {
+  AI_GOVERNANCE_DDL_PG,
+  AI_GOVERNANCE_DDL_SQLITE,
+  createAiGatewayEngine
+} from './aiGatewayEngine.mjs';
+import { createAgenticOrchestrator } from './agenticOrchestrator.mjs';
+import { createUnstructuredTransformEngine } from './unstructuredTransformEngine.mjs';
 
 let pgPool = null;
 let pgMdcPool = null;
@@ -264,7 +290,6 @@ async function initMdcTables(pool) {
       updated_at TEXT NOT NULL,
       PRIMARY KEY (province, key)
     );
-    CREATE INDEX IF NOT EXISTS idx_pilot_coffee_groups_prov ON pilot_coffee_groups (province);
 
     CREATE TABLE IF NOT EXISTS central_dataset_pool (
       id TEXT PRIMARY KEY,
@@ -279,6 +304,8 @@ async function initMdcTables(pool) {
       columns_json TEXT,
       raw_data_json TEXT,
       cleansed_data_json TEXT,
+      synergy_domains_json TEXT DEFAULT NULL,
+      quality_profile_json TEXT DEFAULT NULL,
       is_cleansed INTEGER DEFAULT 0,
       is_ready_for_synergy INTEGER DEFAULT 0,
       created_at TEXT NOT NULL,
@@ -340,8 +367,221 @@ async function initMdcTables(pool) {
       notify_on_api_error INTEGER DEFAULT 1,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS mdc_core_topics (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      icon_name TEXT DEFAULT 'FolderKanban',
+      color TEXT DEFAULT '#0284c7',
+      order_index INTEGER DEFAULT 100,
+      is_system INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS external_partner_agencies (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      short_name TEXT DEFAULT '',
+      website TEXT DEFAULT '',
+      description TEXT DEFAULT '',
+      is_system INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS generated_topic_dashboards (
+      topic_id TEXT PRIMARY KEY,
+      topic_title TEXT NOT NULL,
+      topic_color TEXT DEFAULT '#0284c7',
+      topic_icon TEXT DEFAULT 'FolderKanban',
+      is_system_topic INTEGER DEFAULT 0,
+      prompt TEXT NOT NULL,
+      model_used TEXT DEFAULT '',
+      ai_engine_mode TEXT DEFAULT 'openrouter',
+      dashboard_spec_json TEXT NOT NULL,
+      source_summary_json TEXT DEFAULT '{}',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS generated_synergy_dashboards (
+      initiative_id TEXT PRIMARY KEY,
+      domain_id TEXT NOT NULL,
+      domain_title TEXT NOT NULL,
+      dimension_id TEXT NOT NULL DEFAULT 'overview',
+      dimension_title TEXT DEFAULT 'ภาพรวม',
+      topic_title TEXT NOT NULL,
+      accent_color TEXT DEFAULT '#0284c7',
+      prompt TEXT NOT NULL,
+      model_used TEXT DEFAULT '',
+      ai_engine_mode TEXT DEFAULT 'openrouter',
+      internal_table_ids_json TEXT DEFAULT '[]',
+      external_table_ids_json TEXT DEFAULT '[]',
+      compatibility_score REAL DEFAULT 0,
+      dashboard_spec_json TEXT NOT NULL,
+      source_summary_json TEXT DEFAULT '{}',
+      status TEXT DEFAULT 'draft',
+      is_published INTEGER DEFAULT 0,
+      published_at TEXT DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_gen_synergy_domain ON generated_synergy_dashboards (domain_id, is_published);
+
+    CREATE TABLE IF NOT EXISTS saved_reports (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      subtitle TEXT DEFAULT '',
+      source_page_id TEXT DEFAULT '',
+      source_domain_title TEXT DEFAULT '',
+      source_topic_title TEXT DEFAULT '',
+      user_tier TEXT DEFAULT 'A1',
+      aspect_ratio TEXT DEFAULT 'a4-portrait',
+      template_id TEXT DEFAULT 'official-policy-brief',
+      document_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_saved_reports_updated ON saved_reports (updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS agency_api_keys (
+      agency_code TEXT PRIMARY KEY,
+      agency_name TEXT NOT NULL,
+      short_menu_label TEXT NOT NULL DEFAULT '',
+      ministry TEXT DEFAULT '',
+      province TEXT NOT NULL DEFAULT 'เชียงราย',
+      api_key TEXT NOT NULL UNIQUE,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      request_count INTEGER NOT NULL DEFAULT 0,
+      last_used_at TEXT DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_agency_api_keys_token ON agency_api_keys (api_key);
+
+    CREATE TABLE IF NOT EXISTS synergy_dimensions (
+      id TEXT PRIMARY KEY,
+      domain_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      icon_name TEXT DEFAULT 'Sparkles',
+      color TEXT DEFAULT '#0284c7',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_synergy_dimensions_domain ON synergy_dimensions (domain_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS task_project (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      project_name TEXT NOT NULL,
+      province TEXT NOT NULL DEFAULT 'ส่วนกลาง',
+      organization TEXT,
+      phase_no INTEGER DEFAULT 1,
+      phase_name TEXT NOT NULL,
+      task_code TEXT NOT NULL,
+      task_name TEXT NOT NULL,
+      task_description TEXT,
+      deliverable TEXT,
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      duration_days INTEGER DEFAULT 1,
+      status TEXT DEFAULT 'รอเริ่ม',
+      progress_percent INTEGER DEFAULT 0,
+      responsible_person TEXT,
+      dependencies TEXT,
+      notes TEXT,
+      last_meeting_id TEXT,
+      last_meeting_notes TEXT,
+      updated_by_meeting_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_task_project_proj ON task_project (project_id);
+    CREATE INDEX IF NOT EXISTS idx_task_project_status ON task_project (status);
+    ${PLATFORM_LOGS_DDL_PG}
+    ${AI_GOVERNANCE_DDL_PG}
   `);
   console.log('[PostgreSQL] Tables in "DB-MDC" are ready!');
+
+  // Ensure source_website column exists on older DBs and upsert central_datasets_seed.json into PostgreSQL
+  try {
+    await pool.query("ALTER TABLE central_dataset_pool ADD COLUMN IF NOT EXISTS source_website TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE central_dataset_pool ADD COLUMN IF NOT EXISTS synergy_domains_json TEXT DEFAULT NULL");
+    await pool.query("ALTER TABLE central_dataset_pool ADD COLUMN IF NOT EXISTS quality_profile_json TEXT DEFAULT NULL");
+    await pool.query("ALTER TABLE synergy_initiatives_registry ADD COLUMN IF NOT EXISTS internal_table_ids_json TEXT DEFAULT NULL");
+    await pool.query("ALTER TABLE synergy_initiatives_registry ADD COLUMN IF NOT EXISTS external_table_ids_json TEXT DEFAULT NULL");
+    await pool.query("ALTER TABLE synergy_initiatives_registry ADD COLUMN IF NOT EXISTS description TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE generated_synergy_dashboards ADD COLUMN IF NOT EXISTS synergy_prompt TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE generated_synergy_dashboards ADD COLUMN IF NOT EXISTS synergy_summary_json TEXT DEFAULT NULL");
+    await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS target_table_name TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS schema_fields_json TEXT DEFAULT '[]'");
+    await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS sync_mode TEXT DEFAULT 'replacement'");
+    await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS sequence_key_field TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS last_cursor_value TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS sql_query_template TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS source_table_name TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS sql_delivery_mode TEXT DEFAULT 'post_body'");
+    await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS total_synced_rows INTEGER DEFAULT 0");
+    await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS source_agency TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS source_website TEXT DEFAULT ''");
+  } catch {}
+  try {
+    const seedCandidates = [
+      path.resolve(process.cwd(), 'data_seed/central_datasets_seed.json'),
+      path.resolve(process.cwd(), 'data/central_datasets_seed.json')
+    ];
+    const seedFile = seedCandidates.find((p) => fs.existsSync(p));
+    if (seedFile) {
+      const rawSeeds = JSON.parse(fs.readFileSync(seedFile, 'utf8'));
+      const nowSeed = new Date().toISOString();
+      for (const s of rawSeeds) {
+        await pool.query(
+          `INSERT INTO central_dataset_pool
+            (id, name, category, domain_id, source_type, source_agency, source_website, row_count, column_count, columns_json, raw_data_json, cleansed_data_json, is_cleansed, is_ready_for_synergy, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+           ON CONFLICT (id) DO UPDATE SET
+            name = EXCLUDED.name,
+            category = EXCLUDED.category,
+            domain_id = EXCLUDED.domain_id,
+            source_type = EXCLUDED.source_type,
+            source_agency = EXCLUDED.source_agency,
+            source_website = EXCLUDED.source_website,
+            row_count = EXCLUDED.row_count,
+            column_count = EXCLUDED.column_count,
+            columns_json = EXCLUDED.columns_json,
+            raw_data_json = EXCLUDED.raw_data_json,
+            cleansed_data_json = EXCLUDED.cleansed_data_json,
+            is_cleansed = EXCLUDED.is_cleansed,
+            is_ready_for_synergy = EXCLUDED.is_ready_for_synergy,
+            updated_at = EXCLUDED.updated_at`,
+          [
+            s.id,
+            s.name,
+            s.category || 'external_agency',
+            s.domain_id || 'moral-index',
+            s.source_type || 'API / Open Data',
+            s.source_agency || 'หน่วยงานภายนอก',
+            s.source_website || '',
+            s.row_count || 0,
+            s.column_count || 0,
+            s.columns_json || '[]',
+            s.raw_data_json || '[]',
+            s.cleansed_data_json || '[]',
+            s.is_cleansed ?? 1,
+            s.is_ready_for_synergy ?? 1,
+            s.created_at || nowSeed,
+            s.updated_at || nowSeed
+          ]
+        );
+      }
+      console.log(`[PostgreSQL] Synced ${rawSeeds.length} central external datasets into DB-MDC from ${path.basename(path.dirname(seedFile))}/central_datasets_seed.json`);
+    }
+  } catch (err) {
+    console.warn('[PostgreSQL] Bootstrap central_dataset_pool error:', err.message);
+  }
 
   // Migrate pilot_coffee_groups to composite PRIMARY KEY (province, key) if legacy single-column PK exists
   await pool.query(`ALTER TABLE pilot_coffee_groups ADD COLUMN IF NOT EXISTS province TEXT NOT NULL DEFAULT 'พระนครศรีอยุธยา';`);
@@ -394,10 +634,77 @@ async function initMdcTables(pool) {
     }
   }
 
-  // Sync initial registrations & projects from SQLite to DB-MDC if DB-MDC is empty
+  // Seed initial task_project rows into PostgreSQL DB-MDC from JSON seed (only when table is empty)
   try {
+    const taskCountRes = await pool.query('SELECT COUNT(*) as cnt FROM task_project');
+    if (Number(taskCountRes.rows[0]?.cnt || 0) === 0) {
+      const taskSeedCandidates = [
+        path.resolve(process.cwd(), 'data_seed/task_project_seed.json'),
+        path.resolve(process.cwd(), 'data/task_project_seed.json')
+      ];
+      const taskSeedFile = taskSeedCandidates.find((p) => fs.existsSync(p));
+      if (taskSeedFile) {
+        const seedTasks = JSON.parse(fs.readFileSync(taskSeedFile, 'utf8'));
+        if (Array.isArray(seedTasks) && seedTasks.length > 0) {
+          const nowTaskSeed = new Date().toISOString().replace('T', ' ').slice(0, 16);
+          for (const t of seedTasks) {
+            await pool.query(
+              `INSERT INTO task_project (
+                id, project_id, project_name, province, organization,
+                phase_no, phase_name, task_code, task_name, task_description, deliverable,
+                start_date, end_date, duration_days, status, progress_percent,
+                responsible_person, dependencies, notes, last_meeting_id, last_meeting_notes,
+                updated_by_meeting_at, created_at, updated_at
+              ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+              ON CONFLICT (id) DO NOTHING`,
+              [
+                t.id,
+                t.project_id,
+                t.project_name || 'โครงการ',
+                t.province || 'ส่วนกลาง',
+                t.organization || '',
+                Number(t.phase_no) || 1,
+                t.phase_name || 'ระยะที่ 1',
+                t.task_code || 'T-1',
+                t.task_name || 'กิจกรรม',
+                t.task_description || '',
+                t.deliverable || '',
+                t.start_date || nowTaskSeed.slice(0, 10),
+                t.end_date || nowTaskSeed.slice(0, 10),
+                Number(t.duration_days) || 1,
+                t.status || 'รอเริ่ม',
+                Number(t.progress_percent) || 0,
+                t.responsible_person || '',
+                t.dependencies || '',
+                t.notes || '',
+                t.last_meeting_id || null,
+                t.last_meeting_notes || null,
+                t.updated_by_meeting_at || null,
+                t.created_at || nowTaskSeed,
+                t.updated_at || nowTaskSeed
+              ]
+            );
+          }
+          console.log(`[PostgreSQL] Seeded ${seedTasks.length} initial task_project rows into DB-MDC.`);
+        }
+      }
+    }
+  } catch (taskSeedErr) {
+    console.warn('[PostgreSQL] Bootstrap task_project seed warning:', taskSeedErr.message);
+  }
+
+  // Sync initial registrations & projects from legacy SQLite to DB-MDC if DB-MDC is empty
+  try {
+    const hasSqliteTable = (tbl) => {
+      try {
+        return Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(tbl));
+      } catch {
+        return false;
+      }
+    };
+
     const regCountRes = await pool.query('SELECT COUNT(*) as cnt FROM pilot_agency_registrations');
-    if (Number(regCountRes.rows[0]?.cnt || 0) === 0) {
+    if (Number(regCountRes.rows[0]?.cnt || 0) === 0 && hasSqliteTable('pilot_agency_registrations')) {
       const sqliteRegs = db.prepare('SELECT * FROM pilot_agency_registrations').all();
       if (sqliteRegs.length > 0) {
         console.log(`[PostgreSQL] Migrating ${sqliteRegs.length} agency registrations from SQLite to DB-MDC...`);
@@ -425,7 +732,7 @@ async function initMdcTables(pool) {
     }
 
     const projCountRes = await pool.query('SELECT COUNT(*) as cnt FROM pilot_hackathon_projects');
-    if (Number(projCountRes.rows[0]?.cnt || 0) === 0) {
+    if (Number(projCountRes.rows[0]?.cnt || 0) === 0 && hasSqliteTable('pilot_hackathon_projects')) {
       const sqliteProjs = db.prepare('SELECT * FROM pilot_hackathon_projects').all();
       if (sqliteProjs.length > 0) {
         console.log(`[PostgreSQL] Migrating ${sqliteProjs.length} hackathon projects from SQLite to DB-MDC...`);
@@ -451,7 +758,7 @@ async function initMdcTables(pool) {
     }
 
     const critCountRes = await pool.query('SELECT COUNT(*) as cnt FROM pilot_hackathon_criteria');
-    if (Number(critCountRes.rows[0]?.cnt || 0) === 0) {
+    if (Number(critCountRes.rows[0]?.cnt || 0) === 0 && hasSqliteTable('pilot_hackathon_criteria')) {
       const sqliteCrits = db.prepare('SELECT * FROM pilot_hackathon_criteria').all();
       for (const c of sqliteCrits) {
         await pool.query(`
@@ -572,131 +879,9 @@ try {
   // ignore pragma error
 }
 
+// SQLite is retained EXCLUSIVELY for the PMS subsystem (pms_strategic_plans, pms_projects, pms_kpi_registry, pms_decision_actions, pms_meeting_reports).
+// All other modules (Activities, Central Dataset Pool, MDC Core Topics, API Sync, Logs, Synergy, AI Config, Notifications, Task Project) run strictly on PostgreSQL (DB-MDC).
 db.exec(`
-  CREATE TABLE IF NOT EXISTS pilot_agency_registrations (
-    id TEXT PRIMARY KEY,
-    province TEXT NOT NULL,
-    region TEXT NOT NULL,
-    agency_name TEXT NOT NULL,
-    agency_type TEXT NOT NULL,
-    first_name TEXT,
-    last_name TEXT,
-    position TEXT,
-    participant_level TEXT,
-    coordinator_name TEXT,
-    participant_role TEXT,
-    district TEXT,
-    subdistrict TEXT,
-    phone TEXT,
-    email TEXT,
-    contact_info TEXT,
-    coffee_group TEXT,
-    trial_project_name TEXT,
-    trial_project_summary TEXT,
-    activity_date TEXT NOT NULL,
-    synergy_topic TEXT,
-    uploaded_files_json TEXT,
-    extracted_data_preview TEXT,
-    created_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS pilot_lessons_and_policies (
-    id TEXT PRIMARY KEY,
-    province TEXT NOT NULL,
-    region TEXT NOT NULL,
-    activity_date TEXT NOT NULL,
-    selected_project_ids_json TEXT,
-    selected_project_names_json TEXT,
-    summary_file_name TEXT,
-    raw_activity_summary TEXT,
-    lesson_learned_text TEXT NOT NULL,
-    lesson_structured_json TEXT,
-    policy_prompt TEXT,
-    generated_policy_text TEXT,
-    policy_structured_json TEXT,
-    saved_file_path TEXT,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS pilot_hackathon_criteria (
-    id TEXT PRIMARY KEY,
-    province TEXT NOT NULL DEFAULT 'ส่วนกลาง',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    source_files_json TEXT,
-    ai_agent_skill_text TEXT,
-    rubric_json TEXT,
-    prompt_skill TEXT,
-    prompt_rubric TEXT,
-    is_active INTEGER DEFAULT 1
-  );
-  CREATE INDEX IF NOT EXISTS idx_hackathon_criteria_prov ON pilot_hackathon_criteria (province);
-  CREATE INDEX IF NOT EXISTS idx_hackathon_criteria_active ON pilot_hackathon_criteria (is_active);
-
-  CREATE TABLE IF NOT EXISTS pilot_criteria_selected_virtues (
-    province TEXT PRIMARY KEY,
-    selected_virtues_json TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS pilot_hackathon_projects (
-    id TEXT PRIMARY KEY,
-    province TEXT NOT NULL,
-    group_key TEXT NOT NULL,
-    group_name TEXT NOT NULL,
-    project_name TEXT NOT NULL,
-    target_moral_virtue TEXT,
-    target_audience TEXT,
-    target_area TEXT,
-    proposal_details TEXT,
-    activity_plan TEXT,
-    behavioral_kpi TEXT,
-    proposer_name TEXT,
-    proposer_agency TEXT,
-    proposer_position TEXT,
-    proposer_level TEXT,
-    challenge_topic TEXT,
-    evaluated_criteria_virtues_json TEXT,
-    ai_score REAL NOT NULL,
-    ai_score_breakdown_json TEXT,
-    ai_recommendations TEXT,
-    community_votes INTEGER DEFAULT 0,
-    is_precheck INTEGER DEFAULT 0,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS idx_hackathon_proj_prov ON pilot_hackathon_projects (province);
-  CREATE INDEX IF NOT EXISTS idx_hackathon_proj_score ON pilot_hackathon_projects (ai_score);
-
-  CREATE TABLE IF NOT EXISTS task_project (
-    id TEXT PRIMARY KEY,
-    project_id TEXT NOT NULL,
-    project_name TEXT NOT NULL,
-    province TEXT NOT NULL DEFAULT 'ส่วนกลาง',
-    organization TEXT,
-    phase_no INTEGER DEFAULT 1,
-    phase_name TEXT NOT NULL,
-    task_code TEXT NOT NULL,
-    task_name TEXT NOT NULL,
-    task_description TEXT,
-    deliverable TEXT,
-    start_date TEXT NOT NULL,
-    end_date TEXT NOT NULL,
-    duration_days INTEGER DEFAULT 1,
-    status TEXT DEFAULT 'รอเริ่ม',
-    progress_percent INTEGER DEFAULT 0,
-    responsible_person TEXT,
-    dependencies TEXT,
-    notes TEXT,
-    last_meeting_id TEXT,
-    last_meeting_notes TEXT,
-    updated_by_meeting_at TEXT,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS idx_task_project_proj ON task_project (project_id);
-  CREATE INDEX IF NOT EXISTS idx_task_project_status ON task_project (status);
-
   CREATE TABLE IF NOT EXISTS pms_strategic_plans (
     id TEXT PRIMARY KEY,
     fiscal_year INTEGER NOT NULL,
@@ -789,245 +974,45 @@ db.exec(`
     updated_at TEXT NOT NULL
   );
 
-  CREATE TABLE IF NOT EXISTS pilot_ai_config (
-    id TEXT PRIMARY KEY,
-    api_key TEXT NOT NULL,
-    model TEXT NOT NULL,
-    system_prompt TEXT,
-    generator_prompt TEXT,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS pilot_coffee_groups (
-    key TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    bg_image TEXT,
-    theme_color TEXT,
-    accent_bg TEXT,
-    is_custom INTEGER DEFAULT 0,
-    order_index INTEGER DEFAULT 0,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS central_dataset_pool (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    category TEXT DEFAULT 'external_agency',
-    domain_id TEXT DEFAULT 'moral-index',
-    source_type TEXT DEFAULT 'CSV/Excel',
-    source_agency TEXT DEFAULT 'หน่วยงานภายนอก',
-    source_website TEXT DEFAULT '',
-    row_count INTEGER DEFAULT 0,
-    column_count INTEGER DEFAULT 0,
-    columns_json TEXT,
-    raw_data_json TEXT,
-    cleansed_data_json TEXT,
-    is_cleansed INTEGER DEFAULT 0,
-    is_ready_for_synergy INTEGER DEFAULT 0,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS api_sync_schedules (
-    id TEXT PRIMARY KEY,
-    dataset_id TEXT NOT NULL,
-    dataset_name TEXT NOT NULL,
-    endpoint_url TEXT NOT NULL,
-    http_method TEXT DEFAULT 'GET',
-    headers_json TEXT,
-    schedule_type TEXT DEFAULT 'daily',
-    schedule_time TEXT DEFAULT '02:00',
-    schedule_days_json TEXT DEFAULT '["monday","thursday"]',
-    custom_dates_json TEXT DEFAULT '[]',
-    is_active INTEGER DEFAULT 1,
-    last_run_at TEXT,
-    last_status TEXT DEFAULT 'pending',
-    last_message TEXT,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS dataset_transformation_logs (
-    id TEXT PRIMARY KEY,
-    dataset_id TEXT NOT NULL,
-    dataset_name TEXT,
-    timestamp TEXT NOT NULL,
-    triggered_by TEXT DEFAULT 'manual_action',
-    province_normalization_count INTEGER DEFAULT 0,
-    year_alignment_info TEXT,
-    sanitized_values_count INTEGER DEFAULT 0,
-    deduplicated_rows_count INTEGER DEFAULT 0,
-    log_summary_json TEXT,
-    status TEXT DEFAULT 'completed'
-  );
-
-  CREATE TABLE IF NOT EXISTS synergy_initiatives_registry (
-    id TEXT PRIMARY KEY,
-    domain_id TEXT NOT NULL,
-    dimension_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    internal_table_id TEXT,
-    external_table_id TEXT,
-    compatibility_score REAL DEFAULT 0,
-    compatibility_dimensions_json TEXT,
-    is_published_to_main INTEGER DEFAULT 0,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS admin_notification_settings (
-    id TEXT PRIMARY KEY,
-    line_notify_token TEXT,
-    email_recipients TEXT,
-    notify_on_api_success INTEGER DEFAULT 1,
-    notify_on_api_error INTEGER DEFAULT 1,
-    updated_at TEXT NOT NULL
-  );
+  ${PLATFORM_LOGS_DDL_SQLITE}
+  ${AI_GOVERNANCE_DDL_SQLITE}
 `);
 
-try {
-  db.prepare("ALTER TABLE central_dataset_pool ADD COLUMN source_website TEXT DEFAULT '';").run();
-} catch (e) {}
+const platformLogEngine = createPlatformLogEngine({
+  getPgPool: () => pgMdcPool,
+  sqliteDb: db
+});
 
-// Seed default external datasets if table is empty
-try {
-  const centralSeedFile = path.resolve(process.cwd(), 'data/central_datasets_seed.json');
-  if (fs.existsSync(centralSeedFile)) {
-    const rawSeeds = JSON.parse(fs.readFileSync(centralSeedFile, 'utf8'));
-    const now = new Date().toISOString();
-    const insertStmt = db.prepare(`
-      INSERT OR REPLACE INTO central_dataset_pool
-      (id, name, category, domain_id, source_type, source_agency, source_website, row_count, column_count, columns_json, raw_data_json, cleansed_data_json, is_cleansed, is_ready_for_synergy, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    for (const s of rawSeeds) {
-      insertStmt.run(
-        s.id,
-        s.name,
-        s.category,
-        s.domain_id || 'moral-index',
-        s.source_type,
-        s.source_agency,
-        s.source_website || '',
-        s.row_count,
-        s.column_count,
-        s.columns_json,
-        s.raw_data_json,
-        s.cleansed_data_json,
-        s.is_cleansed,
-        s.is_ready_for_synergy,
-        s.created_at || now,
-        s.updated_at || now
-      );
-    }
-  }
-} catch (err) {
-  console.warn('Bootstrap central_dataset_pool from seed error:', err);
-}
+const aiGatewayEngine = createAiGatewayEngine({
+  getPgPool: () => pgMdcPool,
+  sqliteDb: db,
+  platformLogEngine,
+  sendAdminAlertNotification: (...args) => sendAdminAlertNotification(...args)
+});
 
-// Bootstrap AI config from disk file data/ai_config.json if table is empty
-try {
-  const existingAiRow = db.prepare('SELECT * FROM pilot_ai_config WHERE id = ?').get('default');
-  if (!existingAiRow && fs.existsSync(aiConfigFile)) {
-    const rawCfg = fs.readFileSync(aiConfigFile, 'utf8');
-    const parsedCfg = JSON.parse(rawCfg);
-    if (parsedCfg && parsedCfg.apiKey) {
-      const nowStr = new Date().toISOString();
-      db.prepare(`
-        INSERT OR REPLACE INTO pilot_ai_config (id, api_key, model, system_prompt, generator_prompt, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run('default', parsedCfg.apiKey, parsedCfg.model || 'openai/gpt-4o-mini', parsedCfg.systemPrompt || '', parsedCfg.generatorPrompt || '', nowStr);
-    }
-  } else if (existingAiRow && existingAiRow.api_key && !fs.existsSync(aiConfigFile)) {
-    fs.writeFileSync(aiConfigFile, JSON.stringify({
-      apiKey: existingAiRow.api_key,
-      model: existingAiRow.model || 'openai/gpt-4o-mini',
-      systemPrompt: existingAiRow.system_prompt || '',
-      generatorPrompt: existingAiRow.generator_prompt || '',
-      updatedAt: existingAiRow.updated_at
-    }, null, 2), 'utf8');
-  }
-} catch (err) {
-  console.warn('Bootstrap AI config check error:', err);
-}
+const agenticOrchestrator = createAgenticOrchestrator({
+  getPgPool: () => pgMdcPool,
+  sqliteDb: db,
+  aiGatewayEngine,
+  platformLogEngine
+});
 
-// Bootstrap Coffee Groups in SQLite if table is empty
-try {
-  const existingGroupCount = db.prepare('SELECT COUNT(*) as cnt FROM pilot_coffee_groups').get()?.cnt || 0;
-  if (existingGroupCount === 0) {
-    let seedGroups = [
-      { key: 'mocha', name: 'กลุ่มมอคค่า', bg_image: '/theme/coffee_mocha_bg.jpg', theme_color: '#78350f', accent_bg: '#fef3c7', is_custom: 0, order_index: 1 },
-      { key: 'cappuccino', name: 'กลุ่มคาปูชิโน', bg_image: '/theme/coffee_cappuccino_bg.jpg', theme_color: '#92400e', accent_bg: '#ffedd5', is_custom: 0, order_index: 2 },
-      { key: 'americano', name: 'กลุ่มอเมริกาโน', bg_image: '/theme/coffee_americano_bg.jpg', theme_color: '#1c1917', accent_bg: '#f5f5f4', is_custom: 0, order_index: 3 },
-      { key: 'espresso', name: 'กลุ่มเอสเพรสโซ', bg_image: '/theme/coffee_preset_05_espresso.jpg', theme_color: '#451a03', accent_bg: '#fef2f2', is_custom: 0, order_index: 4 },
-      { key: 'latte', name: 'กลุ่มลาเต้', bg_image: '/theme/coffee_preset_06_latte.jpg', theme_color: '#b45309', accent_bg: '#fffbeb', is_custom: 0, order_index: 5 }
-    ];
-
-    if (fs.existsSync(coffeeGroupsFile)) {
-      try {
-        const fileContent = JSON.parse(fs.readFileSync(coffeeGroupsFile, 'utf8'));
-        if (Array.isArray(fileContent) && fileContent.length > 0) {
-          seedGroups = fileContent.map((g, idx) => ({
-            key: g.key,
-            name: g.name,
-            bg_image: g.bgImage || g.bg_image || '/theme/coffee_preset_01_beans.jpg',
-            theme_color: g.themeColor || g.theme_color || '#78350f',
-            accent_bg: g.accentBg || g.accent_bg || '#fef3c7',
-            is_custom: g.isCustom ? 1 : 0,
-            order_index: typeof g.orderIndex === 'number' ? g.orderIndex : idx + 1
-          }));
-        }
-      } catch (e) {
-        console.warn('Failed parsing coffeeGroupsFile:', e);
-      }
-    }
-
-    const now = new Date().toISOString();
-    const insertStmt = db.prepare(`
-      INSERT OR REPLACE INTO pilot_coffee_groups 
-      (key, name, bg_image, theme_color, accent_bg, is_custom, order_index, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    for (const g of seedGroups) {
-      insertStmt.run(g.key, g.name, g.bg_image, g.theme_color, g.accent_bg, g.is_custom, g.order_index, now, now);
-    }
-  } else if (!fs.existsSync(coffeeGroupsFile)) {
-    const rows = db.prepare('SELECT * FROM pilot_coffee_groups ORDER BY order_index ASC, created_at ASC').all();
-    const groups = rows.map(r => ({
-      key: r.key,
-      name: r.name,
-      bgImage: r.bg_image,
-      themeColor: r.theme_color,
-      accentBg: r.accent_bg,
-      isCustom: Boolean(r.is_custom)
-    }));
-    fs.writeFileSync(coffeeGroupsFile, JSON.stringify(groups, null, 2), 'utf8');
-  }
-} catch (err) {
-  console.warn('Bootstrap coffee groups error:', err);
-}
-
-try { db.exec('ALTER TABLE pilot_agency_registrations ADD COLUMN first_name TEXT;'); } catch {}
-try { db.exec('ALTER TABLE pilot_agency_registrations ADD COLUMN last_name TEXT;'); } catch {}
-try { db.exec('ALTER TABLE pilot_agency_registrations ADD COLUMN position TEXT;'); } catch {}
-try { db.exec('ALTER TABLE pilot_agency_registrations ADD COLUMN participant_level TEXT;'); } catch {}
-try { db.exec('ALTER TABLE pilot_agency_registrations ADD COLUMN phone TEXT;'); } catch {}
-try { db.exec('ALTER TABLE pilot_agency_registrations ADD COLUMN email TEXT;'); } catch {}
-try { db.exec('ALTER TABLE pilot_agency_registrations ADD COLUMN coffee_group TEXT;'); } catch {}
-try { db.exec('ALTER TABLE pilot_agency_registrations ADD COLUMN participant_role TEXT;'); } catch {}
-try { db.exec('ALTER TABLE pilot_agency_registrations ADD COLUMN district TEXT;'); } catch {}
-try { db.exec('ALTER TABLE pilot_agency_registrations ADD COLUMN subdistrict TEXT;'); } catch {}
-try { db.exec('ALTER TABLE pilot_hackathon_projects ADD COLUMN proposer_position TEXT;'); } catch {}
+const unstructuredTransformEngine = createUnstructuredTransformEngine({
+  aiGatewayEngine,
+  platformLogEngine,
+  cwd: process.cwd(),
+  distDir: path.resolve(process.cwd(), 'dist')
+});
 
 const readJsonBody = (req) =>
   new Promise((resolve, reject) => {
-    let body = '';
+    const chunks = [];
     req.on('data', (chunk) => {
-      body += chunk.toString('utf8');
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
     });
     req.on('end', () => {
       try {
+        const body = chunks.length > 0 ? Buffer.concat(chunks).toString('utf8') : '';
         resolve(body ? JSON.parse(body) : {});
       } catch (err) {
         reject(err);
@@ -1044,8 +1029,6 @@ async function sendAdminAlertNotification(subject, message) {
   try {
     if (pgMdcPool) {
       settings = (await pgMdcPool.query("SELECT * FROM admin_notification_settings WHERE id = 'default'")).rows[0];
-    } else {
-      settings = db.prepare("SELECT * FROM admin_notification_settings WHERE id = 'default'").get();
     }
   } catch {}
 
@@ -1096,14 +1079,262 @@ async function sendAdminAlertNotification(subject, message) {
 }
 
 // --------------------------------------------------------------------------
-// API SCHEDULER SYNC JOB EXECUTOR
+// POSTGRESQL / SQLITE DYNAMIC API TABLE HELPERS (INCREMENTAL & REPLACEMENT)
 // --------------------------------------------------------------------------
-async function executeApiSyncJob(sched) {
-  const now = new Date().toISOString();
-  try {
-    console.log(`[API Scheduler] Executing sync for "${sched.dataset_name}" (${sched.endpoint_url})...`);
+const ALLOWED_PG_TYPES = new Set([
+  'BIGINT',
+  'NUMERIC',
+  'DOUBLE PRECISION',
+  'TEXT',
+  'TIMESTAMPTZ',
+  'DATE',
+  'BOOLEAN'
+]);
 
-    let headers = { 'Accept': 'application/json' };
+function sanitizePgTableName(raw) {
+  let clean = String(raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (!clean) clean = `dataset_${Date.now()}`;
+  if (!clean.startsWith('api_')) clean = `api_${clean}`;
+  return clean.slice(0, 60);
+}
+
+function sanitizePgColumnName(raw) {
+  const clean = String(raw || '')
+    .trim()
+    .replace(/["';\-\s]+/g, '_')
+    .replace(/[^a-zA-Z0-9_\u0E00-\u0E7F]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return (clean || 'col_value').slice(0, 60);
+}
+
+function normalizePgType(t) {
+  const up = String(t || 'TEXT').trim().toUpperCase();
+  if (ALLOWED_PG_TYPES.has(up)) return up;
+  if (up === 'INT' || up === 'INTEGER' || up === 'SERIAL') return 'BIGINT';
+  if (up === 'FLOAT' || up === 'REAL' || up === 'DOUBLE') return 'DOUBLE PRECISION';
+  if (up === 'DECIMAL' || up === 'NUMBER') return 'NUMERIC';
+  if (up === 'TIMESTAMP' || up === 'DATETIME') return 'TIMESTAMPTZ';
+  if (up === 'BOOL') return 'BOOLEAN';
+  return 'TEXT';
+}
+
+function pgTypeToSqliteType(pgType) {
+  const t = normalizePgType(pgType);
+  if (t === 'BIGINT' || t === 'BOOLEAN') return 'INTEGER';
+  if (t === 'NUMERIC' || t === 'DOUBLE PRECISION') return 'REAL';
+  return 'TEXT';
+}
+
+function inferPgTypeFromValue(val) {
+  if (val === null || val === undefined || val === '') return 'TEXT';
+  if (typeof val === 'boolean') return 'BOOLEAN';
+  if (typeof val === 'number') return Number.isInteger(val) ? 'BIGINT' : 'DOUBLE PRECISION';
+  const s = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)) return 'TIMESTAMPTZ';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return 'DATE';
+  if (/^-?[1-9]\d{0,14}$/.test(s) || s === '0') return 'BIGINT';
+  if (/^-?\d+\.\d+$/.test(s)) return 'NUMERIC';
+  return 'TEXT';
+}
+
+function isNumericPgType(pgType) {
+  const t = normalizePgType(pgType);
+  return t === 'BIGINT' || t === 'NUMERIC' || t === 'DOUBLE PRECISION';
+}
+
+function coerceValueForPgType(val, pgType) {
+  if (val === null || val === undefined || val === '') return null;
+  const t = normalizePgType(pgType);
+  if (t === 'BIGINT') {
+    const n = Number(String(val).replace(/,/g, ''));
+    return Number.isFinite(n) ? Math.trunc(n) : null;
+  }
+  if (t === 'NUMERIC' || t === 'DOUBLE PRECISION') {
+    const n = Number(String(val).replace(/,/g, ''));
+    return Number.isFinite(n) ? n : null;
+  }
+  if (t === 'BOOLEAN') {
+    if (typeof val === 'boolean') return val;
+    const low = String(val).toLowerCase();
+    return low === 'true' || low === '1' || low === 'yes';
+  }
+  if (typeof val === 'object') return JSON.stringify(val);
+  return String(val);
+}
+
+function coerceValueForSqlite(val, pgType) {
+  const v = coerceValueForPgType(val, pgType);
+  if (typeof v === 'boolean') return v ? 1 : 0;
+  return v;
+}
+
+function compareCursorValues(a, b, pgType) {
+  if (b === null || b === undefined || String(b).trim() === '') return true;
+  if (a === null || a === undefined || String(a).trim() === '') return false;
+  if (isNumericPgType(pgType)) {
+    const na = Number(String(a).replace(/,/g, ''));
+    const nb = Number(String(b).replace(/,/g, ''));
+    if (Number.isFinite(na) && Number.isFinite(nb)) return na > nb;
+  }
+  return String(a) > String(b);
+}
+
+function buildIncrementalSqlQuery(template, sourceTable, keyField, lastKey, pgType) {
+  const tpl =
+    (template || '').trim() ||
+    'SELECT * FROM {{source_table}} WHERE {{key_field}} > {{last_key}} ORDER BY {{key_field}} ASC';
+  const safeSrc = (sourceTable || 'source_table').trim();
+  const safeKey = (keyField || 'id').trim();
+  let formattedLastKey;
+  if (lastKey === null || lastKey === undefined || String(lastKey).trim() === '') {
+    formattedLastKey = isNumericPgType(pgType) ? '0' : "'1970-01-01'";
+  } else {
+    formattedLastKey = isNumericPgType(pgType)
+      ? String(lastKey).trim()
+      : `'${String(lastKey).replace(/'/g, "''")}'`;
+  }
+  return tpl
+    .replace(/\{\{\s*source_table\s*\}\}/gi, safeSrc)
+    .replace(/\{\{\s*key_field\s*\}\}/gi, safeKey)
+    .replace(/\{\{\s*last_key\s*\}\}/gi, formattedLastKey);
+}
+
+async function ensureDynamicTargetTable(tableName, fields, sequenceKeyField) {
+  const safeTable = sanitizePgTableName(tableName);
+  const cleanFields = (Array.isArray(fields) ? fields : [])
+    .filter((f) => f && f.name)
+    .map((f) => ({
+      name: sanitizePgColumnName(f.name),
+      pgType: normalizePgType(f.pgType || f.type),
+      isSequenceKey: Boolean(f.isSequenceKey) || sanitizePgColumnName(f.name) === sanitizePgColumnName(sequenceKeyField)
+    }));
+
+  if (cleanFields.length === 0) return { safeTable, cleanFields };
+
+  const safeSeqKey = sequenceKeyField ? sanitizePgColumnName(sequenceKeyField) : '';
+
+  if (!pgMdcPool) {
+    throw new Error('PostgreSQL (DB-MDC) is not connected — dynamic API target tables require PostgreSQL');
+  }
+
+  const colDefs = cleanFields.map((f) => `"${f.name}" ${f.pgType}`).join(', ');
+  await pgMdcPool.query(`CREATE TABLE IF NOT EXISTS "${safeTable}" (${colDefs}, "_synced_at" TIMESTAMPTZ DEFAULT NOW())`);
+  for (const f of cleanFields) {
+    await pgMdcPool.query(`ALTER TABLE "${safeTable}" ADD COLUMN IF NOT EXISTS "${f.name}" ${f.pgType}`);
+  }
+  await pgMdcPool.query(`ALTER TABLE "${safeTable}" ADD COLUMN IF NOT EXISTS "_synced_at" TIMESTAMPTZ DEFAULT NOW()`);
+  if (safeSeqKey && cleanFields.some((f) => f.name === safeSeqKey)) {
+    const idxName = `uidx_${safeTable}_${safeSeqKey}`.slice(0, 60);
+    await pgMdcPool.query(`CREATE UNIQUE INDEX IF NOT EXISTS "${idxName}" ON "${safeTable}" ("${safeSeqKey}")`);
+  }
+  return { safeTable, cleanFields };
+}
+
+function extractRowsFromApiJson(json) {
+  if (Array.isArray(json)) return json;
+  if (json && typeof json === 'object') {
+    const arrProp = Object.values(json).find((v) => Array.isArray(v));
+    if (arrProp) return arrProp;
+    return [json];
+  }
+  return [];
+}
+
+// --------------------------------------------------------------------------
+// API SCHEDULER SYNC JOB EXECUTOR (POSTGRESQL DB-MDC ONLY)
+// --------------------------------------------------------------------------
+function stripInternalSyncMetaFromRow(row) {
+  if (!row || typeof row !== 'object') return {};
+  const cleaned = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (k === '_synced_at') continue;
+    cleaned[k] = v;
+  }
+  return cleaned;
+}
+
+function buildCleansedApiSnapshotRows(rows) {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((raw) => {
+    const src = stripInternalSyncMetaFromRow(raw);
+    const out = {};
+    for (const [k, v] of Object.entries(src)) {
+      const lowerK = k.toLowerCase();
+      if (v === null || v === undefined) {
+        out[k] = '';
+        continue;
+      }
+      if (typeof v === 'string') {
+        let s = v.trim();
+        if (lowerK.includes('prov') || k.includes('จังหวัด')) {
+          s = s.replace(/^(จังหวัด|จ\.)\s*/g, '').trim();
+          if (s === 'กทม' || s === 'กทม.' || s === 'กรุงเทพฯ') s = 'กรุงเทพมหานคร';
+        } else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) {
+          const parsed = Number(s.replace(/,/g, ''));
+          if (Number.isFinite(parsed)) {
+            out[k] = parsed;
+            continue;
+          }
+        }
+        out[k] = s;
+      } else {
+        out[k] = v;
+      }
+    }
+    return out;
+  });
+}
+
+async function executeApiSyncJob(sched, options = {}) {
+  const preservePendingOnFail = Boolean(options?.preservePendingOnFail);
+  const now = new Date().toISOString();
+  if (!pgMdcPool) {
+    throw new Error('PostgreSQL (DB-MDC) is not connected — API sync requires PostgreSQL');
+  }
+  try {
+    const syncMode = sched.sync_mode === 'incremental' ? 'incremental' : 'replacement';
+    const safeTable = sanitizePgTableName(sched.target_table_name || sched.dataset_id || sched.dataset_name);
+    let schemaFields = [];
+    try {
+      schemaFields = sched.schema_fields_json ? JSON.parse(sched.schema_fields_json) : [];
+    } catch {}
+    const seqFieldRaw =
+      sched.sequence_key_field ||
+      (schemaFields.find((f) => f.isSequenceKey)?.name || '');
+    const seqField = seqFieldRaw ? sanitizePgColumnName(seqFieldRaw) : '';
+    const seqFieldMeta = schemaFields.find((f) => sanitizePgColumnName(f.name) === seqField);
+    const seqPgType = seqFieldMeta ? normalizePgType(seqFieldMeta.pgType || seqFieldMeta.type) : 'BIGINT';
+
+    // Determine effective last cursor for Incremental mode (also cross-check MAX in PostgreSQL DB-MDC!)
+    let effectiveLastKey = sched.last_cursor_value ? String(sched.last_cursor_value).trim() : '';
+    if (syncMode === 'incremental' && seqField && !effectiveLastKey) {
+      try {
+        const maxRes = await pgMdcPool.query(`SELECT MAX("${seqField}") AS max_val FROM "${safeTable}"`);
+        if (maxRes.rows[0]?.max_val !== null && maxRes.rows[0]?.max_val !== undefined) {
+          effectiveLastKey = String(maxRes.rows[0].max_val);
+        }
+      } catch {}
+    }
+
+    let renderedSql = '';
+    if (syncMode === 'incremental' && seqField) {
+      renderedSql = buildIncrementalSqlQuery(
+        sched.sql_query_template,
+        sched.source_table_name || safeTable,
+        seqField,
+        effectiveLastKey,
+        seqPgType
+      );
+    }
+
+    console.log(`[API Scheduler] Executing ${syncMode.toUpperCase()} sync for "${sched.dataset_name}" -> ${safeTable} (${sched.endpoint_url})...`);
+
+    let headers = { Accept: 'application/json' };
     if (sched.headers_json) {
       try {
         const parsedH = JSON.parse(sched.headers_json);
@@ -1111,12 +1342,38 @@ async function executeApiSyncJob(sched) {
       } catch {}
     }
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    let fetchUrl = sched.endpoint_url;
+    let fetchMethod = (sched.http_method || 'GET').toUpperCase();
+    let fetchBody = undefined;
 
-    const apiRes = await fetch(sched.endpoint_url, {
-      method: sched.http_method || 'GET',
+    if (syncMode === 'incremental' && seqField) {
+      const deliveryMode = sched.sql_delivery_mode || (fetchMethod === 'POST' ? 'post_body' : 'query_string');
+      if (deliveryMode === 'post_body') {
+        fetchMethod = 'POST';
+        headers['Content-Type'] = headers['Content-Type'] || 'application/json';
+        fetchBody = JSON.stringify({
+          sql: renderedSql,
+          sync_mode: 'incremental',
+          key_field: seqField,
+          last_key: effectiveLastKey || (isNumericPgType(seqPgType) ? 0 : '')
+        });
+      } else {
+        const u = new URL(fetchUrl);
+        u.searchParams.set('sql', renderedSql);
+        u.searchParams.set('sync_mode', 'incremental');
+        u.searchParams.set('key_field', seqField);
+        u.searchParams.set('last_key', effectiveLastKey || (isNumericPgType(seqPgType) ? '0' : ''));
+        fetchUrl = u.toString();
+      }
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
+
+    const apiRes = await fetch(fetchUrl, {
+      method: fetchMethod,
       headers,
+      body: fetchBody,
       signal: controller.signal
     });
     clearTimeout(timeoutId);
@@ -1126,88 +1383,209 @@ async function executeApiSyncJob(sched) {
     }
 
     const json = await apiRes.json();
-    let rows = [];
-    if (Array.isArray(json)) {
-      rows = json;
-    } else if (json && typeof json === 'object') {
-      const arrProp = Object.values(json).find(v => Array.isArray(v));
-      rows = arrProp || [json];
+    const fetchedRows = extractRowsFromApiJson(json);
+
+    // Infer schema automatically if admin didn't pre-define columns
+    if ((!Array.isArray(schemaFields) || schemaFields.length === 0) && fetchedRows.length > 0 && typeof fetchedRows[0] === 'object' && fetchedRows[0] !== null) {
+      schemaFields = Object.keys(fetchedRows[0]).map((k) => ({
+        name: sanitizePgColumnName(k),
+        pgType: inferPgTypeFromValue(fetchedRows[0][k]),
+        isSequenceKey: sanitizePgColumnName(k) === seqField
+      }));
     }
 
-    const rowCount = rows.length;
-    const columns = rows.length > 0 && typeof rows[0] === 'object' && rows[0] !== null
-      ? Object.keys(rows[0]).map(k => ({ name: k, type: typeof rows[0][k] }))
-      : [];
-    const columnCount = columns.length;
+    const { cleanFields } = await ensureDynamicTargetTable(safeTable, schemaFields, seqField);
+    const colNames = cleanFields.map((f) => f.name);
 
+    // Map each incoming raw row to sanitized column names (keeping raw key lookup fallback)
+    const normalizedRows = fetchedRows
+      .filter((r) => r && typeof r === 'object')
+      .map((rawRow) => {
+        const mapped = {};
+        const rawEntries = Object.entries(rawRow);
+        for (const f of cleanFields) {
+          if (Object.prototype.hasOwnProperty.call(rawRow, f.name)) {
+            mapped[f.name] = rawRow[f.name];
+          } else {
+            const found = rawEntries.find(([rk]) => sanitizePgColumnName(rk) === f.name);
+            mapped[f.name] = found ? found[1] : null;
+          }
+        }
+        return mapped;
+      });
+
+    // Server-side Safety Filter for Incremental mode (in case remote API returned full table)
+    let rowsToInsert = normalizedRows;
+    if (syncMode === 'incremental' && seqField && effectiveLastKey) {
+      rowsToInsert = normalizedRows.filter((r) => compareCursorValues(r[seqField], effectiveLastKey, seqPgType));
+    }
+
+    let insertedCount = 0;
+    let totalRowsInTable = 0;
+    let nextCursorValue = effectiveLastKey;
+
+    if (colNames.length > 0) {
+      const client = await pgMdcPool.connect();
+      try {
+        await client.query('BEGIN');
+        if (syncMode === 'replacement') {
+          await client.query(`DELETE FROM "${safeTable}"`);
+        }
+        const quotedCols = colNames.map((c) => `"${c}"`).join(', ');
+        const placeholders = colNames.map((_, i) => `$${i + 1}`).join(', ');
+        const conflictClause =
+          syncMode === 'incremental' && seqField && colNames.includes(seqField)
+            ? ` ON CONFLICT ("${seqField}") DO NOTHING`
+            : '';
+        const insertSql = `INSERT INTO "${safeTable}" (${quotedCols}, "_synced_at") VALUES (${placeholders}, $${colNames.length + 1})${conflictClause}`;
+
+        for (const row of rowsToInsert) {
+          const params = cleanFields.map((f) => coerceValueForPgType(row[f.name], f.pgType));
+          params.push(now);
+          const rIns = await client.query(insertSql, params);
+          insertedCount += rIns.rowCount || 0;
+          if (syncMode === 'incremental' && seqField && row[seqField] !== null && row[seqField] !== undefined) {
+            if (!nextCursorValue || compareCursorValues(row[seqField], nextCursorValue, seqPgType)) {
+              nextCursorValue = String(row[seqField]);
+            }
+          }
+        }
+
+        const cntRes = await client.query(`SELECT COUNT(*) AS cnt FROM "${safeTable}"`);
+        totalRowsInTable = Number(cntRes.rows[0]?.cnt || 0);
+        if (syncMode === 'incremental' && seqField && colNames.includes(seqField)) {
+          const maxRes = await client.query(`SELECT MAX("${seqField}") AS max_val FROM "${safeTable}"`);
+          if (maxRes.rows[0]?.max_val !== null && maxRes.rows[0]?.max_val !== undefined) {
+            nextCursorValue = String(maxRes.rows[0].max_val);
+          }
+        }
+        await client.query('COMMIT');
+      } catch (txErr) {
+        await client.query('ROLLBACK');
+        throw txErr;
+      } finally {
+        client.release();
+      }
+    }
+
+    // Mirror latest snapshot into central_dataset_pool so it is immediately ready in Central Pool & Synergy
     const datasetId = sched.dataset_id;
     const datasetName = sched.dataset_name;
-    const columnsJson = JSON.stringify(columns);
-    const rawDataJson = JSON.stringify(rows);
+    const effectiveAgency = (sched.source_agency || '').trim() || 'API External Ingestion';
+    const effectiveWebsite = (sched.source_website || '').trim() || sched.endpoint_url || '';
+    const columnsJson = JSON.stringify(cleanFields.map((f) => ({ name: f.name, type: f.pgType })));
+    let previewRows = rowsToInsert.slice(0, 300);
+    try {
+      if (colNames.length > 0) {
+        previewRows = (await pgMdcPool.query(`SELECT * FROM "${safeTable}" ORDER BY "_synced_at" DESC LIMIT 300`)).rows;
+      }
+    } catch {}
+    const rawPreviewRows = previewRows.map(stripInternalSyncMetaFromRow);
+    const cleansedPreviewRows = buildCleansedApiSnapshotRows(rawPreviewRows);
+    const rawDataJson = JSON.stringify(rawPreviewRows);
+    const cleansedDataJson = JSON.stringify(cleansedPreviewRows);
+    const statusMsg =
+      syncMode === 'incremental'
+        ? `Incremental: เพิ่มใหม่ +${insertedCount} แถว (รวม ${totalRowsInTable} แถว) • Last Key: ${nextCursorValue || '-'}`
+        : `Replacement: ลบของเดิมและนำเข้าใหม่ทั้งหมด ${insertedCount} แถว`;
 
-    if (pgMdcPool) {
-      await pgMdcPool.query(`
-        INSERT INTO central_dataset_pool 
-        (id, name, category, domain_id, source_type, source_agency, row_count, column_count, columns_json, raw_data_json, is_cleansed, is_ready_for_synergy, created_at, updated_at)
-        VALUES ($1, $2, 'external_agency', 'moral-index', 'API Service', 'API External Ingestion', $3, $4, $5, $6, 0, 0, $7, $8)
-        ON CONFLICT (id) DO UPDATE SET
-          name = EXCLUDED.name,
-          row_count = EXCLUDED.row_count,
-          column_count = EXCLUDED.column_count,
-          columns_json = EXCLUDED.columns_json,
-          raw_data_json = EXCLUDED.raw_data_json,
-          is_cleansed = 0,
-          is_ready_for_synergy = 0,
-          updated_at = EXCLUDED.updated_at
-      `, [datasetId, datasetName, rowCount, columnCount, columnsJson, rawDataJson, now, now]);
+    await pgMdcPool.query(`
+      INSERT INTO central_dataset_pool 
+      (id, name, category, domain_id, source_type, source_agency, source_website, row_count, column_count, columns_json, raw_data_json, cleansed_data_json, is_cleansed, is_ready_for_synergy, created_at, updated_at)
+      VALUES ($1, $2, 'external_agency', 'unassigned', 'API Service (PostgreSQL)', $3, $4, $5, $6, $7, $8, $9, 1, 1, $10, $11)
+      ON CONFLICT (id) DO UPDATE SET
+        name = EXCLUDED.name,
+        source_agency = COALESCE(NULLIF(central_dataset_pool.source_agency, ''), EXCLUDED.source_agency),
+        source_website = COALESCE(NULLIF(central_dataset_pool.source_website, ''), EXCLUDED.source_website),
+        row_count = EXCLUDED.row_count,
+        column_count = EXCLUDED.column_count,
+        columns_json = EXCLUDED.columns_json,
+        raw_data_json = EXCLUDED.raw_data_json,
+        cleansed_data_json = EXCLUDED.cleansed_data_json,
+        is_cleansed = 1,
+        is_ready_for_synergy = 1,
+        updated_at = EXCLUDED.updated_at
+    `, [datasetId, datasetName, effectiveAgency, effectiveWebsite, totalRowsInTable, colNames.length, columnsJson, rawDataJson, cleansedDataJson, now, now]);
 
-      await pgMdcPool.query(`
-        UPDATE api_sync_schedules 
-        SET last_run_at = $1, last_status = 'success', last_message = $2, updated_at = $3
-        WHERE id = $4
-      `, [now, `ดึงข้อมูลสำเร็จ ${rowCount} รายการ`, now, sched.id]);
-    } else {
-      db.prepare(`
-        INSERT OR REPLACE INTO central_dataset_pool 
-        (id, name, category, domain_id, source_type, source_agency, row_count, column_count, columns_json, raw_data_json, is_cleansed, is_ready_for_synergy, created_at, updated_at)
-        VALUES (?, ?, 'external_agency', 'moral-index', 'API Service', 'API External Ingestion', ?, ?, ?, ?, 0, 0, COALESCE((SELECT created_at FROM central_dataset_pool WHERE id = ?), ?), ?)
-      `).run(datasetId, datasetName, rowCount, columnCount, columnsJson, rawDataJson, datasetId, now, now);
-
-      db.prepare(`
-        UPDATE api_sync_schedules 
-        SET last_run_at = ?, last_status = 'success', last_message = ?, updated_at = ?
-        WHERE id = ?
-      `).run(now, `ดึงข้อมูลสำเร็จ ${rowCount} รายการ`, now, sched.id);
-    }
+    await pgMdcPool.query(`
+      UPDATE api_sync_schedules 
+      SET target_table_name = $1, schema_fields_json = $2, last_cursor_value = $3, total_synced_rows = $4, last_run_at = $5, last_status = 'success', last_message = $6, updated_at = $7
+      WHERE id = $8
+    `, [safeTable, JSON.stringify(cleanFields), nextCursorValue, totalRowsInTable, now, statusMsg, now, sched.id]);
 
     const logId = `log_${Date.now()}`;
     const logSummary = [
-      `ดึงข้อมูลผ่าน API Service สำเร็จ: ${sched.endpoint_url}`,
-      `จำนวนแถวข้อมูลดิบที่ได้รับ: ${rowCount} แถว (${columnCount} คอลัมน์)`,
-      `บันทึกเข้าคลังข้อมูลกลาง (Central Pool) เรียบร้อยแล้ว (รอการตรวจสอบและ Cleansing ข้อมูล)`
+      `ดึงข้อมูลผ่าน API Service (${syncMode.toUpperCase()}) สำเร็จ: ${sched.endpoint_url}`,
+      `ตารางปลายทาง PostgreSQL: ${safeTable} (${colNames.length} คอลัมน์)`,
+      statusMsg,
+      ...(renderedSql ? [`SQL Query ที่ใช้: ${renderedSql}`] : [])
     ];
-    if (pgMdcPool) {
-      await pgMdcPool.query(`
-        INSERT INTO dataset_transformation_logs 
-        (id, dataset_id, dataset_name, timestamp, triggered_by, log_summary_json, status)
-        VALUES ($1, $2, $3, $4, 'api_sync', $5, 'completed')
-      `, [logId, datasetId, datasetName, now, JSON.stringify(logSummary)]);
-    } else {
-      db.prepare(`
-        INSERT INTO dataset_transformation_logs 
-        (id, dataset_id, dataset_name, timestamp, triggered_by, log_summary_json, status)
-        VALUES (?, ?, ?, ?, 'api_sync', ?, 'completed')
-      `).run(logId, datasetId, datasetName, now, JSON.stringify(logSummary));
-    }
+    await pgMdcPool.query(`
+      INSERT INTO dataset_transformation_logs 
+      (id, dataset_id, dataset_name, timestamp, triggered_by, log_summary_json, status)
+      VALUES ($1, $2, $3, $4, 'api_sync', $5, 'completed')
+    `, [logId, datasetId, datasetName, now, JSON.stringify(logSummary)]);
+
+    platformLogEngine.enqueue({
+      category: 'etl',
+      level: 'INFO',
+      action: 'API_SYNC_COMPLETED',
+      message: `API Sync (${syncMode.toUpperCase()}) สำเร็จ: ${datasetName} → ตาราง ${safeTable} (${totalRowsInTable} แถว)`,
+      actor_id: 'api_scheduler',
+      actor_name: 'API Sync Scheduler',
+      actor_role: 'system',
+      endpoint: sched.endpoint_url || '',
+      status_code: 200,
+      metadata: { datasetId, datasetName, safeTable, syncMode, insertedCount, totalRowsInTable }
+    });
 
     await sendAdminAlertNotification(
-      `🔔 [MDC Dataset Alert] ดึงข้อมูล API สำเร็จ: "${datasetName}"`,
-      `ระบบได้ทำการดึงข้อมูลตามรอบเวลาอัตโนมัติสำเร็จแล้ว\nชุดข้อมูล: ${datasetName}\nจำนวน: ${rowCount} แถว\nวัน-เวลา: ${now}\nกรุณาเข้าสู่ระบบหน้า Admin Dataset เพื่อตรวจสอบความถูกต้องและดำเนินการทำ Cleansing ข้อมูลต่อไป`
+      `🔔 [MDC Dataset Alert] ดึงข้อมูล API (${syncMode}) สำเร็จ: "${datasetName}"`,
+      `ตารางปลายทาง: ${safeTable}\n${statusMsg}\nวัน-เวลา: ${now}`
     );
 
-    return { success: true, rowCount, columnCount, timestamp: now };
+    return {
+      success: true,
+      targetTableName: safeTable,
+      syncMode,
+      insertedCount,
+      totalRows: totalRowsInTable,
+      lastCursorValue: nextCursorValue,
+      renderedSql,
+      columnCount: colNames.length,
+      timestamp: now
+    };
   } catch (err) {
     console.error(`[API Scheduler Error] ${sched.dataset_name}:`, err.message);
+    platformLogEngine.enqueue({
+      category: 'etl',
+      level: 'ERROR',
+      action: 'API_SYNC_FAILED',
+      message: `API Sync ล้มเหลว: ${sched.dataset_name || sched.id} — ${err?.message || err}`,
+      actor_id: 'api_scheduler',
+      actor_name: 'API Sync Scheduler',
+      actor_role: 'system',
+      endpoint: sched.endpoint_url || '',
+      stack_trace: err?.stack || '',
+      metadata: { scheduleId: sched.id, datasetName: sched.dataset_name }
+    });
+    if (preservePendingOnFail) {
+      const pendingMsg = `สร้างตาราง PostgreSQL และ Dataset แล้ว • รอ Sync รอบถัดไป (เชื่อมต่อรอบแรกไม่สำเร็จ: ${err.message})`;
+      if (pgMdcPool) {
+        await pgMdcPool.query(`
+          UPDATE api_sync_schedules 
+          SET last_status = 'pending', last_message = $1, updated_at = $2
+          WHERE id = $3
+        `, [pendingMsg, now, sched.id]);
+      }
+      return {
+        success: false,
+        pending: true,
+        error: err.message,
+        timestamp: now
+      };
+    }
+
     const failMsg = `เกิดข้อผิดพลาด: ${err.message}`;
     if (pgMdcPool) {
       await pgMdcPool.query(`
@@ -1215,17 +1593,11 @@ async function executeApiSyncJob(sched) {
         SET last_run_at = $1, last_status = 'failed', last_message = $2, updated_at = $3
         WHERE id = $4
       `, [now, failMsg, now, sched.id]);
-    } else {
-      db.prepare(`
-        UPDATE api_sync_schedules 
-        SET last_run_at = ?, last_status = 'failed', last_message = ?, updated_at = ?
-        WHERE id = ?
-      `).run(now, failMsg, now, sched.id);
     }
 
     await sendAdminAlertNotification(
       `⚠️ [MDC Dataset Alert] ดึงข้อมูล API ล้มเหลว: "${sched.dataset_name}"`,
-      `ระบบไม่สามารถดึงข้อมูลตามรอบเวลาได้\nสาเหตุ: ${err.message}\nEndpoint: ${sched.endpoint_url}\nกรุณาตรวจสอบการตั้งค่า API ในหน้า Admin Dataset`
+      `ระบบไม่สามารถดึงข้อมูลตามรอบเวลาได้\nสาเหตุ: ${err.message}\nEndpoint: ${sched.endpoint_url}`
     );
 
     throw err;
@@ -1233,50 +1605,75 @@ async function executeApiSyncJob(sched) {
 }
 
 // --------------------------------------------------------------------------
-// BACKGROUND CRON RUNNER (CHECK SCHEDULES EVERY 60 SECONDS)
+// BACKGROUND CRON RUNNER (CHECK SCHEDULES EVERY 60 SECONDS — POSTGRESQL DB-MDC ONLY)
 // --------------------------------------------------------------------------
 setInterval(async () => {
   try {
-    let schedules = [];
-    if (pgMdcPool) {
-      schedules = (await pgMdcPool.query('SELECT * FROM api_sync_schedules WHERE is_active = 1')).rows;
-    } else {
-      schedules = db.prepare('SELECT * FROM api_sync_schedules WHERE is_active = 1').all();
-    }
+    if (!pgMdcPool) return;
+    const schedules = (await pgMdcPool.query('SELECT * FROM api_sync_schedules WHERE is_active = 1')).rows;
 
     if (!schedules || schedules.length === 0) return;
 
+    // Compute current date/time/weekday in Thailand time (Asia/Bangkok, UTC+7)
     const now = new Date();
-    const currentHours = String(now.getHours()).padStart(2, '0');
-    const currentMinutes = String(now.getMinutes()).padStart(2, '0');
+    const bkkFormatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Bangkok',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      weekday: 'long',
+      hour12: false
+    });
+    const parts = Object.fromEntries(bkkFormatter.formatToParts(now).map((p) => [p.type, p.value]));
+    const currentHours = parts.hour === '24' ? '00' : parts.hour;
+    const currentMinutes = parts.minute;
     const currentTimeStr = `${currentHours}:${currentMinutes}`;
-    const daysMap = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-    const currentDay = daysMap[now.getDay()];
-    const currentDateStr = now.toISOString().slice(0, 10);
+    const currentDay = (parts.weekday || '').toLowerCase();
+    const currentDateStr = `${parts.year}-${parts.month}-${parts.day}`;
 
     for (const sched of schedules) {
       const schedTime = sched.schedule_time || '02:00';
-      if (schedTime !== currentTimeStr) continue;
 
-      if (sched.last_run_at && sched.last_run_at.slice(0, 10) === currentDateStr && sched.last_run_at.slice(11, 16) === currentTimeStr) {
-        continue;
+      if (sched.last_run_at) {
+        try {
+          const lastRunParts = Object.fromEntries(
+            bkkFormatter.formatToParts(new Date(sched.last_run_at)).map((p) => [p.type, p.value])
+          );
+          const lastDateStr = `${lastRunParts.year}-${lastRunParts.month}-${lastRunParts.day}`;
+          const lastTimeStr = `${lastRunParts.hour === '24' ? '00' : lastRunParts.hour}:${lastRunParts.minute}`;
+          if (lastDateStr === currentDateStr && lastTimeStr === currentTimeStr) {
+            continue;
+          }
+        } catch {}
       }
 
       let shouldRun = false;
       if (sched.schedule_type === 'daily') {
-        shouldRun = true;
+        shouldRun = schedTime === currentTimeStr;
       } else if (sched.schedule_type === 'weekly') {
-        try {
-          const days = JSON.parse(sched.schedule_days_json || '[]');
-          if (Array.isArray(days) && days.includes(currentDay)) {
-            shouldRun = true;
-          }
-        } catch {}
+        if (schedTime === currentTimeStr) {
+          try {
+            const days = JSON.parse(sched.schedule_days_json || '[]');
+            if (Array.isArray(days) && days.includes(currentDay)) {
+              shouldRun = true;
+            }
+          } catch {}
+        }
       } else if (sched.schedule_type === 'custom_calendar') {
         try {
           const dates = JSON.parse(sched.custom_dates_json || '[]');
-          if (Array.isArray(dates) && dates.some(d => d.startsWith(currentDateStr))) {
-            shouldRun = true;
+          if (Array.isArray(dates)) {
+            shouldRun = dates.some((entry) => {
+              const str = String(entry || '').trim();
+              if (!str.startsWith(currentDateStr)) return false;
+              const entryTime =
+                str.length >= 16 && (str[10] === 'T' || str[10] === ' ')
+                  ? str.slice(11, 16)
+                  : schedTime;
+              return entryTime === currentTimeStr;
+            });
           }
         } catch {}
       }
@@ -1523,11 +1920,13 @@ async function handleApiRequest(req, res, urlObj) {
   }
 
   // ==========================================
-  // TASK PROJECT SQLITE ENDPOINTS (/api/task-project)
+  // TASK PROJECT POSTGRESQL ENDPOINTS (/api/task-project — DB-MDC ONLY)
   // ==========================================
   if (pathname.startsWith('/api/task-project')) {
+    if (!requirePostgres(res)) return;
+
     if (req.method === 'GET' && pathname === '/api/task-project/list') {
-      const allRows = db.prepare('SELECT * FROM task_project ORDER BY project_id, phase_no, start_date').all();
+      const allRows = (await pgMdcPool.query('SELECT * FROM task_project ORDER BY project_id, phase_no, start_date')).rows;
 
       const projectMap = {};
       for (const row of allRows) {
@@ -1574,7 +1973,7 @@ async function handleApiRequest(req, res, urlObj) {
       });
 
       res.statusCode = 200;
-      res.end(JSON.stringify({ ok: true, projects, totalTasksCount: allRows.length }));
+      res.end(JSON.stringify({ ok: true, projects, totalTasksCount: allRows.length, dbType: 'postgres', dbName: 'DB-MDC' }));
       return;
     }
 
@@ -1585,9 +1984,11 @@ async function handleApiRequest(req, res, urlObj) {
         res.end(JSON.stringify({ ok: false, error: 'Missing projectId' }));
         return;
       }
-      const tasks = db.prepare('SELECT * FROM task_project WHERE project_id = ? ORDER BY phase_no, start_date').all(projectId);
+      const tasks = (
+        await pgMdcPool.query('SELECT * FROM task_project WHERE project_id = $1 ORDER BY phase_no, start_date', [projectId])
+      ).rows;
       res.statusCode = 200;
-      res.end(JSON.stringify({ ok: true, tasks }));
+      res.end(JSON.stringify({ ok: true, tasks, dbType: 'postgres', dbName: 'DB-MDC' }));
       return;
     }
 
@@ -1601,55 +2002,85 @@ async function handleApiRequest(req, res, urlObj) {
       }
 
       const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 16);
-      db.prepare('DELETE FROM task_project WHERE project_id = ?').run(projectId);
+      const client = await pgMdcPool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('DELETE FROM task_project WHERE project_id = $1', [projectId]);
 
-      const insertStmt = db.prepare(`
-        INSERT INTO task_project (
-          id, project_id, project_name, province, organization,
-          phase_no, phase_name, task_code, task_name, task_description, deliverable,
-          start_date, end_date, duration_days, status, progress_percent,
-          responsible_person, dependencies, notes, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-
-      for (let i = 0; i < tasks.length; i++) {
-        const t = tasks[i];
-        const taskId = t.id || `tsk-${projectId}-${i + 1}`;
-        insertStmt.run(
-          taskId,
-          projectId,
-          projectName || t.project_name || 'โครงการใหม่',
-          province || t.province || 'ส่วนกลาง',
-          organization || t.organization || '',
-          Number(t.phase_no) || 1,
-          t.phase_name || 'ระยะที่ 1',
-          t.task_code || `T-${i + 1}`,
-          t.task_name || 'กิจกรรม',
-          t.task_description || '',
-          t.deliverable || '',
-          t.start_date || nowStr.slice(0, 10),
-          t.end_date || nowStr.slice(0, 10),
-          Number(t.duration_days) || 1,
-          t.status || 'รอเริ่ม',
-          Number(t.progress_percent) || 0,
-          t.responsible_person || '',
-          t.dependencies || '',
-          t.notes || '',
-          t.created_at || nowStr,
-          nowStr
-        );
+        for (let i = 0; i < tasks.length; i++) {
+          const t = tasks[i];
+          const taskId = t.id || `tsk-${projectId}-${i + 1}`;
+          await client.query(
+            `INSERT INTO task_project (
+              id, project_id, project_name, province, organization,
+              phase_no, phase_name, task_code, task_name, task_description, deliverable,
+              start_date, end_date, duration_days, status, progress_percent,
+              responsible_person, dependencies, notes, created_at, updated_at
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+            ON CONFLICT (id) DO UPDATE SET
+              project_name = EXCLUDED.project_name,
+              province = EXCLUDED.province,
+              organization = EXCLUDED.organization,
+              phase_no = EXCLUDED.phase_no,
+              phase_name = EXCLUDED.phase_name,
+              task_code = EXCLUDED.task_code,
+              task_name = EXCLUDED.task_name,
+              task_description = EXCLUDED.task_description,
+              deliverable = EXCLUDED.deliverable,
+              start_date = EXCLUDED.start_date,
+              end_date = EXCLUDED.end_date,
+              duration_days = EXCLUDED.duration_days,
+              status = EXCLUDED.status,
+              progress_percent = EXCLUDED.progress_percent,
+              responsible_person = EXCLUDED.responsible_person,
+              dependencies = EXCLUDED.dependencies,
+              notes = EXCLUDED.notes,
+              updated_at = EXCLUDED.updated_at`,
+            [
+              taskId,
+              projectId,
+              projectName || t.project_name || 'โครงการใหม่',
+              province || t.province || 'ส่วนกลาง',
+              organization || t.organization || '',
+              Number(t.phase_no) || 1,
+              t.phase_name || 'ระยะที่ 1',
+              t.task_code || `T-${i + 1}`,
+              t.task_name || 'กิจกรรม',
+              t.task_description || '',
+              t.deliverable || '',
+              t.start_date || nowStr.slice(0, 10),
+              t.end_date || nowStr.slice(0, 10),
+              Number(t.duration_days) || 1,
+              t.status || 'รอเริ่ม',
+              Number(t.progress_percent) || 0,
+              t.responsible_person || '',
+              t.dependencies || '',
+              t.notes || '',
+              t.created_at || nowStr,
+              nowStr
+            ]
+          );
+        }
+        await client.query('COMMIT');
+      } catch (txErr) {
+        await client.query('ROLLBACK');
+        throw txErr;
+      } finally {
+        client.release();
       }
 
-      const safeId = projectId.replace(/[^a-zA-Z0-9_-]/g, '_');
-      const taskFile = path.resolve(taskRecordsDir, `task_project_${safeId}.json`);
-      fs.writeFileSync(
-        taskFile,
-        JSON.stringify({ projectId, projectName, province, tasks, savedAt: nowStr }, null, 2),
-        'utf8'
-      );
+      try {
+        const safeId = projectId.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const taskFile = path.resolve(taskRecordsDir, `task_project_${safeId}.json`);
+        fs.writeFileSync(
+          taskFile,
+          JSON.stringify({ projectId, projectName, province, tasks, savedAt: nowStr }, null, 2),
+          'utf8'
+        );
+      } catch {}
 
       res.statusCode = 200;
-      res.end(JSON.stringify({ ok: true, projectId, count: tasks.length }));
+      res.end(JSON.stringify({ ok: true, projectId, count: tasks.length, dbType: 'postgres', dbName: 'DB-MDC' }));
       return;
     }
 
@@ -1663,30 +2094,29 @@ async function handleApiRequest(req, res, urlObj) {
       }
 
       const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 16);
-      const updateStmt = db.prepare(`
-        UPDATE task_project 
-        SET status = ?, progress_percent = ?, last_meeting_id = ?, last_meeting_notes = ?, updated_by_meeting_at = ?, updated_at = ?
-        WHERE id = ?
-      `);
-
       let count = 0;
       for (const u of updates) {
         if (u.id) {
-          updateStmt.run(
-            u.status || 'กำลังดำเนินงาน',
-            Number(u.progress_percent) || 0,
-            meetingId || u.last_meeting_id || null,
-            meetingNotes || u.last_meeting_notes || null,
-            nowStr,
-            nowStr,
-            u.id
+          await pgMdcPool.query(
+            `UPDATE task_project 
+             SET status = $1, progress_percent = $2, last_meeting_id = $3, last_meeting_notes = $4, updated_by_meeting_at = $5, updated_at = $6
+             WHERE id = $7`,
+            [
+              u.status || 'กำลังดำเนินงาน',
+              Number(u.progress_percent) || 0,
+              meetingId || u.last_meeting_id || null,
+              meetingNotes || u.last_meeting_notes || null,
+              nowStr,
+              nowStr,
+              u.id
+            ]
           );
           count++;
         }
       }
 
       res.statusCode = 200;
-      res.end(JSON.stringify({ ok: true, updatedCount: count }));
+      res.end(JSON.stringify({ ok: true, updatedCount: count, dbType: 'postgres', dbName: 'DB-MDC' }));
       return;
     }
 
@@ -1700,60 +2130,60 @@ async function handleApiRequest(req, res, urlObj) {
       }
 
       const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 16);
-      const insertStmt = db.prepare(`
-        INSERT INTO task_project (
-          id, project_id, project_name, province, organization,
-          phase_no, phase_name, task_code, task_name, task_description, deliverable,
-          start_date, end_date, duration_days, status, progress_percent,
-          responsible_person, dependencies, notes, last_meeting_id, last_meeting_notes,
-          updated_by_meeting_at, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-
       let addedCount = 0;
       for (const t of newTasks) {
-        const taskId = t.id || `tsk-${projectId}-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
-        insertStmt.run(
-          taskId,
-          projectId,
-          t.project_name || 'โครงการ',
-          t.province || 'ส่วนกลาง',
-          t.organization || '',
-          Number(t.phase_no) || 2,
-          t.phase_name || `ระยะที่ ${t.phase_no || 2}`,
-          t.task_code || `T-${t.phase_no || 2}.x`,
-          t.task_name,
-          t.task_description || '',
-          t.deliverable || 'ผลผลิตตามมติที่ประชุม',
-          t.start_date || nowStr.slice(0, 10),
-          t.end_date || nowStr.slice(0, 10),
-          Number(t.duration_days) || 14,
-          t.status || 'รอเริ่ม',
-          Number(t.progress_percent) || 0,
-          t.responsible_person || 'คณะทำงาน',
-          t.dependencies || '-',
-          t.notes || (t.reason_added ? `✨ เพิ่มจากมติที่ประชุม: ${t.reason_added}` : '✨ เพิ่มจากมติที่ประชุม'),
-          meetingId || null,
-          meetingNotes || null,
-          nowStr,
-          nowStr,
-          nowStr
+        const taskId = t.id || `tsk-${projectId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        await pgMdcPool.query(
+          `INSERT INTO task_project (
+            id, project_id, project_name, province, organization,
+            phase_no, phase_name, task_code, task_name, task_description, deliverable,
+            start_date, end_date, duration_days, status, progress_percent,
+            responsible_person, dependencies, notes, last_meeting_id, last_meeting_notes,
+            updated_by_meeting_at, created_at, updated_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+          ON CONFLICT (id) DO NOTHING`,
+          [
+            taskId,
+            projectId,
+            t.project_name || 'โครงการ',
+            t.province || 'ส่วนกลาง',
+            t.organization || '',
+            Number(t.phase_no) || 2,
+            t.phase_name || `ระยะที่ ${t.phase_no || 2}`,
+            t.task_code || `T-${t.phase_no || 2}.x`,
+            t.task_name,
+            t.task_description || '',
+            t.deliverable || 'ผลผลิตตามมติที่ประชุม',
+            t.start_date || nowStr.slice(0, 10),
+            t.end_date || nowStr.slice(0, 10),
+            Number(t.duration_days) || 14,
+            t.status || 'รอเริ่ม',
+            Number(t.progress_percent) || 0,
+            t.responsible_person || 'คณะทำงาน',
+            t.dependencies || '-',
+            t.notes || (t.reason_added ? `✨ เพิ่มจากมติที่ประชุม: ${t.reason_added}` : '✨ เพิ่มจากมติที่ประชุม'),
+            meetingId || null,
+            meetingNotes || null,
+            nowStr,
+            nowStr,
+            nowStr
+          ]
         );
         addedCount++;
       }
 
       res.statusCode = 200;
-      res.end(JSON.stringify({ ok: true, addedCount }));
+      res.end(JSON.stringify({ ok: true, addedCount, dbType: 'postgres', dbName: 'DB-MDC' }));
       return;
     }
 
     if (req.method === 'DELETE' && pathname === '/api/task-project/delete') {
       const projectId = urlObj.searchParams.get('projectId');
       if (projectId) {
-        db.prepare('DELETE FROM task_project WHERE project_id = ?').run(projectId);
+        await pgMdcPool.query('DELETE FROM task_project WHERE project_id = $1', [projectId]);
       }
       res.statusCode = 200;
-      res.end(JSON.stringify({ ok: true }));
+      res.end(JSON.stringify({ ok: true, dbType: 'postgres', dbName: 'DB-MDC' }));
       return;
     }
   }
@@ -2553,11 +2983,11 @@ async function handleApiRequest(req, res, urlObj) {
     return;
   }
 
-  // 5.2.3 GET /api/pilot-sqlite/ai-config
+  // 5.2.3 GET /api/pilot-sqlite/ai-config (PostgreSQL DB-MDC ONLY)
   if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/ai-config' || pathname === '/api/pilot-postgres/ai-config')) {
+    if (!requirePostgres(res)) return;
     try {
-      if (pgMdcPool) {
-        let row = (await pgMdcPool.query('SELECT * FROM pilot_ai_config WHERE id = $1', ['default'])).rows[0];
+      let row = (await pgMdcPool.query('SELECT * FROM pilot_ai_config WHERE id = $1', ['default'])).rows[0];
         if (!row && fs.existsSync(aiConfigFile)) {
           try {
             const fileData = JSON.parse(fs.readFileSync(aiConfigFile, 'utf8'));
@@ -2616,59 +3046,6 @@ async function handleApiRequest(req, res, urlObj) {
           dbName: 'DB-MDC'
         }));
         return;
-      }
-
-      let row = db.prepare('SELECT * FROM pilot_ai_config WHERE id = ?').get('default');
-      if (!row && fs.existsSync(aiConfigFile)) {
-        try {
-          const fileData = JSON.parse(fs.readFileSync(aiConfigFile, 'utf8'));
-          if (fileData && fileData.apiKey) {
-            const now = new Date().toISOString();
-            db.prepare(`
-              INSERT OR REPLACE INTO pilot_ai_config (id, api_key, model, system_prompt, generator_prompt, updated_at)
-              VALUES (?, ?, ?, ?, ?, ?)
-            `).run('default', fileData.apiKey, fileData.model || 'openai/gpt-4o-mini', fileData.systemPrompt || '', fileData.generatorPrompt || '', now);
-            row = {
-              id: 'default',
-              api_key: fileData.apiKey,
-              model: fileData.model || 'openai/gpt-4o-mini',
-              system_prompt: fileData.system_prompt || '',
-              generator_prompt: fileData.generator_prompt || '',
-              updated_at: now
-            };
-          }
-        } catch (e) {
-          console.warn('Failed parsing aiConfigFile:', e);
-        }
-      }
-
-      if (row && row.api_key) {
-        res.statusCode = 200;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({
-          ok: true,
-          isConfigured: true,
-          apiKey: row.api_key,
-          model: row.model || 'openai/gpt-4o-mini',
-          systemPrompt: row.system_prompt || '',
-          generatorPrompt: row.generator_prompt || '',
-          updatedAt: row.updated_at
-        }));
-        return;
-      }
-
-      res.statusCode = 200;
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({
-        ok: true,
-        isConfigured: false,
-        apiKey: '',
-        model: 'openai/gpt-4o-mini',
-        systemPrompt: '',
-        generatorPrompt: '',
-        updatedAt: null
-      }));
-      return;
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -2677,8 +3054,9 @@ async function handleApiRequest(req, res, urlObj) {
     }
   }
 
-  // 5.2.4 POST /api/pilot-sqlite/ai-config
+  // 5.2.4 POST /api/pilot-sqlite/ai-config (PostgreSQL DB-MDC ONLY)
   if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/ai-config' || pathname === '/api/pilot-postgres/ai-config')) {
+    if (!requirePostgres(res)) return;
     try {
       const body = await readJsonBody(req);
       const apiKey = (body.apiKey || '').trim().replace(/^["']|["']$/g, '');
@@ -2687,55 +3065,20 @@ async function handleApiRequest(req, res, urlObj) {
       const generatorPrompt = (body.generatorPrompt || '').trim();
       const now = new Date().toISOString();
 
-      if (pgMdcPool) {
-        await pgMdcPool.query(`
-          INSERT INTO pilot_ai_config (id, api_key, model, system_prompt, generator_prompt, updated_at)
-          VALUES ($1, $2, $3, $4, $5, $6)
-          ON CONFLICT (id) DO UPDATE SET
-            api_key = EXCLUDED.api_key,
-            model = EXCLUDED.model,
-            system_prompt = EXCLUDED.system_prompt,
-            generator_prompt = EXCLUDED.generator_prompt,
-            updated_at = EXCLUDED.updated_at
-        `, ['default', apiKey, model, systemPrompt, generatorPrompt, now]);
-
-        try {
-          fs.writeFileSync(aiConfigFile, JSON.stringify({
-            apiKey, model, systemPrompt, generatorPrompt, updatedAt: now
-          }, null, 2), 'utf8');
-        } catch (err) {
-          console.warn('Failed writing ai_config.json:', err);
-        }
-
-        res.statusCode = 200;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({
-          ok: true,
-          message: 'บันทึกการตั้งค่า AI ลง PostgreSQL (DB-MDC) เรียบร้อยแล้ว (ทุกเครื่องเชื่อมต่อได้ทันที)',
-          isConfigured: Boolean(apiKey),
-          apiKey,
-          model,
-          systemPrompt,
-          generatorPrompt,
-          updatedAt: now,
-          dbType: 'postgres',
-          dbName: 'DB-MDC'
-        }));
-        return;
-      }
-
-      db.prepare(`
-        INSERT OR REPLACE INTO pilot_ai_config (id, api_key, model, system_prompt, generator_prompt, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run('default', apiKey, model, systemPrompt, generatorPrompt, now);
+      await pgMdcPool.query(`
+        INSERT INTO pilot_ai_config (id, api_key, model, system_prompt, generator_prompt, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (id) DO UPDATE SET
+          api_key = EXCLUDED.api_key,
+          model = EXCLUDED.model,
+          system_prompt = EXCLUDED.system_prompt,
+          generator_prompt = EXCLUDED.generator_prompt,
+          updated_at = EXCLUDED.updated_at
+      `, ['default', apiKey, model, systemPrompt, generatorPrompt, now]);
 
       try {
         fs.writeFileSync(aiConfigFile, JSON.stringify({
-          apiKey,
-          model,
-          systemPrompt,
-          generatorPrompt,
-          updatedAt: now
+          apiKey, model, systemPrompt, generatorPrompt, updatedAt: now
         }, null, 2), 'utf8');
       } catch (err) {
         console.warn('Failed writing ai_config.json:', err);
@@ -2745,13 +3088,15 @@ async function handleApiRequest(req, res, urlObj) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({
         ok: true,
-        message: 'บันทึกการตั้งค่า AI ลง SQLite และ Server File เรียบร้อยแล้ว (ทุกเครื่องเชื่อมต่อได้ทันที)',
+        message: 'บันทึกการตั้งค่า AI ลง PostgreSQL (DB-MDC) เรียบร้อยแล้ว (ทุกเครื่องเชื่อมต่อได้ทันที)',
         isConfigured: Boolean(apiKey),
         apiKey,
         model,
         systemPrompt,
         generatorPrompt,
-        updatedAt: now
+        updatedAt: now,
+        dbType: 'postgres',
+        dbName: 'DB-MDC'
       }));
       return;
     } catch (err) {
@@ -3206,8 +3551,21 @@ async function handleApiRequest(req, res, urlObj) {
     }
   }
 
-  // 5.6 GET /api/activity/tables (PostgreSQL DB-MDC only)
-  if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/tables' || pathname === '/api/pilot-postgres/tables')) {
+  const PMS_SQLITE_ONLY_TABLES = new Set([
+    'pms_strategic_plans',
+    'pms_projects',
+    'pms_kpi_registry',
+    'pms_decision_actions',
+    'pms_meeting_reports'
+  ]);
+
+  // 5.6 GET /api/activity/tables | /api/pilot-sqlite/tables | /api/pilot-postgres/tables (Live PostgreSQL DB-MDC + SQLite PMS)
+  if (
+    req.method === 'GET' &&
+    (pathname === '/api/pilot-sqlite/tables' ||
+      pathname === '/api/pilot-postgres/tables' ||
+      pathname === '/api/activity/tables')
+  ) {
     if (!requirePostgres(res)) return;
     try {
       const tblRes = await pgMdcPool.query(`
@@ -3217,6 +3575,9 @@ async function handleApiRequest(req, res, urlObj) {
         ORDER BY table_name ASC
       `);
       const tables = [];
+      let postgresCount = 0;
+      let sqliteCount = 0;
+
       for (const t of tblRes.rows) {
         const tName = t.table_name;
         let rowCount = 0;
@@ -3232,41 +3593,124 @@ async function handleApiRequest(req, res, urlObj) {
           );
           columns = colRes.rows.map(r => r.column_name);
         } catch {}
+        postgresCount += 1;
         tables.push({
           name: tName,
           rowCount,
           columnCount: columns.length,
-          columns
+          columns,
+          engine: 'PostgreSQL',
+          dbType: 'postgres',
+          dbName: 'DB-MDC'
         });
       }
 
+      // Include the 5 exclusive PMS tables stored in local SQLite
+      const seenNames = new Set(tables.map((t) => t.name));
+      try {
+        const sqliteTblRows = db
+          .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC")
+          .all();
+        for (const st of sqliteTblRows) {
+          const tName = st.name;
+          if (!PMS_SQLITE_ONLY_TABLES.has(tName) || seenNames.has(tName)) continue;
+          let rowCount = 0;
+          let columns = [];
+          try {
+            const c = db.prepare(`SELECT COUNT(*) as cnt FROM "${tName}"`).get();
+            rowCount = Number(c?.cnt || 0);
+          } catch {}
+          try {
+            const colInfo = db.prepare(`PRAGMA table_info("${tName}")`).all();
+            columns = colInfo.map((ci) => ci.name);
+          } catch {}
+          sqliteCount += 1;
+          tables.push({
+            name: tName,
+            rowCount,
+            columnCount: columns.length,
+            columns,
+            engine: 'SQLite',
+            dbType: 'sqlite',
+            dbName: 'PMS SQLite'
+          });
+        }
+      } catch (sqErr) {
+        console.warn('[SQLite PMS] Could not inspect PMS SQLite tables:', sqErr?.message);
+      }
+
       res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({
         ok: true,
-        dbType: 'postgres',
-        dbName: 'DB-MDC',
+        dbType: 'postgres+sqlite',
+        dbName: 'DB-MDC (PostgreSQL 16) + PMS (SQLite)',
         totalTables: tables.length,
+        postgresCount,
+        sqliteCount,
         tables,
-        dbPath: 'PostgreSQL 16 (DB-MDC)'
+        dbPath: 'PostgreSQL 16 (DB-MDC) + SQLite (PMS)'
       }));
       return;
     } catch (err) {
       res.statusCode = 500;
-      res.end(JSON.stringify({ ok: false, error: err?.message || 'Failed to list PostgreSQL tables' }));
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err?.message || 'Failed to list database tables' }));
       return;
     }
   }
 
-  // 5.7 GET /api/activity/table-data (PostgreSQL DB-MDC only)
+  // 5.7 GET /api/pilot-sqlite/table-data | /api/pilot-postgres/table-data (PostgreSQL DB-MDC + SQLite PMS)
   if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/table-data' || pathname === '/api/pilot-postgres/table-data')) {
-    if (!requirePostgres(res)) return;
     const tableName = urlObj.searchParams.get('table') || '';
     if (!tableName || !/^[a-zA-Z0-9_]+$/.test(tableName)) {
       res.statusCode = 400;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({ ok: false, error: 'Invalid or missing table parameter' }));
       return;
     }
 
+    // Route the 5 exclusive PMS tables directly to local SQLite
+    if (PMS_SQLITE_ONLY_TABLES.has(tableName)) {
+      try {
+        const exists = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name = ?").get(tableName);
+        if (!exists) {
+          res.statusCode = 404;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: `Table '${tableName}' not found in PMS SQLite` }));
+          return;
+        }
+        const columns = db.prepare(`PRAGMA table_info("${tableName}")`).all();
+        const hasCreatedAt = columns.some((c) => c.name === 'created_at');
+        const orderClause = hasCreatedAt ? ' ORDER BY created_at DESC' : '';
+        const rows = db.prepare(`SELECT * FROM "${tableName}"${orderClause} LIMIT 1000`).all();
+        const cntRow = db.prepare(`SELECT COUNT(*) as count FROM "${tableName}"`).get();
+        const totalCount = Number(cntRow?.count || 0);
+
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({
+          ok: true,
+          tableName,
+          rowCount: totalCount,
+          returnedCount: rows.length,
+          columns,
+          rows,
+          engine: 'SQLite',
+          dbType: 'sqlite',
+          dbName: 'PMS SQLite',
+          dbPath: 'data/pilot_activities_4regions.sqlite (PMS)'
+        }));
+        return;
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: err?.message || `Failed to read SQLite table ${tableName}` }));
+        return;
+      }
+    }
+
+    if (!requirePostgres(res)) return;
     try {
       const checkRes = await pgMdcPool.query(
         `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name = $1`,
@@ -3274,6 +3718,7 @@ async function handleApiRequest(req, res, urlObj) {
       );
       if (checkRes.rows.length === 0) {
         res.statusCode = 404;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.end(JSON.stringify({ ok: false, error: `Table '${tableName}' not found in PostgreSQL DB-MDC` }));
         return;
       }
@@ -3295,12 +3740,14 @@ async function handleApiRequest(req, res, urlObj) {
       }));
 
       const hasCreatedAt = colRes.rows.some(c => c.column_name === 'created_at');
-      const orderClause = hasCreatedAt ? ' ORDER BY created_at DESC' : '';
+      const hasSyncedAt = colRes.rows.some(c => c.column_name === '_synced_at');
+      const orderClause = hasCreatedAt ? ' ORDER BY created_at DESC' : hasSyncedAt ? ' ORDER BY "_synced_at" DESC' : '';
       const rowsRes = await pgMdcPool.query(`SELECT * FROM "${tableName}"${orderClause} LIMIT 1000`);
       const countRes = await pgMdcPool.query(`SELECT COUNT(*) as count FROM "${tableName}"`);
       const totalCount = Number(countRes.rows[0]?.count || 0);
 
       res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({
         ok: true,
         tableName,
@@ -3308,6 +3755,7 @@ async function handleApiRequest(req, res, urlObj) {
         returnedCount: rowsRes.rows.length,
         columns,
         rows: rowsRes.rows,
+        engine: 'PostgreSQL 16',
         dbType: 'postgres',
         dbName: 'DB-MDC',
         dbPath: 'PostgreSQL 16 (DB-MDC)'
@@ -3315,6 +3763,7 @@ async function handleApiRequest(req, res, urlObj) {
       return;
     } catch (err) {
       res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({ ok: false, error: err?.message || `Failed to read table ${tableName}` }));
       return;
     }
@@ -3365,57 +3814,54 @@ async function handleApiRequest(req, res, urlObj) {
   }
 
   // --------------------------------------------------------------------------
-  // CENTRAL DATASET POOL, API SCHEDULER & SYNERGY REGISTRY ENDPOINTS
+  // CENTRAL DATASET POOL, API SCHEDULER & SYNERGY REGISTRY ENDPOINTS (POSTGRESQL DB-MDC ONLY)
   // --------------------------------------------------------------------------
 
   // 8. GET /api/pilot-sqlite/central-datasets
   if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/central-datasets' || pathname === '/api/pilot-postgres/central-datasets')) {
+    if (!requirePostgres(res)) return;
     try {
-      let rows = [];
-      if (pgMdcPool) {
-        const resDb = await pgMdcPool.query('SELECT * FROM central_dataset_pool ORDER BY updated_at DESC');
-        rows = resDb.rows.map(r => ({
-          id: r.id,
-          name: r.name,
-          category: r.category,
-          domainId: r.domain_id,
-          sourceType: r.source_type,
-          sourceAgency: r.source_agency,
-          sourceWebsite: r.source_website || '',
-          rowCount: r.row_count,
-          columnCount: r.column_count,
-          columns: r.columns_json ? JSON.parse(r.columns_json) : [],
-          rawDataSnippet: r.raw_data_json ? JSON.parse(r.raw_data_json).slice(0, 100) : [],
-          cleansedDataSnippet: r.cleansed_data_json ? JSON.parse(r.cleansed_data_json).slice(0, 100) : [],
-          isCleansed: Boolean(r.is_cleansed),
-          isReadyForSynergy: Boolean(r.is_ready_for_synergy),
-          createdAt: r.created_at,
-          updatedAt: r.updated_at
-        }));
-      } else {
-        const dbRows = db.prepare('SELECT * FROM central_dataset_pool ORDER BY updated_at DESC').all();
-        rows = dbRows.map(r => ({
-          id: r.id,
-          name: r.name,
-          category: r.category,
-          domainId: r.domain_id,
-          sourceType: r.source_type,
-          sourceAgency: r.source_agency,
-          sourceWebsite: r.source_website || '',
-          rowCount: r.row_count,
-          columnCount: r.column_count,
-          columns: r.columns_json ? JSON.parse(r.columns_json) : [],
-          rawDataSnippet: r.raw_data_json ? JSON.parse(r.raw_data_json).slice(0, 100) : [],
-          cleansedDataSnippet: r.cleansed_data_json ? JSON.parse(r.cleansed_data_json).slice(0, 100) : [],
-          isCleansed: Boolean(r.is_cleansed),
-          isReadyForSynergy: Boolean(r.is_ready_for_synergy),
-          createdAt: r.created_at,
-          updatedAt: r.updated_at
-        }));
-      }
+      const resDb = await pgMdcPool.query('SELECT * FROM central_dataset_pool ORDER BY updated_at DESC');
+      const rows = resDb.rows.map(r => ({
+        id: r.id,
+        name: r.name,
+        category: r.category,
+        domainId: r.domain_id,
+        sourceType: r.source_type,
+        sourceAgency: r.source_agency,
+        sourceWebsite: r.source_website || '',
+        rowCount: r.row_count,
+        columnCount: r.column_count,
+        columns: r.columns_json ? JSON.parse(r.columns_json) : [],
+        rawDataSnippet: r.raw_data_json ? JSON.parse(r.raw_data_json).slice(0, 100) : [],
+        cleansedDataSnippet: r.cleansed_data_json ? JSON.parse(r.cleansed_data_json).slice(0, 100) : [],
+        synergyDomains: r.synergy_domains_json
+          ? (() => {
+              try {
+                const parsed = JSON.parse(r.synergy_domains_json);
+                return Array.isArray(parsed) ? parsed : null;
+              } catch {
+                return null;
+              }
+            })()
+          : null,
+        qualityProfile: r.quality_profile_json
+          ? (() => {
+              try {
+                return JSON.parse(r.quality_profile_json);
+              } catch {
+                return null;
+              }
+            })()
+          : null,
+        isCleansed: Boolean(r.is_cleansed),
+        isReadyForSynergy: Boolean(r.is_ready_for_synergy),
+        createdAt: r.created_at,
+        updatedAt: r.updated_at
+      }));
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, datasets: rows }));
+      res.end(JSON.stringify({ ok: true, datasets: rows, dbType: 'postgres', dbName: 'DB-MDC' }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3426,6 +3872,7 @@ async function handleApiRequest(req, res, urlObj) {
 
   // 9. POST /api/pilot-sqlite/central-datasets
   if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/central-datasets' || pathname === '/api/pilot-postgres/central-datasets')) {
+    if (!requirePostgres(res)) return;
     try {
       const b = await readJsonBody(req);
       const now = new Date().toISOString();
@@ -3441,41 +3888,118 @@ async function handleApiRequest(req, res, urlObj) {
       const columnsJson = b.columns ? JSON.stringify(b.columns) : '[]';
       const rawDataJson = b.rawData ? JSON.stringify(b.rawData) : (b.raw_data_json || '[]');
       const cleansedDataJson = b.cleansedData ? JSON.stringify(b.cleansedData) : (b.cleansed_data_json || '[]');
+      const synergyDomainsJson = Array.isArray(b.synergyDomains)
+        ? JSON.stringify(Array.from(new Set(b.synergyDomains.map((v) => String(v || '').trim()).filter(Boolean))))
+        : (typeof b.synergy_domains_json === 'string' ? b.synergy_domains_json : null);
+      const qualityProfileJson = b.qualityProfile
+        ? JSON.stringify(b.qualityProfile)
+        : (typeof b.quality_profile_json === 'string' ? b.quality_profile_json : null);
       const isCleansed = b.isCleansed ? 1 : 0;
       const isReadyForSynergy = b.isReadyForSynergy ? 1 : 0;
 
-      if (pgMdcPool) {
-        await pgMdcPool.query(`
-          INSERT INTO central_dataset_pool 
-          (id, name, category, domain_id, source_type, source_agency, source_website, row_count, column_count, columns_json, raw_data_json, cleansed_data_json, is_cleansed, is_ready_for_synergy, created_at, updated_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-          ON CONFLICT (id) DO UPDATE SET
-            name = EXCLUDED.name,
-            category = EXCLUDED.category,
-            domain_id = EXCLUDED.domain_id,
-            source_type = EXCLUDED.source_type,
-            source_agency = EXCLUDED.source_agency,
-            source_website = EXCLUDED.source_website,
-            row_count = EXCLUDED.row_count,
-            column_count = EXCLUDED.column_count,
-            columns_json = EXCLUDED.columns_json,
-            raw_data_json = EXCLUDED.raw_data_json,
-            cleansed_data_json = EXCLUDED.cleansed_data_json,
-            is_cleansed = EXCLUDED.is_cleansed,
-            is_ready_for_synergy = EXCLUDED.is_ready_for_synergy,
-            updated_at = EXCLUDED.updated_at
-        `, [id, name, category, domainId, sourceType, sourceAgency, sourceWebsite, rowCount, columnCount, columnsJson, rawDataJson, cleansedDataJson, isCleansed, isReadyForSynergy, now, now]);
-      } else {
-        db.prepare(`
-          INSERT OR REPLACE INTO central_dataset_pool 
-          (id, name, category, domain_id, source_type, source_agency, source_website, row_count, column_count, columns_json, raw_data_json, cleansed_data_json, is_cleansed, is_ready_for_synergy, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT created_at FROM central_dataset_pool WHERE id = ?), ?), ?)
-        `).run(id, name, category, domainId, sourceType, sourceAgency, sourceWebsite, rowCount, columnCount, columnsJson, rawDataJson, cleansedDataJson, isCleansed, isReadyForSynergy, id, now, now);
-      }
+      await pgMdcPool.query(`
+        INSERT INTO central_dataset_pool 
+        (id, name, category, domain_id, source_type, source_agency, source_website, row_count, column_count, columns_json, raw_data_json, cleansed_data_json, synergy_domains_json, quality_profile_json, is_cleansed, is_ready_for_synergy, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+        ON CONFLICT (id) DO UPDATE SET
+          name = EXCLUDED.name,
+          category = EXCLUDED.category,
+          domain_id = EXCLUDED.domain_id,
+          source_type = EXCLUDED.source_type,
+          source_agency = EXCLUDED.source_agency,
+          source_website = EXCLUDED.source_website,
+          row_count = EXCLUDED.row_count,
+          column_count = EXCLUDED.column_count,
+          columns_json = EXCLUDED.columns_json,
+          raw_data_json = EXCLUDED.raw_data_json,
+          cleansed_data_json = EXCLUDED.cleansed_data_json,
+          synergy_domains_json = COALESCE(EXCLUDED.synergy_domains_json, central_dataset_pool.synergy_domains_json),
+          quality_profile_json = COALESCE(EXCLUDED.quality_profile_json, central_dataset_pool.quality_profile_json),
+          is_cleansed = EXCLUDED.is_cleansed,
+          is_ready_for_synergy = EXCLUDED.is_ready_for_synergy,
+          updated_at = EXCLUDED.updated_at
+      `, [id, name, category, domainId, sourceType, sourceAgency, sourceWebsite, rowCount, columnCount, columnsJson, rawDataJson, cleansedDataJson, synergyDomainsJson, qualityProfileJson, isCleansed, isReadyForSynergy, now, now]);
 
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, id, message: 'บันทึกข้อมูลเข้าคลังข้อมูลกลางเรียบร้อยแล้ว' }));
+      res.end(JSON.stringify({ ok: true, id, dbType: 'postgres', dbName: 'DB-MDC', message: 'บันทึกข้อมูลเข้าคลังข้อมูลกลาง (PostgreSQL DB-MDC) เรียบร้อยแล้ว' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 9a. POST /api/pilot-sqlite/central-datasets/quality-profile (Save Statistical Quality Profile & optional adjusted cleansed rows)
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/central-datasets/quality-profile' || pathname === '/api/pilot-postgres/central-datasets/quality-profile')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const b = await readJsonBody(req);
+      const id = String(b.id || '').trim();
+      if (!id || !b.qualityProfile) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Missing id or qualityProfile' }));
+        return;
+      }
+      const now = new Date().toISOString();
+      const profileJson = JSON.stringify(b.qualityProfile);
+      if (Array.isArray(b.cleansedData)) {
+        await pgMdcPool.query(
+          'UPDATE central_dataset_pool SET quality_profile_json = $1, cleansed_data_json = $2, row_count = $3, updated_at = $4 WHERE id = $5',
+          [profileJson, JSON.stringify(b.cleansedData), b.cleansedData.length, now, id]
+        );
+      } else {
+        await pgMdcPool.query(
+          'UPDATE central_dataset_pool SET quality_profile_json = $1, updated_at = $2 WHERE id = $3',
+          [profileJson, now, id]
+        );
+      }
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, id, dbType: 'postgres', dbName: 'DB-MDC', qualityProfile: b.qualityProfile }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 9b. POST /api/pilot-sqlite/central-datasets/synergy-domains (Update linked Synergy Menus for an external dataset)
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/central-datasets/synergy-domains' || pathname === '/api/pilot-postgres/central-datasets/synergy-domains')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const b = await readJsonBody(req);
+      const id = String(b.id || '').trim();
+      if (!id) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Missing dataset id' }));
+        return;
+      }
+      if (!Array.isArray(b.synergyDomains)) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'synergyDomains must be an array' }));
+        return;
+      }
+      const cleanDomains = Array.from(new Set(b.synergyDomains.map((v) => String(v || '').trim()).filter(Boolean)));
+      const now = new Date().toISOString();
+      const upd = await pgMdcPool.query(
+        'UPDATE central_dataset_pool SET synergy_domains_json = $1, updated_at = $2 WHERE id = $3',
+        [JSON.stringify(cleanDomains), now, id]
+      );
+      if (upd.rowCount === 0) {
+        res.statusCode = 404;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Dataset not found in central_dataset_pool' }));
+        return;
+      }
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, id, synergyDomains: cleanDomains, dbType: 'postgres', dbName: 'DB-MDC', message: 'อัปเดตเมนู Synergy เรียบร้อยแล้ว' }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3486,18 +4010,15 @@ async function handleApiRequest(req, res, urlObj) {
 
   // 10. DELETE /api/pilot-sqlite/central-datasets
   if (req.method === 'DELETE' && (pathname === '/api/pilot-sqlite/central-datasets' || pathname === '/api/pilot-postgres/central-datasets')) {
+    if (!requirePostgres(res)) return;
     try {
       const id = urlObj.searchParams.get('id');
       if (id) {
-        if (pgMdcPool) {
-          await pgMdcPool.query('DELETE FROM central_dataset_pool WHERE id = $1', [id]);
-        } else {
-          db.prepare('DELETE FROM central_dataset_pool WHERE id = ?').run(id);
-        }
+        await pgMdcPool.query('DELETE FROM central_dataset_pool WHERE id = $1', [id]);
       }
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, id, message: 'ลบชุดข้อมูลออกจากคลังกลางแล้ว' }));
+      res.end(JSON.stringify({ ok: true, id, dbType: 'postgres', dbName: 'DB-MDC', message: 'ลบชุดข้อมูลออกจากคลังกลางแล้ว' }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3508,52 +4029,43 @@ async function handleApiRequest(req, res, urlObj) {
 
   // 11. GET /api/pilot-sqlite/api-schedules
   if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/api-schedules' || pathname === '/api/pilot-postgres/api-schedules')) {
+    if (!requirePostgres(res)) return;
     try {
-      let rows = [];
-      if (pgMdcPool) {
-        const resDb = await pgMdcPool.query('SELECT * FROM api_sync_schedules ORDER BY created_at DESC');
-        rows = resDb.rows.map(r => ({
-          id: r.id,
-          datasetId: r.dataset_id,
-          datasetName: r.dataset_name,
-          endpointUrl: r.endpoint_url,
-          httpMethod: r.http_method,
-          headers: r.headers_json ? JSON.parse(r.headers_json) : {},
-          scheduleType: r.schedule_type,
-          scheduleTime: r.schedule_time,
-          scheduleDays: r.schedule_days_json ? JSON.parse(r.schedule_days_json) : [],
-          customDates: r.custom_dates_json ? JSON.parse(r.custom_dates_json) : [],
-          isActive: Boolean(r.is_active),
-          lastRunAt: r.last_run_at,
-          lastStatus: r.last_status,
-          lastMessage: r.last_message,
-          createdAt: r.created_at,
-          updatedAt: r.updated_at
-        }));
-      } else {
-        const dbRows = db.prepare('SELECT * FROM api_sync_schedules ORDER BY created_at DESC').all();
-        rows = dbRows.map(r => ({
-          id: r.id,
-          datasetId: r.dataset_id,
-          datasetName: r.dataset_name,
-          endpointUrl: r.endpoint_url,
-          httpMethod: r.http_method,
-          headers: r.headers_json ? JSON.parse(r.headers_json) : {},
-          scheduleType: r.schedule_type,
-          scheduleTime: r.schedule_time,
-          scheduleDays: r.schedule_days_json ? JSON.parse(r.schedule_days_json) : [],
-          customDates: r.custom_dates_json ? JSON.parse(r.custom_dates_json) : [],
-          isActive: Boolean(r.is_active),
-          lastRunAt: r.last_run_at,
-          lastStatus: r.last_status,
-          lastMessage: r.last_message,
-          createdAt: r.created_at,
-          updatedAt: r.updated_at
-        }));
-      }
+      const mapSchedRow = (r) => ({
+        id: r.id,
+        datasetId: r.dataset_id,
+        datasetName: r.dataset_name,
+        endpointUrl: r.endpoint_url,
+        httpMethod: r.http_method,
+        headers: r.headers_json ? JSON.parse(r.headers_json) : {},
+        scheduleType: r.schedule_type,
+        scheduleTime: r.schedule_time,
+        scheduleDays: r.schedule_days_json ? JSON.parse(r.schedule_days_json) : [],
+        customDates: r.custom_dates_json ? JSON.parse(r.custom_dates_json) : [],
+        targetTableName: r.target_table_name || '',
+        schemaFields: r.schema_fields_json ? JSON.parse(r.schema_fields_json) : [],
+        syncMode: r.sync_mode || 'replacement',
+        sequenceKeyField: r.sequence_key_field || '',
+        lastCursorValue: r.last_cursor_value || '',
+        sqlQueryTemplate: r.sql_query_template || '',
+        sourceTableName: r.source_table_name || '',
+        sqlDeliveryMode: r.sql_delivery_mode || 'post_body',
+        totalSyncedRows: Number(r.total_synced_rows || 0),
+        sourceAgency: r.source_agency || '',
+        sourceWebsite: r.source_website || '',
+        isActive: Boolean(r.is_active),
+        lastRunAt: r.last_run_at,
+        lastStatus: r.last_status,
+        lastMessage: r.last_message,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at
+      });
+
+      const resDb = await pgMdcPool.query('SELECT * FROM api_sync_schedules ORDER BY created_at DESC');
+      const rows = resDb.rows.map(mapSchedRow);
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, schedules: rows }));
+      res.end(JSON.stringify({ ok: true, schedules: rows, dbType: 'postgres', dbName: 'DB-MDC' }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3564,6 +4076,7 @@ async function handleApiRequest(req, res, urlObj) {
 
   // 12. POST /api/pilot-sqlite/api-schedules
   if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/api-schedules' || pathname === '/api/pilot-postgres/api-schedules')) {
+    if (!requirePostgres(res)) return;
     try {
       const b = await readJsonBody(req);
       const now = new Date().toISOString();
@@ -3577,38 +4090,198 @@ async function handleApiRequest(req, res, urlObj) {
       const scheduleTime = b.scheduleTime || b.schedule_time || '02:00';
       const scheduleDaysJson = b.scheduleDays ? JSON.stringify(b.scheduleDays) : '["monday","thursday"]';
       const customDatesJson = b.customDates ? JSON.stringify(b.customDates) : '[]';
+      const targetTableName = b.targetTableName || b.target_table_name
+        ? sanitizePgTableName(b.targetTableName || b.target_table_name)
+        : sanitizePgTableName(datasetId);
+      const schemaFields = Array.isArray(b.schemaFields) ? b.schemaFields : [];
+      const schemaFieldsJson = JSON.stringify(schemaFields);
+      const syncMode = b.syncMode === 'incremental' ? 'incremental' : 'replacement';
+      const sequenceKeyField = b.sequenceKeyField
+        ? sanitizePgColumnName(b.sequenceKeyField)
+        : (schemaFields.find((f) => f.isSequenceKey)?.name ? sanitizePgColumnName(schemaFields.find((f) => f.isSequenceKey).name) : '');
+      const lastCursorValue = b.lastCursorValue !== undefined ? String(b.lastCursorValue) : '';
+      const sqlQueryTemplate = b.sqlQueryTemplate || '';
+      const sourceTableName = b.sourceTableName || '';
+      const sqlDeliveryMode = b.sqlDeliveryMode === 'query_string' ? 'query_string' : 'post_body';
+      const totalSyncedRows = Number(b.totalSyncedRows || 0);
+      const sourceAgency = String(b.sourceAgency || b.source_agency || '').trim();
+      const sourceWebsite = String(b.sourceWebsite || b.source_website || '').trim();
       const isActive = b.isActive !== undefined ? (b.isActive ? 1 : 0) : 1;
       const lastStatus = b.lastStatus || 'pending';
       const lastMessage = b.lastMessage || 'รอรอบการทำงาน';
 
-      if (pgMdcPool) {
-        await pgMdcPool.query(`
-          INSERT INTO api_sync_schedules 
-          (id, dataset_id, dataset_name, endpoint_url, http_method, headers_json, schedule_type, schedule_time, schedule_days_json, custom_dates_json, is_active, last_run_at, last_status, last_message, created_at, updated_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-          ON CONFLICT (id) DO UPDATE SET
-            dataset_name = EXCLUDED.dataset_name,
-            endpoint_url = EXCLUDED.endpoint_url,
-            http_method = EXCLUDED.http_method,
-            headers_json = EXCLUDED.headers_json,
-            schedule_type = EXCLUDED.schedule_type,
-            schedule_time = EXCLUDED.schedule_time,
-            schedule_days_json = EXCLUDED.schedule_days_json,
-            custom_dates_json = EXCLUDED.custom_dates_json,
-            is_active = EXCLUDED.is_active,
-            updated_at = EXCLUDED.updated_at
-        `, [id, datasetId, datasetName, endpointUrl, httpMethod, headersJson, scheduleType, scheduleTime, scheduleDaysJson, customDatesJson, isActive, b.lastRunAt || null, lastStatus, lastMessage, now, now]);
-      } else {
-        db.prepare(`
-          INSERT OR REPLACE INTO api_sync_schedules 
-          (id, dataset_id, dataset_name, endpoint_url, http_method, headers_json, schedule_type, schedule_time, schedule_days_json, custom_dates_json, is_active, last_run_at, last_status, last_message, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT created_at FROM api_sync_schedules WHERE id = ?), ?), ?)
-        `).run(id, datasetId, datasetName, endpointUrl, httpMethod, headersJson, scheduleType, scheduleTime, scheduleDaysJson, customDatesJson, isActive, b.lastRunAt || null, lastStatus, lastMessage, id, now, now);
+      // Create/update target PostgreSQL table immediately if schemaFields are provided
+      if (schemaFields.length > 0) {
+        await ensureDynamicTargetTable(targetTableName, schemaFields, sequenceKeyField);
       }
+
+      await pgMdcPool.query(`
+        INSERT INTO api_sync_schedules 
+        (id, dataset_id, dataset_name, endpoint_url, http_method, headers_json, schedule_type, schedule_time, schedule_days_json, custom_dates_json, target_table_name, schema_fields_json, sync_mode, sequence_key_field, last_cursor_value, sql_query_template, source_table_name, sql_delivery_mode, total_synced_rows, source_agency, source_website, is_active, last_run_at, last_status, last_message, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+        ON CONFLICT (id) DO UPDATE SET
+          dataset_name = EXCLUDED.dataset_name,
+          endpoint_url = EXCLUDED.endpoint_url,
+          http_method = EXCLUDED.http_method,
+          headers_json = EXCLUDED.headers_json,
+          schedule_type = EXCLUDED.schedule_type,
+          schedule_time = EXCLUDED.schedule_time,
+          schedule_days_json = EXCLUDED.schedule_days_json,
+          custom_dates_json = EXCLUDED.custom_dates_json,
+          target_table_name = EXCLUDED.target_table_name,
+          schema_fields_json = EXCLUDED.schema_fields_json,
+          sync_mode = EXCLUDED.sync_mode,
+          sequence_key_field = EXCLUDED.sequence_key_field,
+          sql_query_template = EXCLUDED.sql_query_template,
+          source_table_name = EXCLUDED.source_table_name,
+          sql_delivery_mode = EXCLUDED.sql_delivery_mode,
+          source_agency = COALESCE(NULLIF(EXCLUDED.source_agency, ''), api_sync_schedules.source_agency),
+          source_website = COALESCE(NULLIF(EXCLUDED.source_website, ''), api_sync_schedules.source_website),
+          is_active = EXCLUDED.is_active,
+          updated_at = EXCLUDED.updated_at
+      `, [id, datasetId, datasetName, endpointUrl, httpMethod, headersJson, scheduleType, scheduleTime, scheduleDaysJson, customDatesJson, targetTableName, schemaFieldsJson, syncMode, sequenceKeyField, lastCursorValue, sqlQueryTemplate, sourceTableName, sqlDeliveryMode, totalSyncedRows, sourceAgency, sourceWebsite, isActive, b.lastRunAt || null, lastStatus, lastMessage, now, now]);
 
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, id, message: 'บันทึกการตั้งค่ารอบเวลา API สำเร็จ' }));
+      res.end(JSON.stringify({ ok: true, id, targetTableName, dbType: 'postgres', dbName: 'DB-MDC', message: 'บันทึกการตั้งค่ารอบเวลา API และสร้างตาราง PostgreSQL สำเร็จ' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 12b. POST /api/pilot-sqlite/api-schedules/detect-schema (Auto-detect columns & PG types from API)
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/api-schedules/detect-schema' || pathname === '/api/pilot-postgres/api-schedules/detect-schema')) {
+    try {
+      const b = await readJsonBody(req);
+      const endpointUrl = (b.endpointUrl || '').trim();
+      if (!endpointUrl) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'endpointUrl is required' }));
+        return;
+      }
+
+      let headers = { Accept: 'application/json' };
+      if (b.headers && typeof b.headers === 'object') {
+        headers = { ...headers, ...b.headers };
+      }
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      const apiRes = await fetch(endpointUrl, {
+        method: (b.httpMethod || 'GET').toUpperCase(),
+        headers,
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+
+      if (!apiRes.ok) {
+        throw new Error(`HTTP ${apiRes.status} ${apiRes.statusText}`);
+      }
+      const json = await apiRes.json();
+      const rows = extractRowsFromApiJson(json);
+      if (rows.length === 0 || typeof rows[0] !== 'object' || rows[0] === null) {
+        throw new Error('ไม่พบโครงสร้างข้อมูลแบบ Object Array จาก API นี้');
+      }
+
+      const sample = rows[0];
+      const keys = Object.keys(sample);
+      let suggestedSeqKey = '';
+      for (const k of keys) {
+        const low = k.toLowerCase();
+        if (low === 'id' || low.endsWith('_id') || low.includes('index') || low.includes('seq')) {
+          suggestedSeqKey = sanitizePgColumnName(k);
+          break;
+        }
+      }
+      if (!suggestedSeqKey && keys.length > 0) {
+        suggestedSeqKey = sanitizePgColumnName(keys[0]);
+      }
+
+      const fields = keys.map((k) => {
+        const cleanName = sanitizePgColumnName(k);
+        return {
+          name: cleanName,
+          pgType: inferPgTypeFromValue(sample[k]),
+          isSequenceKey: cleanName === suggestedSeqKey
+        };
+      });
+
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, fields, sampleRowCount: rows.length, suggestedSeqKey }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 12c. POST /api/pilot-sqlite/api-schedules/reset-cursor
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/api-schedules/reset-cursor' || pathname === '/api/pilot-postgres/api-schedules/reset-cursor')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const b = await readJsonBody(req);
+      const scheduleId = b.scheduleId || b.id;
+      if (!scheduleId) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'scheduleId is required' }));
+        return;
+      }
+      const now = new Date().toISOString();
+      await pgMdcPool.query(
+        `UPDATE api_sync_schedules SET last_cursor_value = '', last_message = 'รีเซ็ต Cursor แล้ว (พร้อมดึงตั้งแต่ต้น)', updated_at = $1 WHERE id = $2`,
+        [now, scheduleId]
+      );
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, id: scheduleId, dbType: 'postgres', dbName: 'DB-MDC', message: 'รีเซ็ตค่า Last Key / Cursor เรียบร้อยแล้ว' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 12d. GET /api/pilot-sqlite/api-table-preview?table=api_...
+  if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/api-table-preview' || pathname === '/api/pilot-postgres/api-table-preview')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const rawTable = urlObj.searchParams.get('table') || '';
+      if (!/^api_[a-z0-9_]+$/.test(rawTable)) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Invalid target table name (must start with api_)' }));
+        return;
+      }
+
+      const engine = 'PostgreSQL 16 (DB-MDC)';
+      const existsRes = await pgMdcPool.query(`SELECT to_regclass($1) AS reg`, [`public."${rawTable}"`]);
+      if (!existsRes.rows[0]?.reg) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: true, tableName: rawTable, engine, columns: [], rows: [], totalRows: 0, note: 'ยังไม่มีข้อมูลในตาราง (รอรอบ Sync แรก)' }));
+        return;
+      }
+      const colRes = await pgMdcPool.query(
+        `SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 ORDER BY ordinal_position`,
+        [rawTable]
+      );
+      const columns = colRes.rows.map((c) => ({ name: c.column_name, type: c.data_type.toUpperCase() }));
+      const cntRes = await pgMdcPool.query(`SELECT COUNT(*) AS cnt FROM "${rawTable}"`);
+      const totalRows = Number(cntRes.rows[0]?.cnt || 0);
+      const dataRes = await pgMdcPool.query(`SELECT * FROM "${rawTable}" ORDER BY "_synced_at" DESC LIMIT 200`);
+      const rows = dataRes.rows;
+
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, tableName: rawTable, engine, columns, rows, totalRows }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3619,18 +4292,15 @@ async function handleApiRequest(req, res, urlObj) {
 
   // 13. DELETE /api/pilot-sqlite/api-schedules
   if (req.method === 'DELETE' && (pathname === '/api/pilot-sqlite/api-schedules' || pathname === '/api/pilot-postgres/api-schedules')) {
+    if (!requirePostgres(res)) return;
     try {
       const id = urlObj.searchParams.get('id');
       if (id) {
-        if (pgMdcPool) {
-          await pgMdcPool.query('DELETE FROM api_sync_schedules WHERE id = $1', [id]);
-        } else {
-          db.prepare('DELETE FROM api_sync_schedules WHERE id = ?').run(id);
-        }
+        await pgMdcPool.query('DELETE FROM api_sync_schedules WHERE id = $1', [id]);
       }
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, id, message: 'ลบรอบเวลา API เรียบร้อยแล้ว' }));
+      res.end(JSON.stringify({ ok: true, id, dbType: 'postgres', dbName: 'DB-MDC', message: 'ลบรอบเวลา API เรียบร้อยแล้ว' }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3641,6 +4311,7 @@ async function handleApiRequest(req, res, urlObj) {
 
   // 14. POST /api/pilot-sqlite/api-schedules/trigger-sync (Immediate Sync Now)
   if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/api-schedules/trigger-sync' || pathname === '/api/pilot-postgres/api-schedules/trigger-sync')) {
+    if (!requirePostgres(res)) return;
     try {
       const b = await readJsonBody(req);
       const scheduleId = b.scheduleId || b.id || urlObj.searchParams.get('id');
@@ -3651,14 +4322,7 @@ async function handleApiRequest(req, res, urlObj) {
         return;
       }
 
-      // Fetch schedule row
-      let sched;
-      if (pgMdcPool) {
-        sched = (await pgMdcPool.query('SELECT * FROM api_sync_schedules WHERE id = $1', [scheduleId])).rows[0];
-      } else {
-        sched = db.prepare('SELECT * FROM api_sync_schedules WHERE id = ?').get(scheduleId);
-      }
-
+      const sched = (await pgMdcPool.query('SELECT * FROM api_sync_schedules WHERE id = $1', [scheduleId])).rows[0];
       if (!sched) {
         res.statusCode = 404;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3666,12 +4330,19 @@ async function handleApiRequest(req, res, urlObj) {
         return;
       }
 
-      // Execute Sync
-      const syncResult = await executeApiSyncJob(sched);
+      const preservePendingOnFail = Boolean(b.preservePendingOnFail);
+      const syncResult = await executeApiSyncJob(sched, { preservePendingOnFail });
 
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, syncResult }));
+      res.end(JSON.stringify({
+        ok: Boolean(syncResult?.success),
+        pending: Boolean(syncResult?.pending),
+        error: syncResult?.error,
+        syncResult,
+        dbType: 'postgres',
+        dbName: 'DB-MDC'
+      }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3682,22 +4353,12 @@ async function handleApiRequest(req, res, urlObj) {
 
   // 15. GET /api/pilot-sqlite/transformation-logs
   if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/transformation-logs' || pathname === '/api/pilot-postgres/transformation-logs')) {
+    if (!requirePostgres(res)) return;
     try {
       const datasetId = urlObj.searchParams.get('datasetId');
-      let rows = [];
-      if (pgMdcPool) {
-        if (datasetId) {
-          rows = (await pgMdcPool.query('SELECT * FROM dataset_transformation_logs WHERE dataset_id = $1 ORDER BY timestamp DESC', [datasetId])).rows;
-        } else {
-          rows = (await pgMdcPool.query('SELECT * FROM dataset_transformation_logs ORDER BY timestamp DESC LIMIT 200')).rows;
-        }
-      } else {
-        if (datasetId) {
-          rows = db.prepare('SELECT * FROM dataset_transformation_logs WHERE dataset_id = ? ORDER BY timestamp DESC').all(datasetId);
-        } else {
-          rows = db.prepare('SELECT * FROM dataset_transformation_logs ORDER BY timestamp DESC LIMIT 200').all();
-        }
-      }
+      const rows = datasetId
+        ? (await pgMdcPool.query('SELECT * FROM dataset_transformation_logs WHERE dataset_id = $1 ORDER BY timestamp DESC', [datasetId])).rows
+        : (await pgMdcPool.query('SELECT * FROM dataset_transformation_logs ORDER BY timestamp DESC LIMIT 200')).rows;
 
       const formatted = rows.map(r => ({
         id: r.id,
@@ -3715,7 +4376,7 @@ async function handleApiRequest(req, res, urlObj) {
 
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, logs: formatted }));
+      res.end(JSON.stringify({ ok: true, logs: formatted, dbType: 'postgres', dbName: 'DB-MDC' }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3726,6 +4387,7 @@ async function handleApiRequest(req, res, urlObj) {
 
   // 16. POST /api/pilot-sqlite/transformation-logs
   if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/transformation-logs' || pathname === '/api/pilot-postgres/transformation-logs')) {
+    if (!requirePostgres(res)) return;
     try {
       const b = await readJsonBody(req);
       const id = b.id || `log_${Date.now()}`;
@@ -3740,24 +4402,16 @@ async function handleApiRequest(req, res, urlObj) {
       const logSummaryJson = b.logSummary ? JSON.stringify(b.logSummary) : '[]';
       const status = b.status || 'completed';
 
-      if (pgMdcPool) {
-        await pgMdcPool.query(`
-          INSERT INTO dataset_transformation_logs 
-          (id, dataset_id, dataset_name, timestamp, triggered_by, province_normalization_count, year_alignment_info, sanitized_values_count, deduplicated_rows_count, log_summary_json, status)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-          ON CONFLICT (id) DO NOTHING
-        `, [id, datasetId, datasetName, timestamp, triggeredBy, provinceNormCount, yearAlignInfo, sanitizedCount, dedupCount, logSummaryJson, status]);
-      } else {
-        db.prepare(`
-          INSERT OR REPLACE INTO dataset_transformation_logs 
-          (id, dataset_id, dataset_name, timestamp, triggered_by, province_normalization_count, year_alignment_info, sanitized_values_count, deduplicated_rows_count, log_summary_json, status)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(id, datasetId, datasetName, timestamp, triggeredBy, provinceNormCount, yearAlignInfo, sanitizedCount, dedupCount, logSummaryJson, status);
-      }
+      await pgMdcPool.query(`
+        INSERT INTO dataset_transformation_logs 
+        (id, dataset_id, dataset_name, timestamp, triggered_by, province_normalization_count, year_alignment_info, sanitized_values_count, deduplicated_rows_count, log_summary_json, status)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        ON CONFLICT (id) DO NOTHING
+      `, [id, datasetId, datasetName, timestamp, triggeredBy, provinceNormCount, yearAlignInfo, sanitizedCount, dedupCount, logSummaryJson, status]);
 
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, id, message: 'บันทึก Transformation Log เรียบร้อย' }));
+      res.end(JSON.stringify({ ok: true, id, dbType: 'postgres', dbName: 'DB-MDC', message: 'บันทึก Transformation Log เรียบร้อย' }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3768,17 +4422,15 @@ async function handleApiRequest(req, res, urlObj) {
 
   // 17. GET & POST /api/pilot-sqlite/notification-settings
   if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/notification-settings' || pathname === '/api/pilot-postgres/notification-settings')) {
+    if (!requirePostgres(res)) return;
     try {
-      let row;
-      if (pgMdcPool) {
-        row = (await pgMdcPool.query("SELECT * FROM admin_notification_settings WHERE id = 'default'")).rows[0];
-      } else {
-        row = db.prepare("SELECT * FROM admin_notification_settings WHERE id = 'default'").get();
-      }
+      const row = (await pgMdcPool.query("SELECT * FROM admin_notification_settings WHERE id = 'default'")).rows[0];
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({
         ok: true,
+        dbType: 'postgres',
+        dbName: 'DB-MDC',
         settings: {
           lineNotifyToken: row?.line_notify_token || '',
           emailRecipients: row?.email_recipients || '',
@@ -3795,6 +4447,7 @@ async function handleApiRequest(req, res, urlObj) {
   }
 
   if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/notification-settings' || pathname === '/api/pilot-postgres/notification-settings')) {
+    if (!requirePostgres(res)) return;
     try {
       const b = await readJsonBody(req);
       const now = new Date().toISOString();
@@ -3803,27 +4456,20 @@ async function handleApiRequest(req, res, urlObj) {
       const notifySuccess = b.notifyOnApiSuccess !== undefined ? (b.notifyOnApiSuccess ? 1 : 0) : 1;
       const notifyError = b.notifyOnApiError !== undefined ? (b.notifyOnApiError ? 1 : 0) : 1;
 
-      if (pgMdcPool) {
-        await pgMdcPool.query(`
-          INSERT INTO admin_notification_settings (id, line_notify_token, email_recipients, notify_on_api_success, notify_on_api_error, updated_at)
-          VALUES ('default', $1, $2, $3, $4, $5)
-          ON CONFLICT (id) DO UPDATE SET
-            line_notify_token = EXCLUDED.line_notify_token,
-            email_recipients = EXCLUDED.email_recipients,
-            notify_on_api_success = EXCLUDED.notify_on_api_success,
-            notify_on_api_error = EXCLUDED.notify_on_api_error,
-            updated_at = EXCLUDED.updated_at
-        `, [lineToken, emailRecipients, notifySuccess, notifyError, now]);
-      } else {
-        db.prepare(`
-          INSERT OR REPLACE INTO admin_notification_settings (id, line_notify_token, email_recipients, notify_on_api_success, notify_on_api_error, updated_at)
-          VALUES ('default', ?, ?, ?, ?, ?)
-        `).run(lineToken, emailRecipients, notifySuccess, notifyError, now);
-      }
+      await pgMdcPool.query(`
+        INSERT INTO admin_notification_settings (id, line_notify_token, email_recipients, notify_on_api_success, notify_on_api_error, updated_at)
+        VALUES ('default', $1, $2, $3, $4, $5)
+        ON CONFLICT (id) DO UPDATE SET
+          line_notify_token = EXCLUDED.line_notify_token,
+          email_recipients = EXCLUDED.email_recipients,
+          notify_on_api_success = EXCLUDED.notify_on_api_success,
+          notify_on_api_error = EXCLUDED.notify_on_api_error,
+          updated_at = EXCLUDED.updated_at
+      `, [lineToken, emailRecipients, notifySuccess, notifyError, now]);
 
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, message: 'บันทึกการตั้งค่าแจ้งเตือนสำเร็จ' }));
+      res.end(JSON.stringify({ ok: true, dbType: 'postgres', dbName: 'DB-MDC', message: 'บันทึกการตั้งค่าแจ้งเตือนสำเร็จ' }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3834,6 +4480,7 @@ async function handleApiRequest(req, res, urlObj) {
 
   // 18. POST /api/pilot-sqlite/send-alert
   if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/send-alert' || pathname === '/api/pilot-postgres/send-alert')) {
+    if (!requirePostgres(res)) return;
     try {
       const b = await readJsonBody(req);
       const subject = b.subject || '🔔 แจ้งเตือนระบบ MDC Dataset';
@@ -3852,29 +4499,44 @@ async function handleApiRequest(req, res, urlObj) {
 
   // 19. GET & POST & DELETE /api/pilot-sqlite/synergy-initiatives
   if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/synergy-initiatives' || pathname === '/api/pilot-postgres/synergy-initiatives')) {
+    if (!requirePostgres(res)) return;
     try {
-      let rows = [];
-      if (pgMdcPool) {
-        rows = (await pgMdcPool.query('SELECT * FROM synergy_initiatives_registry ORDER BY updated_at DESC')).rows;
-      } else {
-        rows = db.prepare('SELECT * FROM synergy_initiatives_registry ORDER BY updated_at DESC').all();
-      }
-      const formatted = rows.map(r => ({
-        id: r.id,
-        domainId: r.domain_id,
-        dimensionId: r.dimension_id,
-        title: r.title,
-        internalTableId: r.internal_table_id,
-        externalTableId: r.external_table_id,
-        compatibilityScore: r.compatibility_score,
-        compatibilityDimensions: r.compatibility_dimensions_json ? JSON.parse(r.compatibility_dimensions_json) : null,
-        isPublishedToMain: Boolean(r.is_published_to_main),
-        createdAt: r.created_at,
-        updatedAt: r.updated_at
-      }));
+      const rows = (await pgMdcPool.query('SELECT * FROM synergy_initiatives_registry ORDER BY updated_at DESC')).rows;
+      const formatted = rows.map(r => {
+        let internalIds = [];
+        let externalIds = [];
+        try {
+          if (r.internal_table_ids_json) internalIds = JSON.parse(r.internal_table_ids_json);
+        } catch {}
+        try {
+          if (r.external_table_ids_json) externalIds = JSON.parse(r.external_table_ids_json);
+        } catch {}
+        if (!Array.isArray(internalIds) || internalIds.length === 0) {
+          internalIds = r.internal_table_id ? String(r.internal_table_id).split(',').map(s => s.trim()).filter(Boolean) : [];
+        }
+        if (!Array.isArray(externalIds) || externalIds.length === 0) {
+          externalIds = r.external_table_id ? String(r.external_table_id).split(',').map(s => s.trim()).filter(Boolean) : [];
+        }
+        return {
+          id: r.id,
+          domainId: r.domain_id,
+          dimensionId: r.dimension_id,
+          title: r.title,
+          description: r.description || '',
+          internalTableId: internalIds[0] || r.internal_table_id || '',
+          externalTableId: externalIds[0] || r.external_table_id || '',
+          internalTableIds: internalIds,
+          externalTableIds: externalIds,
+          compatibilityScore: r.compatibility_score,
+          compatibilityDimensions: r.compatibility_dimensions_json ? JSON.parse(r.compatibility_dimensions_json) : null,
+          isPublishedToMain: Boolean(r.is_published_to_main),
+          createdAt: r.created_at,
+          updatedAt: r.updated_at
+        };
+      });
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, initiatives: formatted }));
+      res.end(JSON.stringify({ ok: true, initiatives: formatted, dbType: 'postgres', dbName: 'DB-MDC' }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3884,6 +4546,7 @@ async function handleApiRequest(req, res, urlObj) {
   }
 
   if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/synergy-initiatives' || pathname === '/api/pilot-postgres/synergy-initiatives')) {
+    if (!requirePostgres(res)) return;
     try {
       const b = await readJsonBody(req);
       const now = new Date().toISOString();
@@ -3891,37 +4554,41 @@ async function handleApiRequest(req, res, urlObj) {
       const domainId = b.domainId || b.domain_id || 'moral-index';
       const dimensionId = b.dimensionId || b.dimension_id || 'overview';
       const title = b.title || 'Synergy หัวข้อใหม่';
-      const internalTableId = b.internalTableId || b.internal_table_id || '';
-      const externalTableId = b.externalTableId || b.external_table_id || '';
+      const description = String(b.description || '').trim();
+      const internalTableIds = Array.isArray(b.internalTableIds)
+        ? b.internalTableIds.map((x) => String(x || '').trim()).filter(Boolean)
+        : (b.internalTableId || b.internal_table_id ? [String(b.internalTableId || b.internal_table_id).trim()].filter(Boolean) : []);
+      const externalTableIds = Array.isArray(b.externalTableIds)
+        ? b.externalTableIds.map((x) => String(x || '').trim()).filter(Boolean)
+        : (b.externalTableId || b.external_table_id ? [String(b.externalTableId || b.external_table_id).trim()].filter(Boolean) : []);
+      const internalTableId = internalTableIds[0] || '';
+      const externalTableId = externalTableIds[0] || '';
       const score = Number(b.compatibilityScore || 0);
       const compatJson = b.compatibilityDimensions ? JSON.stringify(b.compatibilityDimensions) : null;
       const isPublished = b.isPublishedToMain ? 1 : 0;
 
-      if (pgMdcPool) {
-        await pgMdcPool.query(`
-          INSERT INTO synergy_initiatives_registry 
-          (id, domain_id, dimension_id, title, internal_table_id, external_table_id, compatibility_score, compatibility_dimensions_json, is_published_to_main, created_at, updated_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-          ON CONFLICT (id) DO UPDATE SET
-            title = EXCLUDED.title,
-            internal_table_id = EXCLUDED.internal_table_id,
-            external_table_id = EXCLUDED.external_table_id,
-            compatibility_score = EXCLUDED.compatibility_score,
-            compatibility_dimensions_json = EXCLUDED.compatibility_dimensions_json,
-            is_published_to_main = EXCLUDED.is_published_to_main,
-            updated_at = EXCLUDED.updated_at
-        `, [id, domainId, dimensionId, title, internalTableId, externalTableId, score, compatJson, isPublished, now, now]);
-      } else {
-        db.prepare(`
-          INSERT OR REPLACE INTO synergy_initiatives_registry 
-          (id, domain_id, dimension_id, title, internal_table_id, external_table_id, compatibility_score, compatibility_dimensions_json, is_published_to_main, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(id, domainId, dimensionId, title, internalTableId, externalTableId, score, compatJson, isPublished, now, now);
-      }
+      await pgMdcPool.query(`
+        INSERT INTO synergy_initiatives_registry 
+        (id, domain_id, dimension_id, title, description, internal_table_id, external_table_id, internal_table_ids_json, external_table_ids_json, compatibility_score, compatibility_dimensions_json, is_published_to_main, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        ON CONFLICT (id) DO UPDATE SET
+          domain_id = EXCLUDED.domain_id,
+          dimension_id = EXCLUDED.dimension_id,
+          title = EXCLUDED.title,
+          description = EXCLUDED.description,
+          internal_table_id = EXCLUDED.internal_table_id,
+          external_table_id = EXCLUDED.external_table_id,
+          internal_table_ids_json = EXCLUDED.internal_table_ids_json,
+          external_table_ids_json = EXCLUDED.external_table_ids_json,
+          compatibility_score = EXCLUDED.compatibility_score,
+          compatibility_dimensions_json = EXCLUDED.compatibility_dimensions_json,
+          is_published_to_main = EXCLUDED.is_published_to_main,
+          updated_at = EXCLUDED.updated_at
+      `, [id, domainId, dimensionId, title, description, internalTableId, externalTableId, JSON.stringify(internalTableIds), JSON.stringify(externalTableIds), score, compatJson, isPublished, now, now]);
 
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, id, message: 'บันทึก Synergy Initiative สำเร็จ' }));
+      res.end(JSON.stringify({ ok: true, id, dbType: 'postgres', dbName: 'DB-MDC', message: 'บันทึก Synergy Initiative สำเร็จ' }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3931,18 +4598,1107 @@ async function handleApiRequest(req, res, urlObj) {
   }
 
   if (req.method === 'DELETE' && (pathname === '/api/pilot-sqlite/synergy-initiatives' || pathname === '/api/pilot-postgres/synergy-initiatives')) {
+    if (!requirePostgres(res)) return;
     try {
       const id = urlObj.searchParams.get('id');
       if (id) {
-        if (pgMdcPool) {
-          await pgMdcPool.query('DELETE FROM synergy_initiatives_registry WHERE id = $1', [id]);
-        } else {
-          db.prepare('DELETE FROM synergy_initiatives_registry WHERE id = ?').run(id);
-        }
+        await pgMdcPool.query('DELETE FROM synergy_initiatives_registry WHERE id = $1', [id]);
+        await pgMdcPool.query('DELETE FROM generated_synergy_dashboards WHERE initiative_id = $1', [id]);
       }
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, id, message: 'ลบ Synergy Initiative สำเร็จ' }));
+      res.end(JSON.stringify({ ok: true, id, dbType: 'postgres', dbName: 'DB-MDC', message: 'ลบ Synergy Initiative สำเร็จ' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 19b. GET & POST & DELETE /api/pilot-sqlite/synergy-dimensions (Custom Main Synergy Dimensions in PostgreSQL DB-MDC)
+  if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/synergy-dimensions' || pathname === '/api/pilot-postgres/synergy-dimensions')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const domainIdFilter = String(urlObj.searchParams.get('domainId') || '').trim();
+      const queryRes = domainIdFilter
+        ? await pgMdcPool.query('SELECT * FROM synergy_dimensions WHERE domain_id = $1 ORDER BY created_at DESC', [domainIdFilter])
+        : await pgMdcPool.query('SELECT * FROM synergy_dimensions ORDER BY created_at DESC');
+      const dimensions = queryRes.rows.map((r) => ({
+        id: r.id,
+        domainId: r.domain_id,
+        title: r.title,
+        description: r.description || '',
+        iconName: r.icon_name || 'Sparkles',
+        color: r.color || '#0284c7',
+        isCustom: true,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at
+      }));
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, dimensions, dbType: 'postgres', dbName: 'DB-MDC' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/synergy-dimensions' || pathname === '/api/pilot-postgres/synergy-dimensions')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const b = await readJsonBody(req);
+      const now = new Date().toISOString();
+      const id = String(b.id || `dim_${Date.now().toString().slice(-7)}`).trim();
+      const domainId = String(b.domainId || b.domain_id || 'moral-index').trim();
+      const title = String(b.title || '').trim();
+      if (!title) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'กรุณาระบุชื่อหัวข้อหลัก Synergy' }));
+        return;
+      }
+      const description = String(b.description || `หัวข้อหลักสำหรับเชื่อมโยงและชี้ข้อมูล Synergy: ${title}`).trim();
+      const iconName = String(b.iconName || b.icon_name || 'Sparkles').trim();
+      const color = String(b.color || '#0284c7').trim();
+
+      await pgMdcPool.query(
+        `INSERT INTO synergy_dimensions (id, domain_id, title, description, icon_name, color, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+         ON CONFLICT (id) DO UPDATE SET
+           domain_id = EXCLUDED.domain_id,
+           title = EXCLUDED.title,
+           description = EXCLUDED.description,
+           icon_name = EXCLUDED.icon_name,
+           color = EXCLUDED.color,
+           updated_at = EXCLUDED.updated_at`,
+        [id, domainId, title, description, iconName, color, now]
+      );
+
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({
+        ok: true,
+        dimension: { id, domainId, title, description, iconName, color, isCustom: true, createdAt: now, updatedAt: now },
+        dbType: 'postgres',
+        dbName: 'DB-MDC'
+      }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'DELETE' && (pathname === '/api/pilot-sqlite/synergy-dimensions' || pathname === '/api/pilot-postgres/synergy-dimensions')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const id = String(urlObj.searchParams.get('id') || '').trim();
+      if (id) {
+        await pgMdcPool.query('DELETE FROM synergy_dimensions WHERE id = $1', [id]);
+        await pgMdcPool.query('DELETE FROM synergy_initiatives_registry WHERE dimension_id = $1', [id]);
+        await pgMdcPool.query('DELETE FROM generated_synergy_dashboards WHERE dimension_id = $1', [id]);
+      }
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, id, dbType: 'postgres', dbName: 'DB-MDC' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 20. GET & POST & DELETE /api/pilot-sqlite/mdc-topics (Custom MDC Core Topics stored strictly in PostgreSQL DB-MDC)
+  const SYSTEM_MDC_TOPIC_IDS = new Set(['moral-index', 'life-capital', 'moral-credit', 'moral-lecturers']);
+
+  if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/mdc-topics' || pathname === '/api/pilot-postgres/mdc-topics')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const rows = (await pgMdcPool.query('SELECT * FROM mdc_core_topics ORDER BY order_index ASC, created_at ASC')).rows;
+      const topics = rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        description: r.description || '',
+        iconName: r.icon_name || 'FolderKanban',
+        color: r.color || '#0284c7',
+        orderIndex: Number(r.order_index ?? 100),
+        isSystem: Boolean(r.is_system) || SYSTEM_MDC_TOPIC_IDS.has(r.id),
+        createdAt: r.created_at,
+        updatedAt: r.updated_at
+      }));
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, topics, dbType: 'postgres', dbName: 'DB-MDC' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/mdc-topics' || pathname === '/api/pilot-postgres/mdc-topics')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const b = await readJsonBody(req);
+      const title = String(b.title || b.domainTitle || '').trim();
+      if (!title) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'กรุณาระบุชื่อหัวข้อข้อมูลศูนย์คุณธรรม' }));
+        return;
+      }
+      const rawId = String(b.id || b.domainId || '').trim();
+      const id = rawId
+        ? rawId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64)
+        : `mdc_topic_${Date.now()}`;
+      const isSystemTopic = SYSTEM_MDC_TOPIC_IDS.has(id);
+      const description = String(b.description || '').trim();
+      const iconName = String(b.iconName || b.icon_name || 'FolderKanban').trim().slice(0, 40);
+      const color = /^#[0-9a-fA-F]{3,8}$/.test(String(b.color || '').trim()) ? String(b.color).trim() : '#0284c7';
+      const defaultOrderMap = { 'moral-index': 1, 'life-capital': 2, 'moral-credit': 3, 'moral-lecturers': 4 };
+      const orderIndex = Number.isFinite(Number(b.orderIndex ?? b.order_index))
+        ? Number(b.orderIndex ?? b.order_index)
+        : (defaultOrderMap[id] ?? 100);
+      const now = new Date().toISOString();
+
+      await pgMdcPool.query(`
+        INSERT INTO mdc_core_topics (id, title, description, icon_name, color, order_index, is_system, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        ON CONFLICT (id) DO UPDATE SET
+          title = EXCLUDED.title,
+          description = EXCLUDED.description,
+          icon_name = EXCLUDED.icon_name,
+          color = EXCLUDED.color,
+          order_index = EXCLUDED.order_index,
+          is_system = EXCLUDED.is_system,
+          updated_at = EXCLUDED.updated_at
+      `, [id, title, description, iconName, color, orderIndex, isSystemTopic ? 1 : 0, now, now]);
+
+      const topic = {
+        id,
+        title,
+        description,
+        iconName,
+        color,
+        orderIndex,
+        isSystem: isSystemTopic,
+        createdAt: now,
+        updatedAt: now
+      };
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, id, topic, dbType: 'postgres', dbName: 'DB-MDC', message: 'บันทึกหัวข้อข้อมูลศูนย์คุณธรรมสำเร็จ' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'DELETE' && (pathname === '/api/pilot-sqlite/mdc-topics' || pathname === '/api/pilot-postgres/mdc-topics')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const id = String(urlObj.searchParams.get('id') || '').trim();
+      const deleteDatasets = urlObj.searchParams.get('deleteDatasets') === '1' || urlObj.searchParams.get('deleteDatasets') === 'true';
+      if (!id) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Missing topic id' }));
+        return;
+      }
+      if (SYSTEM_MDC_TOPIC_IDS.has(id)) {
+        res.statusCode = 409;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'ไม่สามารถลบหัวข้อนี้ได้ เนื่องจากยังมีชุดข้อมูลหลักอยู่ในหัวข้อนี้' }));
+        return;
+      }
+      const cntRes = await pgMdcPool.query(
+        "SELECT COUNT(*)::int AS cnt FROM central_dataset_pool WHERE category = 'mdc_core' AND domain_id = $1",
+        [id]
+      );
+      const existingDatasetsCount = Number(cntRes.rows?.[0]?.cnt || 0);
+      if (existingDatasetsCount > 0) {
+        res.statusCode = 409;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({
+          ok: false,
+          error: `ไม่สามารถลบหัวข้อนี้ได้ เนื่องจากยังมีชุดข้อมูลอยู่ ${existingDatasetsCount} ตาราง กรุณาลบชุดข้อมูลในหัวข้อนี้ให้หมดก่อน`
+        }));
+        return;
+      }
+      await pgMdcPool.query('DELETE FROM mdc_core_topics WHERE id = $1', [id]);
+      await pgMdcPool.query('DELETE FROM generated_topic_dashboards WHERE topic_id = $1', [id]);
+      // Clean up deleted custom topic ID from any external datasets' synergy_domains_json tags
+      try {
+        const taggedRows = (await pgMdcPool.query('SELECT id, synergy_domains_json FROM central_dataset_pool WHERE synergy_domains_json IS NOT NULL')).rows;
+        const cleanupNow = new Date().toISOString();
+        for (const row of taggedRows) {
+          try {
+            const arr = JSON.parse(row.synergy_domains_json);
+            if (Array.isArray(arr) && arr.includes(id)) {
+              const nextArr = arr.filter((x) => x !== id);
+              await pgMdcPool.query(
+                'UPDATE central_dataset_pool SET synergy_domains_json = $1, updated_at = $2 WHERE id = $3',
+                [JSON.stringify(nextArr), cleanupNow, row.id]
+              );
+            }
+          } catch {}
+        }
+      } catch {}
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, id, deleteDatasets, dbType: 'postgres', dbName: 'DB-MDC', message: 'ลบหัวข้อข้อมูลศูนย์คุณธรรมสำเร็จ' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 21. GET & POST & DELETE /api/pilot-sqlite/external-agencies (Custom External Partner Agencies stored strictly in PostgreSQL DB-MDC)
+  if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/external-agencies' || pathname === '/api/pilot-postgres/external-agencies')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const rows = (await pgMdcPool.query('SELECT * FROM external_partner_agencies ORDER BY created_at ASC')).rows;
+      const agencies = rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        shortName: r.short_name || '',
+        website: r.website || '',
+        description: r.description || '',
+        isSystem: Boolean(r.is_system),
+        createdAt: r.created_at,
+        updatedAt: r.updated_at
+      }));
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, agencies, dbType: 'postgres', dbName: 'DB-MDC' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/external-agencies' || pathname === '/api/pilot-postgres/external-agencies')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const b = await readJsonBody(req);
+      const name = String(b.name || b.agency || '').trim();
+      if (!name) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'กรุณาระบุชื่อหน่วยงาน' }));
+        return;
+      }
+      const rawId = String(b.id || '').trim();
+      const id = rawId
+        ? rawId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64)
+        : `ext_agency_${Date.now()}`;
+      const shortName = String(b.shortName || b.short_name || '').trim().slice(0, 80);
+      const website = String(b.website || '').trim().slice(0, 300);
+      const description = String(b.description || '').trim().slice(0, 600);
+      const now = new Date().toISOString();
+
+      // Check existing record by id (if editing) & guard against duplicate names
+      const existingById = (await pgMdcPool.query('SELECT * FROM external_partner_agencies WHERE id = $1', [id])).rows[0];
+      if (existingById && Boolean(existingById.is_system)) {
+        res.statusCode = 403;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'ไม่สามารถแก้ไขหน่วยงานหลักของระบบได้' }));
+        return;
+      }
+      const dupCheck = (await pgMdcPool.query(
+        'SELECT id FROM external_partner_agencies WHERE LOWER(TRIM(name)) = LOWER(TRIM($1)) AND id != $2',
+        [name, id]
+      )).rows;
+      if (dupCheck.length > 0) {
+        res.statusCode = 409;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: `มีหน่วยงานชื่อ "${name}" อยู่ในระบบแล้ว` }));
+        return;
+      }
+
+      await pgMdcPool.query(`
+        INSERT INTO external_partner_agencies (id, name, short_name, website, description, is_system, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, 0, $6, $7)
+        ON CONFLICT (id) DO UPDATE SET
+          name = EXCLUDED.name,
+          short_name = EXCLUDED.short_name,
+          website = EXCLUDED.website,
+          description = EXCLUDED.description,
+          updated_at = EXCLUDED.updated_at
+      `, [id, name, shortName, website, description, now, now]);
+
+      // Keep any linked external datasets in central_dataset_pool synchronized if agency name/website changed
+      if (existingById && existingById.name) {
+        await pgMdcPool.query(
+          "UPDATE central_dataset_pool SET source_agency = $1, source_website = CASE WHEN $2 <> '' THEN $2 ELSE source_website END, updated_at = $3 WHERE COALESCE(category, 'external_agency') != 'mdc_core' AND source_agency = $4",
+          [name, website, now, existingById.name]
+        );
+      }
+
+      const agency = {
+        id,
+        name,
+        shortName,
+        website,
+        description,
+        isSystem: false,
+        createdAt: existingById?.created_at || now,
+        updatedAt: now
+      };
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, id, agency, dbType: 'postgres', dbName: 'DB-MDC', message: 'บันทึกหน่วยงานภายนอกสำเร็จ' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'DELETE' && (pathname === '/api/pilot-sqlite/external-agencies' || pathname === '/api/pilot-postgres/external-agencies')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const id = String(urlObj.searchParams.get('id') || '').trim();
+      const deleteDatasets = urlObj.searchParams.get('deleteDatasets') === '1' || urlObj.searchParams.get('deleteDatasets') === 'true';
+      if (!id) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Missing agency id' }));
+        return;
+      }
+      const existing = (await pgMdcPool.query('SELECT * FROM external_partner_agencies WHERE id = $1', [id])).rows[0];
+      if (existing && Boolean(existing.is_system)) {
+        res.statusCode = 403;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'ไม่สามารถลบหน่วยงานหลักของระบบได้' }));
+        return;
+      }
+      await pgMdcPool.query('DELETE FROM external_partner_agencies WHERE id = $1', [id]);
+      if (deleteDatasets && existing?.name) {
+        await pgMdcPool.query(
+          "DELETE FROM central_dataset_pool WHERE COALESCE(category, 'external_agency') != 'mdc_core' AND source_agency = $1",
+          [existing.name]
+        );
+      }
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, id, deleteDatasets, dbType: 'postgres', dbName: 'DB-MDC', message: 'ลบหน่วยงานภายนอกสำเร็จ' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 22. GET /api/pilot-sqlite/central-datasets/topic-full?domainId=... (100% full rows for AI Dashboard generation)
+  if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/central-datasets/topic-full' || pathname === '/api/pilot-postgres/central-datasets/topic-full')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const domainId = String(urlObj.searchParams.get('domainId') || '').trim();
+      if (!domainId) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Missing domainId parameter' }));
+        return;
+      }
+      const resDb = await pgMdcPool.query(
+        "SELECT * FROM central_dataset_pool WHERE category = 'mdc_core' AND domain_id = $1 ORDER BY updated_at DESC",
+        [domainId]
+      );
+      const datasets = resDb.rows.map((r) => {
+        let rawArr = [];
+        let cleansedArr = [];
+        try { rawArr = r.raw_data_json ? JSON.parse(r.raw_data_json) : []; } catch {}
+        try { cleansedArr = r.cleansed_data_json ? JSON.parse(r.cleansed_data_json) : []; } catch {}
+        const useCleansed = Boolean(r.is_cleansed) && Array.isArray(cleansedArr) && cleansedArr.length > 0;
+        const activeRows = useCleansed ? cleansedArr : (Array.isArray(rawArr) ? rawArr : []);
+        return {
+          id: r.id,
+          name: r.name,
+          domainId: r.domain_id,
+          sourceType: r.source_type || 'CSV/Excel',
+          sourceAgency: r.source_agency || 'ศูนย์คุณธรรม (องค์การมหาชน)',
+          isCleansed: Boolean(r.is_cleansed),
+          isReadyForSynergy: Boolean(r.is_ready_for_synergy),
+          usingCleansedRows: useCleansed,
+          rowCount: activeRows.length,
+          columnCount: activeRows.length > 0 ? Object.keys(activeRows[0] || {}).length : Number(r.column_count || 0),
+          rows: activeRows,
+          updatedAt: r.updated_at
+        };
+      });
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, domainId, datasets, dbType: 'postgres', dbName: 'DB-MDC' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 23. GET & POST & DELETE /api/pilot-sqlite/generated-dashboards (AI Generated Topic Dashboards stored strictly in PostgreSQL DB-MDC)
+  if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/generated-dashboards' || pathname === '/api/pilot-postgres/generated-dashboards')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const topicIdFilter = String(urlObj.searchParams.get('topicId') || '').trim();
+      const queryRes = topicIdFilter
+        ? await pgMdcPool.query('SELECT * FROM generated_topic_dashboards WHERE topic_id = $1 ORDER BY updated_at DESC', [topicIdFilter])
+        : await pgMdcPool.query('SELECT * FROM generated_topic_dashboards ORDER BY created_at ASC');
+
+      const topicMetaRows = (await pgMdcPool.query('SELECT id, title, color, icon_name FROM mdc_core_topics')).rows;
+      const topicMetaMap = new Map(topicMetaRows.map((t) => [t.id, t]));
+
+      const dashboards = queryRes.rows.map((r) => {
+        const liveMeta = topicMetaMap.get(r.topic_id);
+        let spec = null;
+        let sourceSummary = {};
+        try { spec = JSON.parse(r.dashboard_spec_json); } catch {}
+        try { sourceSummary = r.source_summary_json ? JSON.parse(r.source_summary_json) : {}; } catch {}
+        return {
+          topicId: r.topic_id,
+          topicTitle: liveMeta?.title || r.topic_title,
+          topicColor: liveMeta?.color || r.topic_color || '#0284c7',
+          topicIcon: liveMeta?.icon_name || r.topic_icon || 'FolderKanban',
+          isSystemTopic: Boolean(r.is_system_topic) || SYSTEM_MDC_TOPIC_IDS.has(r.topic_id),
+          prompt: r.prompt || '',
+          modelUsed: r.model_used || '',
+          aiEngineMode: r.ai_engine_mode || 'openrouter',
+          dashboardSpec: spec,
+          sourceSummary,
+          createdAt: r.created_at,
+          updatedAt: r.updated_at
+        };
+      });
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, dashboards, dbType: 'postgres', dbName: 'DB-MDC' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/generated-dashboards' || pathname === '/api/pilot-postgres/generated-dashboards')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const b = await readJsonBody(req);
+      const topicId = String(b.topicId || b.topic_id || '').trim();
+      const topicTitle = String(b.topicTitle || b.topic_title || '').trim();
+      const prompt = String(b.prompt || '').trim();
+      if (!topicId || !topicTitle || !b.dashboardSpec) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Missing topicId, topicTitle, or dashboardSpec' }));
+        return;
+      }
+      const topicColor = /^#[0-9a-fA-F]{3,8}$/.test(String(b.topicColor || '').trim()) ? String(b.topicColor).trim() : '#0284c7';
+      const topicIcon = String(b.topicIcon || 'FolderKanban').trim().slice(0, 40);
+      const isSystemTopic = SYSTEM_MDC_TOPIC_IDS.has(topicId) || Boolean(b.isSystemTopic) ? 1 : 0;
+      const modelUsed = String(b.modelUsed || '').trim().slice(0, 120);
+      const aiEngineMode = String(b.aiEngineMode || 'openrouter').trim().slice(0, 40);
+      const dashboardSpecJson = typeof b.dashboardSpec === 'string' ? b.dashboardSpec : JSON.stringify(b.dashboardSpec);
+      const sourceSummaryJson = typeof b.sourceSummary === 'string' ? b.sourceSummary : JSON.stringify(b.sourceSummary || {});
+      const now = new Date().toISOString();
+
+      await pgMdcPool.query(`
+        INSERT INTO generated_topic_dashboards
+          (topic_id, topic_title, topic_color, topic_icon, is_system_topic, prompt, model_used, ai_engine_mode, dashboard_spec_json, source_summary_json, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        ON CONFLICT (topic_id) DO UPDATE SET
+          topic_title = EXCLUDED.topic_title,
+          topic_color = EXCLUDED.topic_color,
+          topic_icon = EXCLUDED.topic_icon,
+          is_system_topic = EXCLUDED.is_system_topic,
+          prompt = EXCLUDED.prompt,
+          model_used = EXCLUDED.model_used,
+          ai_engine_mode = EXCLUDED.ai_engine_mode,
+          dashboard_spec_json = EXCLUDED.dashboard_spec_json,
+          source_summary_json = EXCLUDED.source_summary_json,
+          updated_at = EXCLUDED.updated_at
+      `, [topicId, topicTitle, topicColor, topicIcon, isSystemTopic, prompt, modelUsed, aiEngineMode, dashboardSpecJson, sourceSummaryJson, now, now]);
+
+      const dashboard = {
+        topicId,
+        topicTitle,
+        topicColor,
+        topicIcon,
+        isSystemTopic: Boolean(isSystemTopic),
+        prompt,
+        modelUsed,
+        aiEngineMode,
+        dashboardSpec: typeof b.dashboardSpec === 'string' ? JSON.parse(b.dashboardSpec) : b.dashboardSpec,
+        sourceSummary: typeof b.sourceSummary === 'string' ? JSON.parse(b.sourceSummary) : (b.sourceSummary || {}),
+        createdAt: now,
+        updatedAt: now
+      };
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, topicId, dashboard, dbType: 'postgres', dbName: 'DB-MDC', message: 'บันทึก Dashboard ลง PostgreSQL DB-MDC สำเร็จ' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'DELETE' && (pathname === '/api/pilot-sqlite/generated-dashboards' || pathname === '/api/pilot-postgres/generated-dashboards')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const topicId = String(urlObj.searchParams.get('topicId') || '').trim();
+      if (!topicId) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Missing topicId' }));
+        return;
+      }
+      await pgMdcPool.query('DELETE FROM generated_topic_dashboards WHERE topic_id = $1', [topicId]);
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, topicId, dbType: 'postgres', dbName: 'DB-MDC', message: 'ลบ Dashboard เรียบร้อยแล้ว' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 24. POST /api/pilot-sqlite/central-datasets/by-ids (100% full rows for any MDC + External dataset IDs used in Synergy)
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/central-datasets/by-ids' || pathname === '/api/pilot-postgres/central-datasets/by-ids')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const b = await readJsonBody(req);
+      const ids = Array.isArray(b.ids) ? b.ids.map((x) => String(x || '').trim()).filter(Boolean) : [];
+      if (ids.length === 0) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: true, datasets: [], dbType: 'postgres', dbName: 'DB-MDC' }));
+        return;
+      }
+      const resDb = await pgMdcPool.query(
+        'SELECT * FROM central_dataset_pool WHERE id = ANY($1::text[])',
+        [ids]
+      );
+      const datasets = resDb.rows.map((r) => {
+        let rawArr = [];
+        let cleansedArr = [];
+        try { rawArr = r.raw_data_json ? JSON.parse(r.raw_data_json) : []; } catch {}
+        try { cleansedArr = r.cleansed_data_json ? JSON.parse(r.cleansed_data_json) : []; } catch {}
+        const useCleansed = Boolean(r.is_cleansed) && Array.isArray(cleansedArr) && cleansedArr.length > 0;
+        const activeRows = useCleansed ? cleansedArr : (Array.isArray(rawArr) ? rawArr : []);
+        return {
+          id: r.id,
+          name: r.name,
+          category: r.category || 'external_agency',
+          domainId: r.domain_id || '',
+          sourceType: r.source_type || 'CSV/Excel',
+          sourceAgency: r.source_agency || (r.category === 'mdc_core' ? 'ศูนย์คุณธรรม (องค์การมหาชน)' : 'หน่วยงานพันธมิตร'),
+          isCleansed: Boolean(r.is_cleansed),
+          isReadyForSynergy: Boolean(r.is_ready_for_synergy),
+          usingCleansedRows: useCleansed,
+          rowCount: activeRows.length,
+          columnCount: activeRows.length > 0 ? Object.keys(activeRows[0] || {}).length : Number(r.column_count || 0),
+          rows: activeRows,
+          updatedAt: r.updated_at
+        };
+      });
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, datasets, dbType: 'postgres', dbName: 'DB-MDC' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 25. GET / POST / PUBLISH / DELETE /api/pilot-sqlite/generated-synergy-dashboards (PostgreSQL DB-MDC)
+  if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/generated-synergy-dashboards' || pathname === '/api/pilot-postgres/generated-synergy-dashboards')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const initiativeIdFilter = String(urlObj.searchParams.get('initiativeId') || '').trim();
+      const domainIdFilter = String(urlObj.searchParams.get('domainId') || '').trim();
+      const publishedOnly = urlObj.searchParams.get('publishedOnly') === '1' || urlObj.searchParams.get('publishedOnly') === 'true';
+
+      const clauses = [];
+      const params = [];
+      if (initiativeIdFilter) {
+        params.push(initiativeIdFilter);
+        clauses.push(`initiative_id = $${params.length}`);
+      }
+      if (domainIdFilter) {
+        params.push(domainIdFilter);
+        clauses.push(`domain_id = $${params.length}`);
+      }
+      if (publishedOnly) {
+        clauses.push('is_published = 1');
+      }
+      const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+      const queryRes = await pgMdcPool.query(
+        `SELECT * FROM generated_synergy_dashboards ${whereSql} ORDER BY updated_at DESC`,
+        params
+      );
+
+      const topicMetaRows = (await pgMdcPool.query('SELECT id, title, color FROM mdc_core_topics')).rows;
+      const topicMetaMap = new Map(topicMetaRows.map((t) => [t.id, t]));
+
+      const dashboards = queryRes.rows.map((r) => {
+        const liveMeta = topicMetaMap.get(r.domain_id);
+        let spec = null;
+        let synergySummary = null;
+        let sourceSummary = {};
+        let internalTableIds = [];
+        let externalTableIds = [];
+        try { spec = r.dashboard_spec_json ? JSON.parse(r.dashboard_spec_json) : null; } catch {}
+        try { synergySummary = r.synergy_summary_json ? JSON.parse(r.synergy_summary_json) : null; } catch {}
+        try { sourceSummary = r.source_summary_json ? JSON.parse(r.source_summary_json) : {}; } catch {}
+        try { internalTableIds = r.internal_table_ids_json ? JSON.parse(r.internal_table_ids_json) : []; } catch {}
+        try { externalTableIds = r.external_table_ids_json ? JSON.parse(r.external_table_ids_json) : []; } catch {}
+        return {
+          initiativeId: r.initiative_id,
+          domainId: r.domain_id,
+          domainTitle: liveMeta?.title || r.domain_title,
+          dimensionId: r.dimension_id || 'synergy_topics',
+          dimensionTitle: r.dimension_title || 'หัวข้อ Synergy',
+          topicTitle: r.topic_title,
+          accentColor: liveMeta?.color || r.accent_color || '#0284c7',
+          synergyPrompt: r.synergy_prompt || '',
+          synergySummary,
+          prompt: r.prompt || '',
+          modelUsed: r.model_used || '',
+          aiEngineMode: r.ai_engine_mode || 'openrouter',
+          internalTableIds: Array.isArray(internalTableIds) ? internalTableIds : [],
+          externalTableIds: Array.isArray(externalTableIds) ? externalTableIds : [],
+          compatibilityScore: Number(r.compatibility_score || 0),
+          dashboardSpec: spec,
+          sourceSummary,
+          status: r.is_published ? 'published' : (r.status || 'draft'),
+          isPublished: Boolean(r.is_published),
+          publishedAt: r.published_at || '',
+          createdAt: r.created_at,
+          updatedAt: r.updated_at
+        };
+      });
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, dashboards, dbType: 'postgres', dbName: 'DB-MDC' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/generated-synergy-dashboards/publish' || pathname === '/api/pilot-postgres/generated-synergy-dashboards/publish')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const b = await readJsonBody(req);
+      const initiativeId = String(b.initiativeId || b.initiative_id || '').trim();
+      const isPublished = b.isPublished !== false;
+      if (!initiativeId) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Missing initiativeId' }));
+        return;
+      }
+      const now = new Date().toISOString();
+      const status = isPublished ? 'published' : 'draft';
+      const pubFlag = isPublished ? 1 : 0;
+      const pubAt = isPublished ? now : '';
+
+      const upd = await pgMdcPool.query(
+        `UPDATE generated_synergy_dashboards
+         SET status = $1, is_published = $2, published_at = $3, updated_at = $4
+         WHERE initiative_id = $5
+         RETURNING initiative_id`,
+        [status, pubFlag, pubAt, now, initiativeId]
+      );
+      if (upd.rowCount === 0) {
+        res.statusCode = 404;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'ไม่พบต้นแบบ Dashboard Synergy กรุณากดสร้างต้นแบบก่อน Public' }));
+        return;
+      }
+      await pgMdcPool.query(
+        `UPDATE synergy_initiatives_registry SET is_published_to_main = $1, updated_at = $2 WHERE id = $3`,
+        [pubFlag, now, initiativeId]
+      );
+
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({
+        ok: true,
+        initiativeId,
+        status,
+        isPublished,
+        publishedAt: pubAt,
+        dbType: 'postgres',
+        dbName: 'DB-MDC',
+        message: isPublished ? 'เผยแพร่ (Public) Dashboard Synergy ไปยังหน้าวิเคราะห์สำเร็จ' : 'ยกเลิกการเผยแพร่กลับเป็นต้นแบบแล้ว'
+      }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/generated-synergy-dashboards' || pathname === '/api/pilot-postgres/generated-synergy-dashboards')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const b = await readJsonBody(req);
+      const initiativeId = String(b.initiativeId || b.initiative_id || '').trim();
+      const domainId = String(b.domainId || b.domain_id || '').trim();
+      const domainTitle = String(b.domainTitle || b.domain_title || domainId).trim();
+      const dimensionId = String(b.dimensionId || b.dimension_id || 'overview').trim();
+      const dimensionTitle = String(b.dimensionTitle || b.dimension_title || 'ภาพรวม').trim();
+      const topicTitle = String(b.topicTitle || b.topic_title || '').trim();
+      const prompt = String(b.prompt || '').trim();
+      const synergyPrompt = String(b.synergyPrompt || b.synergy_prompt || '').trim();
+      if (!initiativeId || !domainId || !topicTitle || (!b.dashboardSpec && !b.synergySummary)) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Missing initiativeId, domainId, topicTitle, or payload' }));
+        return;
+      }
+      const existingRes = await pgMdcPool.query(
+        'SELECT * FROM generated_synergy_dashboards WHERE initiative_id = $1',
+        [initiativeId]
+      );
+      const existingRow = existingRes.rows[0] || null;
+
+      const accentColor = /^#[0-9a-fA-F]{3,8}$/.test(String(b.accentColor || '').trim()) ? String(b.accentColor).trim() : (existingRow?.accent_color || '#0284c7');
+      const modelUsed = String(b.modelUsed || existingRow?.model_used || '').trim().slice(0, 120);
+      const aiEngineMode = String(b.aiEngineMode || existingRow?.ai_engine_mode || 'openrouter').trim().slice(0, 40);
+      const internalTableIds = Array.isArray(b.internalTableIds) ? b.internalTableIds : [];
+      const externalTableIds = Array.isArray(b.externalTableIds) ? b.externalTableIds : [];
+      const compatibilityScore = Number(b.compatibilityScore ?? existingRow?.compatibility_score ?? 0);
+      const effectivePrompt = prompt || existingRow?.prompt || '';
+      const effectiveSynergyPrompt = synergyPrompt || existingRow?.synergy_prompt || '';
+      const dashboardSpecJson = b.dashboardSpec
+        ? (typeof b.dashboardSpec === 'string' ? b.dashboardSpec : JSON.stringify(b.dashboardSpec))
+        : (existingRow?.dashboard_spec_json || '');
+      const synergySummaryJson = b.synergySummary
+        ? (typeof b.synergySummary === 'string' ? b.synergySummary : JSON.stringify(b.synergySummary))
+        : (existingRow?.synergy_summary_json || null);
+      const sourceSummaryJson = b.sourceSummary
+        ? (typeof b.sourceSummary === 'string' ? b.sourceSummary : JSON.stringify(b.sourceSummary))
+        : (existingRow?.source_summary_json || '{}');
+      const isPublished = b.isPublished !== undefined
+        ? (Boolean(b.isPublished) ? 1 : 0)
+        : (existingRow ? Number(existingRow.is_published || 0) : 0);
+      const status = isPublished ? 'published' : (dashboardSpecJson ? 'draft' : 'synergized');
+      const now = new Date().toISOString();
+      const publishedAt = isPublished ? (existingRow?.published_at || now) : '';
+
+      await pgMdcPool.query(`
+        INSERT INTO generated_synergy_dashboards
+          (initiative_id, domain_id, domain_title, dimension_id, dimension_title, topic_title, accent_color, synergy_prompt, synergy_summary_json, prompt, model_used, ai_engine_mode, internal_table_ids_json, external_table_ids_json, compatibility_score, dashboard_spec_json, source_summary_json, status, is_published, published_at, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+        ON CONFLICT (initiative_id) DO UPDATE SET
+          domain_id = EXCLUDED.domain_id,
+          domain_title = EXCLUDED.domain_title,
+          dimension_id = EXCLUDED.dimension_id,
+          dimension_title = EXCLUDED.dimension_title,
+          topic_title = EXCLUDED.topic_title,
+          accent_color = EXCLUDED.accent_color,
+          synergy_prompt = EXCLUDED.synergy_prompt,
+          synergy_summary_json = EXCLUDED.synergy_summary_json,
+          prompt = EXCLUDED.prompt,
+          model_used = EXCLUDED.model_used,
+          ai_engine_mode = EXCLUDED.ai_engine_mode,
+          internal_table_ids_json = EXCLUDED.internal_table_ids_json,
+          external_table_ids_json = EXCLUDED.external_table_ids_json,
+          compatibility_score = EXCLUDED.compatibility_score,
+          dashboard_spec_json = EXCLUDED.dashboard_spec_json,
+          source_summary_json = EXCLUDED.source_summary_json,
+          status = EXCLUDED.status,
+          is_published = EXCLUDED.is_published,
+          published_at = EXCLUDED.published_at,
+          updated_at = EXCLUDED.updated_at
+      `, [
+        initiativeId, domainId, domainTitle, dimensionId, dimensionTitle, topicTitle, accentColor,
+        effectiveSynergyPrompt, synergySummaryJson, effectivePrompt, modelUsed, aiEngineMode,
+        JSON.stringify(internalTableIds), JSON.stringify(externalTableIds),
+        compatibilityScore, dashboardSpecJson, sourceSummaryJson, status, isPublished, publishedAt,
+        existingRow?.created_at || now, now
+      ]);
+
+      let parsedSpec = null;
+      let parsedSummary = null;
+      let parsedSource = {};
+      try { parsedSpec = dashboardSpecJson ? JSON.parse(dashboardSpecJson) : null; } catch {}
+      try { parsedSummary = synergySummaryJson ? JSON.parse(synergySummaryJson) : null; } catch {}
+      try { parsedSource = sourceSummaryJson ? JSON.parse(sourceSummaryJson) : {}; } catch {}
+
+      const dashboard = {
+        initiativeId,
+        domainId,
+        domainTitle,
+        dimensionId,
+        dimensionTitle,
+        topicTitle,
+        accentColor,
+        synergyPrompt: effectiveSynergyPrompt,
+        synergySummary: parsedSummary,
+        prompt: effectivePrompt,
+        modelUsed,
+        aiEngineMode,
+        internalTableIds,
+        externalTableIds,
+        compatibilityScore,
+        dashboardSpec: parsedSpec,
+        sourceSummary: parsedSource,
+        status,
+        isPublished: Boolean(isPublished),
+        publishedAt,
+        createdAt: existingRow?.created_at || now,
+        updatedAt: now
+      };
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, initiativeId, dashboard, dbType: 'postgres', dbName: 'DB-MDC', message: 'บันทึกต้นแบบ Synergy Dashboard ลง PostgreSQL DB-MDC สำเร็จ' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'DELETE' && (pathname === '/api/pilot-sqlite/generated-synergy-dashboards' || pathname === '/api/pilot-postgres/generated-synergy-dashboards')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const initiativeId = String(urlObj.searchParams.get('initiativeId') || '').trim();
+      if (!initiativeId) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Missing initiativeId' }));
+        return;
+      }
+      await pgMdcPool.query('DELETE FROM generated_synergy_dashboards WHERE initiative_id = $1', [initiativeId]);
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, initiativeId, dbType: 'postgres', dbName: 'DB-MDC', message: 'ลบ Synergy Dashboard เรียบร้อยแล้ว' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 26. GET / POST / DELETE /api/pilot-sqlite/saved-reports (PostgreSQL DB-MDC: Report Studio Saved Reports)
+  if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/saved-reports' || pathname === '/api/pilot-postgres/saved-reports')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const reportId = String(urlObj.searchParams.get('id') || '').trim();
+      const sql = reportId
+        ? 'SELECT * FROM saved_reports WHERE id = $1 ORDER BY updated_at DESC'
+        : 'SELECT * FROM saved_reports ORDER BY updated_at DESC';
+      const params = reportId ? [reportId] : [];
+      const result = await pgMdcPool.query(sql, params);
+      const reports = result.rows.map((r) => {
+        let doc = null;
+        try { doc = JSON.parse(r.document_json || 'null'); } catch {}
+        return {
+          id: r.id,
+          title: r.title,
+          subtitle: r.subtitle || '',
+          sourcePageId: r.source_page_id || '',
+          sourceDomainTitle: r.source_domain_title || '',
+          sourceTopicTitle: r.source_topic_title || '',
+          userTier: r.user_tier || 'A1',
+          aspectRatio: r.aspect_ratio || 'a4-portrait',
+          templateId: r.template_id || 'official-policy-brief',
+          document: doc,
+          createdAt: r.created_at,
+          updatedAt: r.updated_at
+        };
+      });
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, dbType: 'postgres', dbName: 'DB-MDC', reports }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/saved-reports' || pathname === '/api/pilot-postgres/saved-reports')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const b = await readJsonBody(req);
+      const doc = b.document || b;
+      const id = String(b.id || doc?.id || `rep-${Date.now()}`).trim();
+      const title = String(b.title || doc?.title || 'รายงานสรุปศูนย์คุณธรรม').trim();
+      const subtitle = String(b.subtitle || doc?.subtitle || '').trim();
+      const sourcePageId = String(b.sourcePageId || doc?.sourceMeta?.pageId || '').trim();
+      const sourceDomainTitle = String(b.sourceDomainTitle || doc?.sourceMeta?.domainTitle || '').trim();
+      const sourceTopicTitle = String(b.sourceTopicTitle || doc?.sourceMeta?.topicTitle || '').trim();
+      const userTier = String(b.userTier || doc?.sourceMeta?.userTier || 'A1').trim();
+      const aspectRatio = String(b.aspectRatio || doc?.aspectRatio || 'a4-portrait').trim();
+      const templateId = String(b.templateId || doc?.templateId || 'official-policy-brief').trim();
+      const now = new Date().toISOString();
+      const documentToStore = { ...doc, id, title, subtitle, aspectRatio, templateId, updatedAt: now };
+
+      await pgMdcPool.query(
+        `INSERT INTO saved_reports
+          (id, title, subtitle, source_page_id, source_domain_title, source_topic_title, user_tier, aspect_ratio, template_id, document_json, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+         ON CONFLICT (id) DO UPDATE SET
+           title = EXCLUDED.title,
+           subtitle = EXCLUDED.subtitle,
+           source_page_id = EXCLUDED.source_page_id,
+           source_domain_title = EXCLUDED.source_domain_title,
+           source_topic_title = EXCLUDED.source_topic_title,
+           user_tier = EXCLUDED.user_tier,
+           aspect_ratio = EXCLUDED.aspect_ratio,
+           template_id = EXCLUDED.template_id,
+           document_json = EXCLUDED.document_json,
+           updated_at = EXCLUDED.updated_at`,
+        [
+          id,
+          title,
+          subtitle,
+          sourcePageId,
+          sourceDomainTitle,
+          sourceTopicTitle,
+          userTier,
+          aspectRatio,
+          templateId,
+          JSON.stringify(documentToStore),
+          doc?.createdAt || now,
+          now
+        ]
+      );
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, id, dbType: 'postgres', dbName: 'DB-MDC', document: documentToStore }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'DELETE' && (pathname === '/api/pilot-sqlite/saved-reports' || pathname === '/api/pilot-postgres/saved-reports')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const id = String(urlObj.searchParams.get('id') || '').trim();
+      if (!id) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Missing id' }));
+        return;
+      }
+      await pgMdcPool.query('DELETE FROM saved_reports WHERE id = $1', [id]);
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, id, dbType: 'postgres', dbName: 'DB-MDC' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 27. Agency Open API Keys Management (PostgreSQL DB-MDC)
+  if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/agency-api-keys' || pathname === '/api/pilot-postgres/agency-api-keys')) {
+    if (!requirePostgres(res)) return;
+    try {
+      await ensureDefaultAgencyApiKeysPg();
+      const rows = (await pgMdcPool.query('SELECT * FROM agency_api_keys ORDER BY created_at ASC')).rows;
+      const agencies = rows.map((r) => ({
+        agencyCode: r.agency_code,
+        agencyName: r.agency_name,
+        shortMenuLabel: r.short_menu_label || r.agency_name,
+        ministry: r.ministry || '',
+        province: r.province || 'เชียงราย',
+        apiKey: r.api_key,
+        isActive: Boolean(r.is_active),
+        requestCount: Number(r.request_count || 0),
+        lastUsedAt: r.last_used_at || '',
+        createdAt: r.created_at,
+        updatedAt: r.updated_at
+      }));
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, agencies, dbType: 'postgres', dbName: 'DB-MDC' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/agency-api-keys/rotate' || pathname === '/api/pilot-postgres/agency-api-keys/rotate')) {
+    if (!requirePostgres(res)) return;
+    try {
+      await ensureDefaultAgencyApiKeysPg();
+      const b = await readJsonBody(req);
+      const agencyCode = String(b.agencyCode || 'chiangrai-culture').trim();
+      const prefix = agencyCode === 'chiangrai-culture' ? 'mdc_cri_' : 'mdc_ag_';
+      const newKey = `${prefix}${crypto.randomBytes(16).toString('hex')}`;
+      const now = new Date().toISOString();
+      const upd = await pgMdcPool.query(
+        'UPDATE agency_api_keys SET api_key = $1, updated_at = $2 WHERE agency_code = $3 RETURNING *',
+        [newKey, now, agencyCode]
+      );
+      if (upd.rows.length === 0) {
+        res.statusCode = 404;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: `ไม่พบหน่วยงานรหัส "${agencyCode}"` }));
+        return;
+      }
+      const r = upd.rows[0];
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({
+        ok: true,
+        agency: {
+          agencyCode: r.agency_code,
+          agencyName: r.agency_name,
+          shortMenuLabel: r.short_menu_label || r.agency_name,
+          ministry: r.ministry || '',
+          province: r.province || 'เชียงราย',
+          apiKey: r.api_key,
+          isActive: Boolean(r.is_active),
+          requestCount: Number(r.request_count || 0),
+          lastUsedAt: r.last_used_at || '',
+          createdAt: r.created_at,
+          updatedAt: r.updated_at
+        },
+        dbType: 'postgres',
+        dbName: 'DB-MDC'
+      }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -3955,10 +5711,703 @@ async function handleApiRequest(req, res, urlObj) {
   res.end(JSON.stringify({ ok: false, error: 'Endpoint not found' }));
 }
 
+async function ensureDefaultAgencyApiKeysPg() {
+  if (!pgMdcPool) return;
+  const now = new Date().toISOString();
+  for (const ag of DEFAULT_AGENCIES) {
+    const prefix = ag.agencyCode === 'chiangrai-culture' ? 'mdc_cri_' : 'mdc_ag_';
+    const token = `${prefix}${crypto.randomBytes(16).toString('hex')}`;
+    await pgMdcPool.query(
+      `INSERT INTO agency_api_keys
+        (agency_code, agency_name, short_menu_label, ministry, province, api_key, is_active, request_count, last_used_at, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 1, 0, '', $7, $7)
+       ON CONFLICT (agency_code) DO NOTHING`,
+      [ag.agencyCode, ag.agencyName, ag.shortMenuLabel, ag.ministry, ag.province, token, now]
+    );
+  }
+}
+
+async function loadMergedSynergyCatalogFromPg() {
+  const canonical = flattenCanonicalTopics();
+  const topicMap = new Map(canonical.map((t) => [t.id, { ...t }]));
+  const domainMetaMap = new Map(
+    CANONICAL_SYNERGY_DOMAINS.map((d) => [
+      d.domainId,
+      { domainId: d.domainId, domainTitle: d.domainTitle, pageId: d.pageId, color: d.color, description: d.description }
+    ])
+  );
+  const dashboardMap = new Map();
+  const customDimensionTitleMap = new Map();
+
+  if (pgMdcPool) {
+    try {
+      const dimRows = (await pgMdcPool.query('SELECT id, title FROM synergy_dimensions')).rows;
+      for (const dr of dimRows) {
+        if (dr.id && dr.title) customDimensionTitleMap.set(dr.id, dr.title);
+      }
+    } catch {}
+    try {
+      const coreTopics = (await pgMdcPool.query('SELECT id, title, color, description FROM mdc_core_topics')).rows;
+      for (const ct of coreTopics) {
+        if (!domainMetaMap.has(ct.id)) {
+          domainMetaMap.set(ct.id, {
+            domainId: ct.id,
+            domainTitle: ct.title || ct.id,
+            pageId: `custom-dashboard:${ct.id}`,
+            color: ct.color || '#0284c7',
+            description: ct.description || ''
+          });
+        }
+      }
+    } catch {}
+
+    try {
+      const regRows = (await pgMdcPool.query('SELECT * FROM synergy_initiatives_registry ORDER BY updated_at DESC')).rows;
+      for (const r of regRows) {
+        let internalIds = [];
+        let externalIds = [];
+        try { internalIds = JSON.parse(r.internal_table_ids_json || '[]'); } catch {}
+        try { externalIds = JSON.parse(r.external_table_ids_json || '[]'); } catch {}
+        const domMeta = domainMetaMap.get(r.domain_id);
+        const existing = topicMap.get(r.id);
+        topicMap.set(r.id, {
+          ...(existing || {}),
+          id: r.id,
+          title: r.title || existing?.title || r.id,
+          domainId: r.domain_id || existing?.domainId || 'moral-index',
+          domainTitle: domMeta?.domainTitle || existing?.domainTitle || r.domain_id,
+          dimensionId: r.dimension_id || existing?.dimensionId || 'synergy_topics',
+          dimensionTitle: customDimensionTitleMap.get(r.dimension_id) || existing?.dimensionTitle || r.dimension_id || 'หัวข้อ Synergy',
+          description: r.description || existing?.description || '',
+          internalTableIds: Array.isArray(internalIds) && internalIds.length ? internalIds : (existing?.internalTableIds || []),
+          externalTableIds: Array.isArray(externalIds) && externalIds.length ? externalIds : (existing?.externalTableIds || []),
+          compatibilityScore: Number(r.compatibility_score || existing?.compatibilityScore || 85),
+          summaryHeadline: r.summary_headline || existing?.summaryHeadline || '',
+          lastSynergizedAt: r.last_synergized_at || r.updated_at || existing?.lastSynergizedAt || '',
+          accentColor: domMeta?.color || existing?.accentColor || '#0284c7',
+          sourceOrigin: existing ? 'canonical+db' : 'db-registry'
+        });
+      }
+    } catch {}
+
+    try {
+      const dashRows = (await pgMdcPool.query('SELECT * FROM generated_synergy_dashboards ORDER BY updated_at DESC')).rows;
+      for (const r of dashRows) {
+        let spec = null;
+        let synergySummary = null;
+        let internalIds = [];
+        let externalIds = [];
+        try { spec = r.dashboard_spec_json ? JSON.parse(r.dashboard_spec_json) : null; } catch {}
+        try { synergySummary = r.synergy_summary_json ? JSON.parse(r.synergy_summary_json) : null; } catch {}
+        try { internalIds = JSON.parse(r.internal_table_ids_json || '[]'); } catch {}
+        try { externalIds = JSON.parse(r.external_table_ids_json || '[]'); } catch {}
+
+        dashboardMap.set(r.initiative_id, {
+          initiativeId: r.initiative_id,
+          compatibilityScore: Number(r.compatibility_score || 0),
+          dashboardSpec: spec,
+          synergySummary,
+          isPublished: Boolean(r.is_published),
+          updatedAt: r.updated_at
+        });
+
+        const domMeta = domainMetaMap.get(r.domain_id);
+        const existing = topicMap.get(r.initiative_id);
+        topicMap.set(r.initiative_id, {
+          ...(existing || {}),
+          id: r.initiative_id,
+          title: r.topic_title || existing?.title || r.initiative_id,
+          domainId: r.domain_id || existing?.domainId || 'moral-index',
+          domainTitle: domMeta?.domainTitle || r.domain_title || existing?.domainTitle || r.domain_id,
+          dimensionId: r.dimension_id || existing?.dimensionId || 'synergy_topics',
+          dimensionTitle: customDimensionTitleMap.get(r.dimension_id) || r.dimension_title || existing?.dimensionTitle || 'หัวข้อ Synergy',
+          description: existing?.description || synergySummary?.executiveSummary || '',
+          internalTableIds: Array.isArray(internalIds) && internalIds.length ? internalIds : (existing?.internalTableIds || []),
+          externalTableIds: Array.isArray(externalIds) && externalIds.length ? externalIds : (existing?.externalTableIds || []),
+          compatibilityScore: Number(r.compatibility_score || existing?.compatibilityScore || 88),
+          summaryHeadline: spec?.executiveSummary || synergySummary?.executiveSummary || existing?.summaryHeadline || '',
+          lastSynergizedAt: r.updated_at || existing?.lastSynergizedAt || '',
+          accentColor: domMeta?.color || r.accent_color || existing?.accentColor || '#0284c7',
+          hasGeneratedDashboard: Boolean(spec),
+          isPublished: Boolean(r.is_published),
+          sourceOrigin: existing ? 'canonical+ai' : 'db-ai'
+        });
+      }
+    } catch {}
+  }
+
+  return {
+    topics: Array.from(topicMap.values()),
+    domainMetaMap,
+    dashboardMap
+  };
+}
+
+async function handleOpenSynergyApiRequest(req, res, urlObj) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-API-Key, Authorization');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+
+  if (req.method !== 'GET') {
+    res.statusCode = 405;
+    res.end(JSON.stringify({ ok: false, status: 405, code: 'METHOD_NOT_ALLOWED', error: 'Open Synergy API รองรับเฉพาะ HTTP GET' }));
+    return;
+  }
+
+  if (!pgMdcPool) {
+    res.statusCode = 503;
+    res.end(JSON.stringify({ ok: false, status: 503, code: 'DB_UNAVAILABLE', error: 'ฐานข้อมูล DB-MDC ไม่พร้อมให้บริการชั่วคราว' }));
+    return;
+  }
+
+  try {
+    await ensureDefaultAgencyApiKeysPg();
+
+    const headerKey = String(req.headers['x-api-key'] || '').trim();
+    const authHeader = String(req.headers['authorization'] || '').trim();
+    const bearerKey = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+    const queryKey = String(urlObj.searchParams.get('api_key') || '').trim();
+    const providedKey = headerKey || bearerKey || queryKey;
+
+    if (!providedKey) {
+      res.statusCode = 401;
+      res.end(JSON.stringify({
+        ok: false,
+        status: 401,
+        code: 'MISSING_API_KEY',
+        error: 'Unauthorized: กรุณาส่ง API Key ผ่าน Header "X-API-Key" หรือ "Authorization: Bearer <API_KEY>"'
+      }));
+      return;
+    }
+
+    const keyRes = await pgMdcPool.query(
+      'SELECT * FROM agency_api_keys WHERE api_key = $1 AND is_active = 1',
+      [providedKey]
+    );
+    if (keyRes.rows.length === 0) {
+      res.statusCode = 401;
+      res.end(JSON.stringify({
+        ok: false,
+        status: 401,
+        code: 'INVALID_API_KEY',
+        error: 'Unauthorized: API Key ไม่ถูกต้องหรือถูกเพิกถอนแล้ว กรุณาตรวจสอบ Key ล่าสุดในเมนู หน่วยงาน'
+      }));
+      return;
+    }
+
+    const agRow = keyRes.rows[0];
+    const now = new Date().toISOString();
+    await pgMdcPool.query(
+      'UPDATE agency_api_keys SET request_count = request_count + 1, last_used_at = $1 WHERE agency_code = $2',
+      [now, agRow.agency_code]
+    );
+    const agency = {
+      agencyCode: agRow.agency_code,
+      agencyName: agRow.agency_name,
+      province: agRow.province || 'เชียงราย'
+    };
+
+    const pathname = decodeURIComponent(urlObj.pathname).replace(/\/+$/, '');
+    const provinceParam = String(urlObj.searchParams.get('province') || agency.province || 'เชียงราย').trim();
+    const includeRaw = urlObj.searchParams.get('includeRaw') === 'true' || urlObj.searchParams.get('includeRaw') === '1';
+    const { topics, domainMetaMap, dashboardMap } = await loadMergedSynergyCatalogFromPg();
+
+    // 1. GET /api/v1/synergy/topics
+    if (pathname === '/api/v1/synergy/topics') {
+      const domainIdFilter = String(urlObj.searchParams.get('domainId') || '').trim();
+      const searchQ = String(urlObj.searchParams.get('search') || '').trim().toLowerCase();
+      let filtered = topics;
+      if (domainIdFilter) {
+        filtered = filtered.filter((t) => t.domainId === domainIdFilter);
+      }
+      if (searchQ) {
+        filtered = filtered.filter(
+          (t) =>
+            String(t.title || '').toLowerCase().includes(searchQ) ||
+            String(t.dimensionTitle || '').toLowerCase().includes(searchQ) ||
+            String(t.domainTitle || '').toLowerCase().includes(searchQ) ||
+            String(t.id || '').toLowerCase().includes(searchQ)
+        );
+      }
+
+      const domainsSummary = Array.from(domainMetaMap.values()).map((d) => ({
+        domainId: d.domainId,
+        domainTitle: d.domainTitle,
+        color: d.color,
+        topicCount: topics.filter((t) => t.domainId === d.domainId).length,
+        endpoint: `/api/v1/synergy/domains/${encodeURIComponent(d.domainId)}?province=${encodeURIComponent(provinceParam)}`
+      }));
+
+      res.statusCode = 200;
+      res.end(JSON.stringify({
+        ok: true,
+        apiVersion: 'v1',
+        generatedAt: now,
+        agency,
+        provinceFilter: provinceParam,
+        totalDomains: domainsSummary.length,
+        totalTopics: filtered.length,
+        domains: domainsSummary,
+        topics: filtered.map((t) => ({
+          id: t.id,
+          title: t.title,
+          domainId: t.domainId,
+          domainTitle: t.domainTitle,
+          dimensionId: t.dimensionId,
+          dimensionTitle: t.dimensionTitle,
+          compatibilityScore: t.compatibilityScore,
+          summaryHeadline: t.summaryHeadline,
+          internalTableIds: t.internalTableIds,
+          externalTableIds: t.externalTableIds,
+          endpoint: `/api/v1/synergy/topics/${encodeURIComponent(t.id)}?province=${encodeURIComponent(provinceParam)}`
+        }))
+      }));
+      return;
+    }
+
+    // 2. GET /api/v1/synergy/domains/:domainId
+    if (pathname.startsWith('/api/v1/synergy/domains/')) {
+      const domainId = pathname.slice('/api/v1/synergy/domains/'.length).trim();
+      const domMeta = domainMetaMap.get(domainId);
+      const domTopics = topics.filter((t) => t.domainId === domainId);
+      if (!domMeta && domTopics.length === 0) {
+        res.statusCode = 404;
+        res.end(JSON.stringify({ ok: false, status: 404, code: 'DOMAIN_NOT_FOUND', error: `ไม่พบหมวดหมู่ Synergy รหัส "${domainId}"` }));
+        return;
+      }
+
+      res.statusCode = 200;
+      res.end(JSON.stringify({
+        ok: true,
+        apiVersion: 'v1',
+        generatedAt: now,
+        agency,
+        provinceFilter: provinceParam,
+        domain: {
+          domainId,
+          domainTitle: domMeta?.domainTitle || domainId,
+          description: domMeta?.description || '',
+          totalTopics: domTopics.length
+        },
+        topics: domTopics.map((t) => ({
+          id: t.id,
+          title: t.title,
+          dimensionId: t.dimensionId,
+          dimensionTitle: t.dimensionTitle,
+          compatibilityScore: t.compatibilityScore,
+          summaryHeadline: t.summaryHeadline,
+          provinceHighlight: buildProvinceHighlightForTopic(t, provinceParam),
+          endpoint: `/api/v1/synergy/topics/${encodeURIComponent(t.id)}?province=${encodeURIComponent(provinceParam)}`
+        }))
+      }));
+      return;
+    }
+
+    // 3. GET /api/v1/synergy/topics/:initiativeId
+    if (pathname.startsWith('/api/v1/synergy/topics/')) {
+      const initiativeId = pathname.slice('/api/v1/synergy/topics/'.length).trim();
+      const topic = topics.find((t) => t.id === initiativeId);
+      if (!topic) {
+        res.statusCode = 404;
+        res.end(JSON.stringify({
+          ok: false,
+          status: 404,
+          code: 'TOPIC_NOT_FOUND',
+          error: `ไม่พบหัวข้อ Synergy รหัส "${initiativeId}" กรุณาตรวจสอบรายการหัวข้อจาก GET /api/v1/synergy/topics`
+        }));
+        return;
+      }
+
+      // Look up any live provincial records from central_dataset_pool matching this topic or province
+      const provinceDatasetRows = [];
+      try {
+        const linkedIds = [...(topic.internalTableIds || []), ...(topic.externalTableIds || [])];
+        const dsRes = linkedIds.length > 0
+          ? await pgMdcPool.query(
+              'SELECT id, name, source_agency, cleansed_data_json FROM central_dataset_pool WHERE id = ANY($1::text[]) LIMIT 8',
+              [linkedIds]
+            )
+          : await pgMdcPool.query(
+              'SELECT id, name, source_agency, cleansed_data_json FROM central_dataset_pool WHERE domain_id = $1 LIMIT 6',
+              [topic.domainId]
+            );
+        for (const ds of dsRes.rows) {
+          let rows = [];
+          try { rows = JSON.parse(ds.cleansed_data_json || '[]'); } catch {}
+          if (!Array.isArray(rows)) continue;
+          const matched = provinceParam === 'all'
+            ? rows.slice(0, 10)
+            : rows.filter((row) =>
+                Object.values(row || {}).some((v) => String(v || '').includes(provinceParam))
+              );
+          for (const m of matched.slice(0, 10)) {
+            provinceDatasetRows.push({
+              datasetId: ds.id,
+              datasetName: ds.name,
+              sourceAgency: ds.source_agency || '',
+              record: m
+            });
+          }
+        }
+      } catch {}
+
+      const payload = buildEnrichedTopicApiPayload({
+        topic,
+        provinceFilter: provinceParam,
+        dashboardRecord: dashboardMap.get(initiativeId) || null,
+        provinceDatasetRows,
+        includeRaw,
+        agency
+      });
+      res.statusCode = 200;
+      res.end(JSON.stringify(payload));
+      return;
+    }
+
+    res.statusCode = 404;
+    res.end(JSON.stringify({
+      ok: false,
+      status: 404,
+      code: 'ENDPOINT_NOT_FOUND',
+      error: 'ไม่พบ Endpoint ที่ระบุ รองรับ: /api/v1/synergy/topics, /api/v1/synergy/topics/:id, /api/v1/synergy/domains/:domainId, /api/v1/datasets, /api/v1/datasets/:datasetId'
+    }));
+  } catch (err) {
+    res.statusCode = 500;
+    res.end(JSON.stringify({ ok: false, status: 500, code: 'INTERNAL_ERROR', error: String(err?.message || err) }));
+  }
+}
+
+async function handleOpenInternalDatasetsApiRequest(req, res, urlObj) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-API-Key, Authorization');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+
+  if (req.method !== 'GET') {
+    res.statusCode = 405;
+    res.end(JSON.stringify({
+      ok: false,
+      status: 405,
+      code: 'METHOD_NOT_ALLOWED',
+      error: 'MDC Internal Datasets Open API รองรับเฉพาะ HTTP GET'
+    }));
+    return;
+  }
+
+  if (!pgMdcPool) {
+    res.statusCode = 503;
+    res.end(JSON.stringify({
+      ok: false,
+      status: 503,
+      code: 'DB_UNAVAILABLE',
+      error: 'ฐานข้อมูล DB-MDC ไม่พร้อมให้บริการชั่วคราว'
+    }));
+    return;
+  }
+
+  try {
+    await ensureDefaultAgencyApiKeysPg();
+
+    const headerKey = String(req.headers['x-api-key'] || '').trim();
+    const authHeader = String(req.headers['authorization'] || '').trim();
+    const bearerKey = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+    const queryKey = String(urlObj.searchParams.get('api_key') || '').trim();
+    const providedKey = headerKey || bearerKey || queryKey;
+
+    if (!providedKey) {
+      res.statusCode = 401;
+      res.end(JSON.stringify({
+        ok: false,
+        status: 401,
+        code: 'MISSING_API_KEY',
+        error: 'Unauthorized: กรุณาส่ง API Key ผ่าน Header "X-API-Key" หรือ "Authorization: Bearer <API_KEY>"'
+      }));
+      return;
+    }
+
+    const keyRes = await pgMdcPool.query(
+      'SELECT * FROM agency_api_keys WHERE api_key = $1 AND is_active = 1',
+      [providedKey]
+    );
+    if (keyRes.rows.length === 0) {
+      res.statusCode = 401;
+      res.end(JSON.stringify({
+        ok: false,
+        status: 401,
+        code: 'INVALID_API_KEY',
+        error: 'Unauthorized: API Key ไม่ถูกต้องหรือถูกเพิกถอนแล้ว กรุณาตรวจสอบ Key ล่าสุดในเมนู หน่วยงาน'
+      }));
+      return;
+    }
+
+    const agRow = keyRes.rows[0];
+    const now = new Date().toISOString();
+    await pgMdcPool.query(
+      'UPDATE agency_api_keys SET request_count = request_count + 1, last_used_at = $1 WHERE agency_code = $2',
+      [now, agRow.agency_code]
+    );
+    const agency = {
+      agencyCode: agRow.agency_code,
+      agencyName: agRow.agency_name,
+      province: agRow.province || 'เชียงราย'
+    };
+
+    const pathname = decodeURIComponent(urlObj.pathname).replace(/\/+$/, '');
+    const provinceParam = String(urlObj.searchParams.get('province') || agency.province || 'เชียงราย').trim();
+
+    // 1. GET /api/v1/datasets (Catalog of all MDC internal datasets)
+    if (pathname === '/api/v1/datasets') {
+      const domainIdFilter = String(urlObj.searchParams.get('domainId') || '').trim();
+      const searchQ = String(urlObj.searchParams.get('search') || '').trim().toLowerCase();
+
+      let customMdcTopics = [];
+      let customMdcPoolRows = [];
+      const pgTableRowCounts = {};
+      try {
+        const [topicsRes, poolRes, coffeeCnt, regCnt] = await Promise.all([
+          pgMdcPool.query('SELECT * FROM mdc_core_topics ORDER BY created_at ASC'),
+          pgMdcPool.query("SELECT * FROM central_dataset_pool WHERE category = 'mdc_core' ORDER BY updated_at DESC"),
+          pgMdcPool.query('SELECT COUNT(*)::int AS cnt FROM pilot_coffee_groups'),
+          pgMdcPool.query('SELECT COUNT(*)::int AS cnt FROM pilot_agency_registrations')
+        ]);
+        customMdcTopics = topicsRes.rows || [];
+        customMdcPoolRows = poolRes.rows || [];
+        pgTableRowCounts.pilot_coffee_groups = Number(coffeeCnt.rows[0]?.cnt || 0);
+        pgTableRowCounts.pilot_agency_registrations = Number(regCnt.rows[0]?.cnt || 0);
+      } catch (dbErr) {
+        console.warn('[Open Datasets API] Warning reading DB metadata:', dbErr.message);
+      }
+
+      const catalog = buildInternalDatasetsCatalog({
+        cwd,
+        distDir,
+        provinceParam,
+        customMdcTopics,
+        customMdcPoolRows,
+        pgTableRowCounts
+      });
+
+      let filtered = catalog.datasets;
+      if (domainIdFilter) {
+        filtered = filtered.filter((d) => d.domainId === domainIdFilter);
+      }
+      if (searchQ) {
+        filtered = filtered.filter(
+          (d) =>
+            String(d.id || '').toLowerCase().includes(searchQ) ||
+            String(d.name || '').toLowerCase().includes(searchQ) ||
+            String(d.domainTitle || '').toLowerCase().includes(searchQ) ||
+            String(d.description || '').toLowerCase().includes(searchQ)
+        );
+      }
+
+      res.statusCode = 200;
+      res.end(JSON.stringify({
+        ok: true,
+        apiVersion: 'v1',
+        generatedAt: now,
+        agency,
+        provinceFilter: provinceParam,
+        scopeNote: 'เปิดเฉพาะคลังข้อมูลภายในของศูนย์คุณธรรม (4 หมวดหลัก 20 ตาราง + ชุดข้อมูล mdc_core ใน DB-MDC) ไม่รวมชุดข้อมูล external_agency',
+        totalDomains: catalog.domains.length,
+        totalDatasets: filtered.length,
+        domains: catalog.domains,
+        datasets: filtered
+      }));
+      return;
+    }
+
+    // 2. GET /api/v1/datasets/:datasetId (Live records with PDPA masking, smart province filter, pagination & JSON/CSV)
+    if (pathname.startsWith('/api/v1/datasets/')) {
+      const datasetId = pathname.slice('/api/v1/datasets/'.length).trim();
+      const limitParam = urlObj.searchParams.get('limit');
+      const offsetParam = urlObj.searchParams.get('offset');
+      const searchParam = urlObj.searchParams.get('search') || '';
+      const formatParam = urlObj.searchParams.get('format') || 'json';
+
+      const result = await resolveInternalDatasetPayload({
+        datasetId,
+        cwd,
+        distDir,
+        provinceParam,
+        limitParam,
+        offsetParam,
+        searchParam,
+        formatParam,
+        agency,
+        loadPostgresSystemTable: async (tblName) => {
+          if (tblName === 'pilot_coffee_groups') {
+            const r = await pgMdcPool.query(
+              'SELECT key, name, theme_color, accent_bg, is_custom, order_index FROM pilot_coffee_groups ORDER BY order_index ASC'
+            );
+            return r.rows || [];
+          }
+          if (tblName === 'pilot_agency_registrations') {
+            const r = await pgMdcPool.query(
+              'SELECT id, province, region, agency_name, agency_type, first_name, last_name, position, participant_level, coordinator_name, participant_role, district, subdistrict, phone, email, contact_info, coffee_group, trial_project_name, trial_project_summary, activity_date, synergy_topic, created_at FROM pilot_agency_registrations ORDER BY created_at DESC'
+            );
+            return r.rows || [];
+          }
+          return [];
+        },
+        loadPostgresMdcCoreRow: async (id) => {
+          const r = await pgMdcPool.query(
+            "SELECT * FROM central_dataset_pool WHERE id = $1 AND category = 'mdc_core' LIMIT 1",
+            [id]
+          );
+          return r.rows[0] || null;
+        }
+      });
+
+      if (!result) {
+        res.statusCode = 404;
+        res.end(JSON.stringify({
+          ok: false,
+          status: 404,
+          code: 'DATASET_NOT_FOUND',
+          error: `ไม่พบชุดข้อมูลภายในศูนย์คุณธรรมรหัส "${datasetId}" (API นี้เปิดเฉพาะข้อมูลภายในศูนย์คุณธรรม กรุณาตรวจสอบรายการจาก GET /api/v1/datasets)`
+        }));
+        return;
+      }
+
+      if (result.isCsv) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
+        res.end(result.csvText);
+        return;
+      }
+
+      res.statusCode = 200;
+      res.end(JSON.stringify(result.jsonPayload));
+      return;
+    }
+
+    res.statusCode = 404;
+    res.end(JSON.stringify({
+      ok: false,
+      status: 404,
+      code: 'ENDPOINT_NOT_FOUND',
+      error: 'ไม่พบ Endpoint ที่ระบุ รองรับ: GET /api/v1/datasets และ GET /api/v1/datasets/:datasetId'
+    }));
+  } catch (err) {
+    res.statusCode = 500;
+    res.end(JSON.stringify({ ok: false, status: 500, code: 'INTERNAL_ERROR', error: String(err?.message || err) }));
+  }
+}
+
 const server = http.createServer(async (req, res) => {
+  const reqStartMs = Date.now();
+  const incomingTraceId =
+    (typeof req.headers['x-request-id'] === 'string' && req.headers['x-request-id'].trim()) ||
+    (typeof req.headers['x-trace-id'] === 'string' && req.headers['x-trace-id'].trim()) ||
+    generateTraceId();
+  res.setHeader('X-Request-Id', incomingTraceId);
+
+  let parsedPathname = '/';
   try {
     const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const pathname = decodeURIComponent(urlObj.pathname);
+    parsedPathname = pathname;
+
+    // Non-blocking HTTP access/error/security telemetry for /api/* routes
+    const shouldAutoLogApi =
+      pathname.startsWith('/api/') &&
+      pathname !== '/api/health' &&
+      !pathname.startsWith('/api/admin/logs') &&
+      pathname !== '/api/logs/ingest';
+
+    if (shouldAutoLogApi) {
+      res.on('finish', () => {
+        const statusCode = res.statusCode || 200;
+        const durationMs = Date.now() - reqStartMs;
+        const isSecurityEvent = statusCode === 401 || statusCode === 403;
+        const isEtlRoute =
+          pathname.includes('api-sync') ||
+          pathname.includes('transformation-logs') ||
+          pathname.includes('central-datasets');
+        const category = isSecurityEvent ? 'security' : isEtlRoute && req.method !== 'GET' ? 'etl' : 'system';
+        const level =
+          statusCode >= 500
+            ? 'ERROR'
+            : statusCode >= 400
+            ? 'WARN'
+            : durationMs >= 3000
+            ? 'WARN'
+            : 'INFO';
+        const actorHeader = String(req.headers['x-mdc-actor'] || '').trim();
+        const actorNameHeader = String(req.headers['x-mdc-actor-name'] || '').trim();
+        const actorRoleHeader = String(req.headers['x-mdc-actor-role'] || '').trim();
+        const actorTierHeader = String(req.headers['x-mdc-actor-tier'] || '').trim();
+        const hasAgencyKey = Boolean(req.headers['x-api-key'] || urlObj.searchParams.get('api_key'));
+
+        platformLogEngine.enqueue({
+          trace_id: incomingTraceId,
+          session_id: String(req.headers['x-mdc-session'] || '').trim(),
+          category,
+          level,
+          action: isSecurityEvent ? 'API_ACCESS_DENIED' : `HTTP_${req.method || 'GET'}`,
+          message: `${req.method || 'GET'} ${pathname} → HTTP ${statusCode} (${durationMs}ms)`,
+          actor_id: actorHeader || (hasAgencyKey ? 'agency_api_client' : 'anonymous'),
+          actor_name: actorNameHeader || (hasAgencyKey ? 'External Agency API Client' : ''),
+          actor_role: actorRoleHeader || (hasAgencyKey ? 'agency_api' : 'anonymous'),
+          actor_tier: actorTierHeader,
+          http_method: req.method || 'GET',
+          endpoint: pathname + (urlObj.search ? urlObj.search.slice(0, 180) : ''),
+          status_code: statusCode,
+          duration_ms: durationMs,
+          ip_address: getClientIp(req),
+          user_agent: String(req.headers['user-agent'] || '').slice(0, 320)
+        });
+      });
+    }
+
+    if (pathname === '/api/logs/ingest' || pathname.startsWith('/api/admin/logs')) {
+      const handled = await platformLogEngine.handleHttpRequest(req, res, urlObj, readJsonBody);
+      if (handled) return;
+    }
+
+    if (
+      pathname === '/api/ai/unstructured-to-table' ||
+      pathname === '/api/duckdb/tables/register' ||
+      pathname === '/api/duckdb/tables' ||
+      pathname === '/api/duckdb/table'
+    ) {
+      const handled = await unstructuredTransformEngine.handleHttpRequest(req, res, urlObj, readJsonBody);
+      if (handled) return;
+    }
+
+    if (
+      pathname === '/api/ai/gateway' ||
+      pathname.startsWith('/api/admin/ai-providers') ||
+      pathname.startsWith('/api/admin/token-quota') ||
+      pathname === '/api/admin/ai-cache/clear'
+    ) {
+      const handled = await aiGatewayEngine.handleHttpRequest(req, res, urlObj, readJsonBody);
+      if (handled) return;
+    }
+
+    if (
+      pathname.startsWith('/api/admin/agents') ||
+      pathname.startsWith('/api/admin/hitl') ||
+      pathname.startsWith('/api/nlp-signals')
+    ) {
+      const handled = await agenticOrchestrator.handleHttpRequest(req, res, urlObj, readJsonBody);
+      if (handled) return;
+    }
 
     if (pathname === '/api/health') {
       res.statusCode = 200;
@@ -3967,10 +6416,20 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         status: 'healthy',
         timestamp: new Date().toISOString(),
-        sqlite: 'connected',
+        sqlite: 'pms-only',
         postgres: pgMdcStatus,
         database: 'DB-MDC'
       }));
+      return;
+    }
+
+    if (pathname.startsWith('/api/v1/synergy')) {
+      await handleOpenSynergyApiRequest(req, res, urlObj);
+      return;
+    }
+
+    if (pathname.startsWith('/api/v1/datasets')) {
+      await handleOpenInternalDatasetsApiRequest(req, res, urlObj);
       return;
     }
 
@@ -4020,14 +6479,60 @@ const server = http.createServer(async (req, res) => {
     res.end('Not Found');
   } catch (err) {
     console.error('Server error:', err);
+    platformLogEngine.enqueue({
+      trace_id: incomingTraceId,
+      category: 'system',
+      level: 'CRITICAL',
+      action: 'UNHANDLED_SERVER_ERROR',
+      message: `Unhandled server exception on ${req.method || 'GET'} ${parsedPathname}: ${String(err?.message || err)}`,
+      actor_id: String(req.headers['x-mdc-actor'] || 'system'),
+      actor_role: 'system',
+      http_method: req.method || 'GET',
+      endpoint: parsedPathname,
+      status_code: 500,
+      duration_ms: Date.now() - reqStartMs,
+      ip_address: getClientIp(req),
+      user_agent: String(req.headers['user-agent'] || '').slice(0, 320),
+      stack_trace: err?.stack || ''
+    });
     res.statusCode = 500;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify({ ok: false, error: String(err?.message || err) }));
+    res.end(JSON.stringify({ ok: false, traceId: incomingTraceId, error: String(err?.message || err) }));
   }
 });
 
 // Initialize PostgreSQL and ensure database "DB-MDC" and tables
 await initPostgresMdc();
+await platformLogEngine.seedDefaultRetention();
+await aiGatewayEngine.seedDefaults();
+await agenticOrchestrator.seedDefaults();
+platformLogEngine.enqueue({
+  category: 'system',
+  level: 'INFO',
+  action: 'SERVER_BOOT',
+  message: `MDC Synergy Server started on port ${PORT} (PostgreSQL: ${pgMdcStatus}, Log Engine: ${platformLogEngine.getEngineHealth().storageEngine})`,
+  actor_id: 'system',
+  actor_name: 'MDC Platform Server',
+  actor_role: 'system',
+  metadata: { port: PORT, pgMdcStatus }
+});
+
+const gracefulShutdown = async (signal) => {
+  try {
+    platformLogEngine.enqueue({
+      category: 'system',
+      level: 'INFO',
+      action: 'SERVER_SHUTDOWN',
+      message: `Received ${signal} — flushing pending platform logs before shutdown`,
+      actor_id: 'system',
+      actor_role: 'system'
+    });
+    await platformLogEngine.shutdown();
+  } catch {}
+  process.exit(0);
+};
+process.on('SIGINT', () => { void gracefulShutdown('SIGINT'); });
+process.on('SIGTERM', () => { void gracefulShutdown('SIGTERM'); });
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`[Workshop Production Server] Listening on http://0.0.0.0:${PORT}`);

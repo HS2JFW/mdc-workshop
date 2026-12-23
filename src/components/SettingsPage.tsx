@@ -28,6 +28,11 @@ import {
 } from 'lucide-react';
 import { useMoralTheme, type MoralThemeMode } from './moral-center/utils/moralThemeManager';
 import { ThemeSwitcherDropdown } from './moral-center/components/ThemeSwitcherDropdown';
+import { MdcTopSearchBar, type MdcTopBarTabItem } from './moral-center/components/MdcTopSearchBar';
+import {
+  useMoralLanguage,
+  applyDomLanguageTranslation
+} from './moral-center/utils/moralLanguageTranslator';
 import {
   isAdminAuthenticated,
   loginAdmin,
@@ -51,6 +56,11 @@ import {
   type KeyTestResult
 } from './moral-center/data/openRouterKeyPoolService';
 import { DatabaseTablesExplorer } from './moral-center/components/DatabaseTablesExplorer';
+import { AdminAiProviderPanel } from './moral-center/views/AdminAiProviderPanel';
+import { AdminAgentManagementPanel } from './moral-center/views/AdminAgentManagementPanel';
+import { AdminHitlApprovalPanel } from './moral-center/views/AdminHitlApprovalPanel';
+import { AdminTokenQuotaPanel } from './moral-center/views/AdminTokenQuotaPanel';
+import { fetchHitlQueue } from '../services/aiGovernanceService';
 
 export interface SettingsPageProps {
   onNavigateHome?: () => void;
@@ -75,9 +85,40 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigateHome }) =>
   const [registrationResetFeedback, setRegistrationResetFeedback] = useState<string | null>(null);
 
   // Collapsible Accordion States for the 3 main sections
+  const [activeSettingsTab, setActiveSettingsTab] = useState<'ai-provider' | 'agents' | 'hitl' | 'quota' | 'system'>('ai-provider');
+  const [hitlPendingCount, setHitlPendingCount] = useState<number>(0);
   const [isThemeExpanded, setIsThemeExpanded] = useState<boolean>(false);
   const [isAiExpanded, setIsAiExpanded] = useState<boolean>(true);
   const [isAdminDbExpanded, setIsAdminDbExpanded] = useState<boolean>(false);
+
+  useEffect(() => {
+    void fetchHitlQueue('pending_approval')
+      .then((res) => setHitlPendingCount(res.pendingCount || 0))
+      .catch(() => {});
+  }, []);
+
+  const { language } = useMoralLanguage();
+  useEffect(() => {
+    if (language === 'th') return;
+    const timer = setTimeout(() => {
+      applyDomLanguageTranslation(language);
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [language, activeSettingsTab]);
+
+  const settingsTabs: MdcTopBarTabItem[] = [
+    { id: 'ai-provider', label: '1. AI Provider & No-Training', accentColor: '#2563eb' },
+    { id: 'agents', label: '2. จัดการตัวแทน AI (Agents)', accentColor: '#7c3aed' },
+    {
+      id: 'hitl',
+      label: '3. คิวอนุมัติ AI (HITL)',
+      accentColor: '#d97706',
+      badge: hitlPendingCount > 0 ? hitlPendingCount : undefined,
+      badgeTone: 'danger'
+    },
+    { id: 'quota', label: '4. โควตา Token & งบประมาณ', accentColor: '#059669' },
+    { id: 'system', label: '5. ธีมระบบ, Key Pool & ฐานข้อมูล', accentColor: '#475569' }
+  ];
 
   const isAllExpanded = isThemeExpanded && isAiExpanded && isAdminDbExpanded;
   const toggleExpandAll = () => {
@@ -296,18 +337,28 @@ You MUST respond with a valid JSON object ONLY, strictly matching this structure
   };
 
   return (
-    <div
-      className="settings-page-view"
-      style={{
-        padding: '28px clamp(16px, 3.5vw, 44px)',
-        width: '100%',
-        maxWidth: '100%',
-        boxSizing: 'border-box',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '24px'
-      }}
-    >
+    <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
+      <MdcTopSearchBar
+        defaultTitle="ตั้งค่าระบบ (System Settings)"
+        defaultSubtitle="กำหนดรูปแบบธีมการแสดงผลของแพลตฟอร์ม และตั้งค่าการเชื่อมต่อ AI วิเคราะห์ผลกระทบโครงการ"
+        tabs={settingsTabs}
+        activeTabId={activeSettingsTab}
+        onSelectTab={(id) =>
+          setActiveSettingsTab(id as 'ai-provider' | 'agents' | 'hitl' | 'quota' | 'system')
+        }
+      />
+      <div
+        className="settings-page-view"
+        style={{
+          padding: '28px clamp(16px, 3.5vw, 44px)',
+          width: '100%',
+          maxWidth: '100%',
+          boxSizing: 'border-box',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '24px'
+        }}
+      >
       {/* Header */}
       <div
         style={{
@@ -389,6 +440,23 @@ You MUST respond with a valid JSON object ONLY, strictly matching this structure
         </div>
       </div>
 
+      {activeSettingsTab === 'ai-provider' && <AdminAiProviderPanel />}
+      {activeSettingsTab === 'agents' && (
+        <AdminAgentManagementPanel
+          onHitlQueued={() => {
+            void fetchHitlQueue('pending_approval')
+              .then((res) => setHitlPendingCount(res.pendingCount || 0))
+              .catch(() => {});
+          }}
+        />
+      )}
+      {activeSettingsTab === 'hitl' && (
+        <AdminHitlApprovalPanel onPendingCountChange={(cnt) => setHitlPendingCount(cnt)} />
+      )}
+      {activeSettingsTab === 'quota' && <AdminTokenQuotaPanel />}
+
+      {activeSettingsTab === 'system' && (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* =========================================================
           ROW 1: รูปแบบธีมของแพลตฟอร์ม (Platform Theme)
       ========================================================= */}
@@ -1651,6 +1719,9 @@ You MUST respond with a valid JSON object ONLY, strictly matching this structure
             )}
           </div>
         )}
+      </div>
+      </div>
+      )}
       </div>
     </div>
   );

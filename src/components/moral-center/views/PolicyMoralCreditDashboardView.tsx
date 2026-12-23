@@ -1,4 +1,8 @@
 import { PublishedPageSynergySection } from '../components/PublishedPageSynergySection';
+import { downloadStructuredJson } from '../utils/jsonExportUtils';
+import { GeneratedTopicEmbeddedSection } from '../components/GeneratedTopicDashboardRenderer';
+import { GeneratedSynergyDashboardView } from '../components/GeneratedSynergyDashboardView';
+import { usePublishedDomainSynergies } from '../components/usePublishedDomainSynergies';
 import React, { useState, useMemo } from 'react';
 import {
   ResponsiveContainer,
@@ -41,6 +45,9 @@ import { MdcTopSubmenuBar, type MdcSubmenuCardItem } from '../components/MdcTopS
 import { MdcTopSynergyMenuBar, type SynergyTopicItem } from '../components/MdcTopSynergyMenuBar';
 import { MoralCreditSynergyTopicView } from '../components/MoralCreditSynergyTopicView';
 import { MoralCreditRegionalMapCard } from '../components/MoralCreditRegionalMapCard';
+import { ReportActionBar } from '../report/ReportActionBar';
+import { buildStructuredReportDocument } from '../report/reportSnapshotBuilder';
+import { openReportInStudio } from '../report/reportStorageService';
 import {
   MORAL_CREDIT_RAW_ROWS,
   MORAL_CREDIT_MEMBERS,
@@ -77,8 +84,14 @@ export const PolicyMoralCreditDashboardView: React.FC<PolicyMoralCreditDashboard
   const [selectedDimension, setSelectedDimension] = useState<string | null>(null);
   // Active Synergy Subtopic ID within the selected moral dimension
   const [activeTopicId, setActiveTopicId] = useState<string>('responsibility_traffic');
+  const [activePublishedSynergyId, setActivePublishedSynergyId] = useState<string | null>(null);
+  const publishedDomainSynergies = usePublishedDomainSynergies('moral-credit');
+  const activePublishedSynergyRecord = activePublishedSynergyId
+    ? publishedDomainSynergies.byTopicKey.get(activePublishedSynergyId) || null
+    : null;
 
   const handleSelectDimension = (dimKey: string | null) => {
+    setActivePublishedSynergyId(null);
     setSelectedDimension(dimKey);
     if (dimKey && dimKey !== 'overview') {
       const meta = getMoralCreditDimensionMeta(dimKey);
@@ -273,6 +286,45 @@ export const PolicyMoralCreditDashboardView: React.FC<PolicyMoralCreditDashboard
     URL.revokeObjectURL(url);
   };
 
+  // JSON Export Handler (Respects PDPA Toggle)
+  const handleExportJson = () => {
+    const columns = [
+      'ลำดับ',
+      'รหัสสมาชิก',
+      'ชื่อ-นามสกุล',
+      'หน่วยงาน/สังกัด',
+      'อำเภอ',
+      'จังหวัด',
+      'ระดับขั้น',
+      'ชื่อความดี',
+      'มิติคุณธรรม',
+      'จำนวนครั้ง',
+      'คะแนนครั้งนี้',
+      'คะแนนสะสมรวม'
+    ];
+    const records = filteredRows.map((r) => ({
+      ลำดับ: r.rowId,
+      รหัสสมาชิก: `MDC-${String(r.memberId).padStart(3, '0')}`,
+      'ชื่อ-นามสกุล': showRealNames ? r.fullName : `สมาชิก MDC-${String(r.memberId).padStart(3, '0')}`,
+      'หน่วยงาน/สังกัด': r.agency || '-',
+      อำเภอ: r.district || '-',
+      จังหวัด: r.province || '-',
+      ระดับขั้น: r.tier || '-',
+      ชื่อความดี: r.deedTitle,
+      มิติคุณธรรม: r.category || '-',
+      จำนวนครั้ง: r.frequency,
+      คะแนนครั้งนี้: r.points,
+      คะแนนสะสมรวม: r.memberTotalScore
+    }));
+    downloadStructuredJson(`Moral_Credit_Dataset_Export_${new Date().toISOString().slice(0, 10)}.json`, {
+      datasetName: 'Moral Credit — บันทึกความดีและเครดิตคุณธรรม',
+      source: 'ศูนย์คุณธรรม (องค์การมหาชน) — Moral Credit',
+      privacyMode: showRealNames ? 'full_admin' : 'pdpa_masked',
+      columns,
+      records
+    });
+  };
+
   // Data for Chart 1: Donut of 5 Moral Dimensions
   const dimensionChartData = useMemo(() => {
     return MORAL_CREDIT_CATEGORIES_SUMMARY.map((c) => ({
@@ -337,21 +389,43 @@ export const PolicyMoralCreditDashboardView: React.FC<PolicyMoralCreditDashboard
         items={submenuItems}
       />
 
-      {/* 3. Top Synergy Submenu Bar (Level 2: แสดงเฉพาะเมื่อเลือกมิติคุณธรรม ไม่แสดงในหน้าภาพรวม) */}
-      {selectedDimension && currentDimensionMeta && (
+      {/* 3. Top Synergy Submenu Bar */}
+      {selectedDimension && currentDimensionMeta ? (
         <MdcTopSynergyMenuBar
           dimensionTitle={`Moral Credit: ${currentDimensionMeta.name}`}
           accentColor={currentDimensionMeta.accentColor}
-          topics={currentDimensionMeta.topics}
-          activeTopicId={activeTopicId}
-          onSelectTopic={(topicId) => setActiveTopicId(topicId)}
+          topics={[...currentDimensionMeta.topics, ...publishedDomainSynergies.toMenuItems()]}
+          activeTopicId={activePublishedSynergyId || activeTopicId}
+          onSelectTopic={(topicId) => {
+            if (publishedDomainSynergies.byTopicKey.has(topicId)) {
+              setActivePublishedSynergyId(topicId);
+            } else {
+              setActivePublishedSynergyId(null);
+              setActiveTopicId(topicId);
+            }
+          }}
           onBackToOverview={() => handleSelectDimension(null)}
         />
-      )}
+      ) : publishedDomainSynergies.records.length > 0 ? (
+        <MdcTopSynergyMenuBar
+          dimensionTitle="หัวข้อ Synergy ที่เผยแพร่เพิ่มเติม (Moral Credit)"
+          accentColor="#059669"
+          topics={publishedDomainSynergies.toMenuItems()}
+          activeTopicId={activePublishedSynergyId || ''}
+          onSelectTopic={(topicId) => setActivePublishedSynergyId(topicId)}
+          onBackToOverview={() => setActivePublishedSynergyId(null)}
+        />
+      ) : null}
 
       {/* 4. Main Dashboard Body: Overview vs Synergy Subtopic */}
       <div style={{ padding: '20px 24px 0 24px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-        {selectedDimension ? (
+        {activePublishedSynergyRecord ? (
+          <GeneratedSynergyDashboardView
+            record={activePublishedSynergyRecord}
+            isPreviewModal={false}
+            onBackToOverview={() => setActivePublishedSynergyId(null)}
+          />
+        ) : selectedDimension ? (
         /* SYNERGY SUBTOPIC VIEW */
         <MoralCreditSynergyTopicView
           topicKey={activeTopicId}
@@ -361,6 +435,57 @@ export const PolicyMoralCreditDashboardView: React.FC<PolicyMoralCreditDashboard
       ) : (
         /* OVERVIEW TAB VIEW */
         <div style={{ display: 'flex', flexDirection: 'column', gap: '26px', width: '100%' }}>
+          <ReportActionBar
+            tierLabel="Moral Credit • ภาพรวม"
+            contextLabel="ส่งข้อมูลภาพรวมสมาชิกและพฤติกรรมความดี Moral Credit ไปจัดทำรายงานสะอาดในเมนู รายงาน"
+            onCreateReport={() => {
+              const doc = buildStructuredReportDocument({
+                pageId: 'policy-moral-credit:overview',
+                domainTitle: 'Moral Credit (ภาพรวม)',
+                topicTitle: 'รายงานสรุปภาพรวมระบบเครดิตความดี (Moral Credit)',
+                subtitle: 'ฐานข้อมูลการทำความดีและคะแนนสะสมคุณธรรม 5 ประการระดับประเทศ',
+                userTier: 'A1',
+                themeColor: '#1e3a8a',
+                headline: `บันทึกธุรกรรมความดีสะสม ${(MORAL_CREDIT_KPI_OVERVIEW as any)?.totalRecords?.toLocaleString?.() || MORAL_CREDIT_RAW_ROWS.length.toLocaleString()} รายการ จากสมาชิก ${MORAL_CREDIT_MEMBERS.length.toLocaleString()} ราย`,
+                executiveSummary: 'รายงานสรุปสัดส่วนการทำความดีตามมิติคุณธรรม 5 ประการ และการกระจายตัวเชิงพื้นที่รายจังหวัดเพื่อใช้กำหนดแรงจูงใจเชิงนโยบาย',
+                kpis: [
+                  { label: 'สมาชิก Moral Credit', value: MORAL_CREDIT_MEMBERS.length.toLocaleString(), sublabel: 'ผู้ใช้งานที่มีบันทึกความดี', badge: 'ศูนย์คุณธรรม', accentColor: '#1e3a8a' },
+                  { label: 'ธุรกรรมความดีสะสม', value: MORAL_CREDIT_RAW_ROWS.length.toLocaleString(), sublabel: 'บันทึกการทำความดีเชิงประจักษ์', badge: 'Transactions', accentColor: '#059669' },
+                  { label: 'จังหวัดที่มีการขับเคลื่อน', value: `${MORAL_CREDIT_PROVINCES_SUMMARY.length} จว.`, sublabel: 'ครอบคลุมพื้นที่ทั่วประเทศ', badge: 'Spatial', accentColor: '#7c3aed' }
+                ],
+                charts: [
+                  {
+                    chartType: 'bar',
+                    title: 'สัดส่วนธุรกรรมความดีแยกตามหมวดคุณธรรม',
+                    subtitle: 'จำนวนครั้งการบันทึกความดีในระบบ Moral Credit แยกรายด้าน',
+                    xKey: 'name',
+                    xAxisLabel: 'หมวดคุณธรรม',
+                    yAxisLabel: 'จำนวนรายการ',
+                    series: [
+                      { key: 'value', label: 'จำนวนรายการความดี', description: 'สถิติธุรกรรมความดีแยกตามหมวดคุณธรรม', color: '#2563eb', unit: 'รายการ', yAxisId: 'left', renderAs: 'bar' }
+                    ],
+                    data: (MORAL_CREDIT_CATEGORIES_SUMMARY || []).map((c: any) => ({
+                      name: c.category || c.name || 'อื่นๆ',
+                      value: Number(c.count ?? c.value ?? 0)
+                    }))
+                  }
+                ],
+                tables: [
+                  {
+                    title: 'ตารางสรุปจังหวัดที่มีสถิติ Moral Credit สูงสุด',
+                    columns: ['จังหวัด', 'จำนวนรายการความดี', 'คะแนนสะสมรวม'],
+                    rows: (MORAL_CREDIT_PROVINCES_SUMMARY || []).slice(0, 12).map((p: any) => [
+                      p.province || p.name || '-',
+                      Number(p.count ?? p.records ?? 0).toLocaleString(),
+                      Number(p.totalScore ?? p.score ?? 0).toLocaleString()
+                    ]),
+                    highlightFirstColumn: true
+                  }
+                ]
+              });
+              openReportInStudio(doc);
+            }}
+          />
           {/* A. Executive KPI Cards (Grid of 5 Cards) */}
           <div
             style={{
@@ -783,6 +908,29 @@ export const PolicyMoralCreditDashboardView: React.FC<PolicyMoralCreditDashboard
                   <Download size={15} />
                   <span>ส่งออก CSV ({filteredRows.length})</span>
                 </button>
+
+                {/* Export JSON Button */}
+                <button
+                  type="button"
+                  onClick={handleExportJson}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '8px 16px',
+                    borderRadius: '8px',
+                    border: '1px solid #c4b5fd',
+                    background: '#f5f3ff',
+                    color: '#5b21b6',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                  title="ส่งออกข้อมูลบันทึกความดีเป็นไฟล์ JSON (UTF-8)"
+                >
+                  <Download size={15} color="#7c3aed" />
+                  <span>ส่งออก JSON ({filteredRows.length})</span>
+                </button>
               </div>
             </div>
 
@@ -1133,6 +1281,8 @@ export const PolicyMoralCreditDashboardView: React.FC<PolicyMoralCreditDashboard
         </div>
       )}
       </div>
+      {/* AI Generated Overview Dashboard (แสดงเมื่อมีการกด Generate Dashboard ในหัวข้อ Moral Credit) */}
+      <GeneratedTopicEmbeddedSection topicId="moral-credit" onNavigatePage={onNavigatePage} />
       {/* Published Synergy Section (ถ้ามีการ Public Synergy มาหน้านี้) */}
       <PublishedPageSynergySection pageId="policy-moral-credit" pageTitle="Moral Credit (แต้มความดี)" />
     </div>

@@ -382,7 +382,7 @@ export function runFourStepCleansingPipeline(
 
 export async function fetchCentralDatasetsFromApi(): Promise<any[]> {
   try {
-    const res = await fetch('/api/pilot-sqlite/central-datasets');
+    const res = await fetch('/api/pilot-sqlite/central-datasets', { cache: 'no-store' });
     if (res.ok) {
       const data = await res.json();
       return data.datasets || [];
@@ -404,6 +404,45 @@ export async function saveCentralDatasetToApi(dataset: any): Promise<boolean> {
   } catch (err) {
     console.warn('saveCentralDatasetToApi fallback:', err);
     return false;
+  }
+}
+
+export async function updateCentralDatasetSynergyDomainsToApi(
+  id: string,
+  synergyDomains: string[]
+): Promise<{ ok: boolean; synergyDomains?: string[]; error?: string }> {
+  try {
+    const res = await fetch('/api/pilot-sqlite/central-datasets/synergy-domains', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, synergyDomains })
+    });
+    const data = await res.json();
+    if (res.ok && data?.ok) {
+      return { ok: true, synergyDomains: data.synergyDomains || synergyDomains };
+    }
+    return { ok: false, error: data?.error || `HTTP ${res.status}` };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Network error' };
+  }
+}
+
+export async function updateCentralDatasetQualityProfileToApi(
+  id: string,
+  qualityProfile: any,
+  cleansedData?: Record<string, any>[]
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/pilot-sqlite/central-datasets/quality-profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, qualityProfile, cleansedData })
+    });
+    const data = await res.json();
+    if (res.ok && data?.ok) return { ok: true };
+    return { ok: false, error: data?.error || `HTTP ${res.status}` };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Network error' };
   }
 }
 
@@ -455,20 +494,79 @@ export async function deleteApiScheduleFromApi(id: string): Promise<boolean> {
   }
 }
 
-export async function triggerImmediateApiSyncFromApi(id: string): Promise<any> {
+export async function triggerImmediateApiSyncFromApi(
+  id: string,
+  options?: { preservePendingOnFail?: boolean }
+): Promise<any> {
   try {
     const res = await fetch('/api/pilot-sqlite/api-schedules/trigger-sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id,
+        ...(options?.preservePendingOnFail ? { preservePendingOnFail: true } : {})
+      })
+    });
+    const data = await res.json();
+    return data;
+  } catch (err: any) {
+    console.error('triggerImmediateApiSyncFromApi error:', err);
+    return { ok: false, error: err.message };
+  }
+}
+
+export interface ApiSchemaFieldDef {
+  name: string;
+  pgType: 'BIGINT' | 'NUMERIC' | 'DOUBLE PRECISION' | 'TEXT' | 'TIMESTAMPTZ' | 'DATE' | 'BOOLEAN';
+  isSequenceKey?: boolean;
+}
+
+export async function detectApiSchemaFromApi(
+  endpointUrl: string,
+  httpMethod = 'GET',
+  headers: Record<string, any> = {}
+): Promise<{ ok: boolean; fields?: ApiSchemaFieldDef[]; sampleRowCount?: number; suggestedSeqKey?: string; error?: string }> {
+  try {
+    const res = await fetch('/api/pilot-sqlite/api-schedules/detect-schema', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpointUrl, httpMethod, headers })
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { ok: false, error: err.message };
+  }
+}
+
+export async function resetApiScheduleCursorFromApi(id: string): Promise<boolean> {
+  try {
+    const res = await fetch('/api/pilot-sqlite/api-schedules/reset-cursor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id })
     });
-    if (res.ok) {
-      return await res.json();
-    }
-  } catch (err) {
-    console.error('triggerImmediateApiSyncFromApi error:', err);
+    return res.ok;
+  } catch {
+    return false;
   }
-  return null;
+}
+
+export async function fetchApiTargetTablePreviewFromApi(tableName: string): Promise<{
+  ok: boolean;
+  tableName?: string;
+  engine?: string;
+  columns?: Array<{ name: string; type: string }>;
+  rows?: Record<string, any>[];
+  totalRows?: number;
+  note?: string;
+  error?: string;
+}> {
+  try {
+    const res = await fetch(`/api/pilot-sqlite/api-table-preview?table=${encodeURIComponent(tableName)}`);
+    return await res.json();
+  } catch (err: any) {
+    return { ok: false, error: err.message };
+  }
 }
 
 export async function fetchTransformationLogsFromApi(datasetId?: string): Promise<TransformationAuditRecord[]> {
@@ -577,5 +675,262 @@ export async function deleteSynergyInitiativeFromApi(id: string): Promise<boolea
     return res.ok;
   } catch (err) {
     return false;
+  }
+}
+
+export interface SynergyDimensionRecord {
+  id: string;
+  domainId: string;
+  title: string;
+  description?: string;
+  iconName?: string;
+  color?: string;
+  isCustom?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export async function fetchSynergyDimensionsFromApi(): Promise<SynergyDimensionRecord[]> {
+  try {
+    const res = await fetch('/api/pilot-sqlite/synergy-dimensions', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      return Array.isArray(data.dimensions) ? data.dimensions : [];
+    }
+  } catch (err) {}
+  return [];
+}
+
+export async function saveSynergyDimensionToApi(dim: SynergyDimensionRecord): Promise<boolean> {
+  try {
+    const res = await fetch('/api/pilot-sqlite/synergy-dimensions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dim)
+    });
+    return res.ok;
+  } catch (err) {
+    return false;
+  }
+}
+
+export async function deleteSynergyDimensionFromApi(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`/api/pilot-sqlite/synergy-dimensions?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
+    return res.ok;
+  } catch (err) {
+    return false;
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Custom MDC Core Topics REST API (PostgreSQL DB-MDC + SQLite + Local Fallback)
+// ----------------------------------------------------------------------------
+
+export interface MdcCoreTopicRecord {
+  id: string;
+  title: string;
+  description: string;
+  iconName: string;
+  color: string;
+  orderIndex?: number;
+  isSystem?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+const LOCAL_MDC_TOPICS_FALLBACK_KEY = 'mdc_custom_core_topics_v1';
+
+function loadLocalFallbackTopics(): MdcCoreTopicRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_MDC_TOPICS_FALLBACK_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalFallbackTopics(topics: MdcCoreTopicRecord[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LOCAL_MDC_TOPICS_FALLBACK_KEY, JSON.stringify(topics));
+  } catch {}
+}
+
+export async function fetchMdcCoreTopicsFromApi(): Promise<MdcCoreTopicRecord[]> {
+  try {
+    const res = await fetch('/api/pilot-sqlite/mdc-topics', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      const topics: MdcCoreTopicRecord[] = Array.isArray(data.topics) ? data.topics : [];
+      saveLocalFallbackTopics(topics);
+      return topics;
+    }
+  } catch (err) {
+    console.warn('fetchMdcCoreTopicsFromApi fallback:', err);
+  }
+  return loadLocalFallbackTopics();
+}
+
+export async function saveMdcCoreTopicToApi(
+  topic: Partial<MdcCoreTopicRecord> & { title: string }
+): Promise<{ ok: boolean; topic?: MdcCoreTopicRecord; error?: string }> {
+  try {
+    const res = await fetch('/api/pilot-sqlite/mdc-topics', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify(topic)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      const saved: MdcCoreTopicRecord = data.topic || {
+        id: data.id || topic.id || `mdc_topic_${Date.now()}`,
+        title: topic.title.trim(),
+        description: topic.description || '',
+        iconName: topic.iconName || 'FolderKanban',
+        color: topic.color || '#0284c7',
+        orderIndex: topic.orderIndex ?? 100,
+        isSystem: false
+      };
+      const local = loadLocalFallbackTopics().filter((t) => t.id !== saved.id);
+      saveLocalFallbackTopics([...local, saved]);
+      return { ok: true, topic: saved };
+    }
+    return { ok: false, error: data.error || `HTTP ${res.status}` };
+  } catch (err: any) {
+    console.warn('saveMdcCoreTopicToApi fallback:', err);
+    return { ok: false, error: err?.message || 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้' };
+  }
+}
+
+export async function deleteMdcCoreTopicFromApi(
+  id: string,
+  deleteDatasets: boolean = false
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch(
+      `/api/pilot-sqlite/mdc-topics?id=${encodeURIComponent(id)}&deleteDatasets=${deleteDatasets ? '1' : '0'}`,
+      { method: 'DELETE', cache: 'no-store' }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      const local = loadLocalFallbackTopics().filter((t) => t.id !== id);
+      saveLocalFallbackTopics(local);
+      return { ok: true };
+    }
+    return { ok: false, error: data.error || `HTTP ${res.status}` };
+  } catch (err: any) {
+    console.warn('deleteMdcCoreTopicFromApi fallback:', err);
+    return { ok: false, error: err?.message || 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้' };
+  }
+}
+
+// ============================================================================
+// CUSTOM EXTERNAL PARTNER AGENCIES (PostgreSQL DB-MDC via /api/pilot-*/external-agencies)
+// ============================================================================
+
+export interface ExternalPartnerAgencyRecord {
+  id: string;
+  name: string;
+  shortName: string;
+  website: string;
+  description: string;
+  isSystem?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+const LOCAL_EXTERNAL_AGENCIES_FALLBACK_KEY = 'mdc_custom_external_agencies_v1';
+
+function loadLocalFallbackExternalAgencies(): ExternalPartnerAgencyRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_EXTERNAL_AGENCIES_FALLBACK_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalFallbackExternalAgencies(agencies: ExternalPartnerAgencyRecord[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LOCAL_EXTERNAL_AGENCIES_FALLBACK_KEY, JSON.stringify(agencies));
+  } catch {}
+}
+
+export async function fetchExternalPartnerAgenciesFromApi(): Promise<ExternalPartnerAgencyRecord[]> {
+  try {
+    const res = await fetch('/api/pilot-sqlite/external-agencies', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      const agencies: ExternalPartnerAgencyRecord[] = Array.isArray(data.agencies) ? data.agencies : [];
+      saveLocalFallbackExternalAgencies(agencies);
+      return agencies;
+    }
+  } catch (err) {
+    console.warn('fetchExternalPartnerAgenciesFromApi fallback:', err);
+  }
+  return loadLocalFallbackExternalAgencies();
+}
+
+export async function saveExternalPartnerAgencyToApi(
+  agency: Partial<ExternalPartnerAgencyRecord> & { name: string }
+): Promise<{ ok: boolean; agency?: ExternalPartnerAgencyRecord; error?: string }> {
+  try {
+    const res = await fetch('/api/pilot-sqlite/external-agencies', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify(agency)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      const saved: ExternalPartnerAgencyRecord = data.agency || {
+        id: data.id || agency.id || `ext_agency_${Date.now()}`,
+        name: agency.name.trim(),
+        shortName: agency.shortName || '',
+        website: agency.website || '',
+        description: agency.description || '',
+        isSystem: false
+      };
+      const local = loadLocalFallbackExternalAgencies().filter((a) => a.id !== saved.id);
+      saveLocalFallbackExternalAgencies([...local, saved]);
+      return { ok: true, agency: saved };
+    }
+    return { ok: false, error: data.error || `HTTP ${res.status}` };
+  } catch (err: any) {
+    console.warn('saveExternalPartnerAgencyToApi fallback:', err);
+    return { ok: false, error: err?.message || 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้' };
+  }
+}
+
+export async function deleteExternalPartnerAgencyFromApi(
+  id: string,
+  deleteDatasets: boolean = false
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch(
+      `/api/pilot-sqlite/external-agencies?id=${encodeURIComponent(id)}&deleteDatasets=${deleteDatasets ? '1' : '0'}`,
+      { method: 'DELETE', cache: 'no-store' }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      const local = loadLocalFallbackExternalAgencies().filter((a) => a.id !== id);
+      saveLocalFallbackExternalAgencies(local);
+      return { ok: true };
+    }
+    return { ok: false, error: data.error || `HTTP ${res.status}` };
+  } catch (err: any) {
+    console.warn('deleteExternalPartnerAgencyFromApi fallback:', err);
+    return { ok: false, error: err?.message || 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้' };
   }
 }
