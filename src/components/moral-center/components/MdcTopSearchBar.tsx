@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ChevronDown, Download, LogIn, Loader2, ShieldCheck } from 'lucide-react';
+import { ChevronDown, Download, LogIn, Loader2, ShieldCheck, Maximize2, Minimize2 } from 'lucide-react';
 import { useMoralLanguage } from '../utils/moralLanguageTranslator';
 import { exportDashboardToPdf } from '../utils/dashboardExportUtils';
 import {
@@ -48,6 +48,7 @@ export interface MdcTopSearchBarProps {
   activeTabId?: string;
   onSelectTab?: (tabId: string) => void;
   rightExtra?: React.ReactNode;
+  showExpandToggle?: boolean;
 }
 
 const PILLAR_NAV_ITEMS = [
@@ -70,8 +71,25 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
   tabs,
   activeTabId,
   onSelectTab,
-  rightExtra
+  rightExtra,
+  showExpandToggle
 }) => {
+  const effectiveShowExpandToggle =
+    showExpandToggle ?? Boolean(activePillar && activePillar !== 'policy-nlp-sentiment');
+  const [isWorkspaceExpanded, setIsWorkspaceExpanded] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? Boolean((window as any).__mdcWorkspaceExpanded) : false
+  );
+
+  useEffect(() => {
+    if (!effectiveShowExpandToggle) return;
+    const syncExpand = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      setIsWorkspaceExpanded(typeof detail === 'boolean' ? detail : Boolean((window as any).__mdcWorkspaceExpanded));
+    };
+    setIsWorkspaceExpanded(Boolean((window as any).__mdcWorkspaceExpanded));
+    window.addEventListener('mdc_workspace_expand_changed', syncExpand);
+    return () => window.removeEventListener('mdc_workspace_expand_changed', syncExpand);
+  }, [effectiveShowExpandToggle]);
   const { language, setLanguage } = useMoralLanguage();
   const [isLangOpen, setIsLangOpen] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
@@ -407,6 +425,31 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
         }}
       >
         {rightExtra}
+        {effectiveShowExpandToggle && (
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('mdc_workspace_expand_toggle'))}
+            title={isWorkspaceExpanded ? 'ย่อกลับสู่ขนาดปกติ' : 'ขยายเต็มหน้าจอ'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '6px 10px',
+              borderRadius: '8px',
+              border: '1px solid #e7dfd3',
+              backgroundColor: '#ffffff',
+              color: '#0f172a',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              fontFamily: "'Kanit', sans-serif",
+              whiteSpace: 'nowrap'
+            }}
+          >
+            {isWorkspaceExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            {isWorkspaceExpanded ? 'ย่อขนาด' : 'เต็มหน้าจอ'}
+          </button>
+        )}
         {/* 1. Dropdown list เปลี่ยนภาษา */}
         <div ref={langDropdownRef} style={{ position: 'relative' }}>
           <button

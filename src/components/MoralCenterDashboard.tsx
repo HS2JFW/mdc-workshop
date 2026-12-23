@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Network,
   BarChart2,
@@ -307,6 +307,42 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
   // ตรวจสอบว่ากำลังเปิดหน้ากิจกรรมหรือโหวตโครงการหรือไม่ (ถ้าใช่ จะซ่อนแถบเมนูซ้ายและแสดงแบบ Full page)
   const isPilotActivity = selectedSubItem.startsWith('pilot-');
 
+  // โหมด "เต็มหน้าจอ / ย่อขนาด" สำหรับหน้าวิเคราะห์ (ทุกแท็บย่อย), หน้ารายงาน และหน้าหน่วยงาน
+  const [isWorkspaceExpanded, setIsWorkspaceExpanded] = useState<boolean>(false);
+  const currentExpandGroup =
+    selectedSubItem === 'moral-analysis' ||
+    selectedSubItem === 'policy-1-1' ||
+    selectedSubItem === 'policy-1-2' ||
+    selectedSubItem === 'policy-moral-credit' ||
+    selectedSubItem === 'policy-moral-lecturers' ||
+    selectedSubItem.startsWith('custom-dashboard:')
+      ? 'analytics'
+      : selectedSubItem === 'reports'
+        ? 'reports'
+        : selectedSubItem === 'agencies'
+          ? 'agencies'
+          : 'other';
+  const prevExpandGroupRef = useRef<string>(currentExpandGroup);
+
+  useEffect(() => {
+    if (prevExpandGroupRef.current !== currentExpandGroup) {
+      prevExpandGroupRef.current = currentExpandGroup;
+      setIsWorkspaceExpanded(false);
+    }
+  }, [currentExpandGroup]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    (window as any).__mdcWorkspaceExpanded = isWorkspaceExpanded;
+    window.dispatchEvent(new CustomEvent('mdc_workspace_expand_changed', { detail: isWorkspaceExpanded }));
+  }, [isWorkspaceExpanded]);
+
+  useEffect(() => {
+    const onToggle = () => setIsWorkspaceExpanded((prev) => !prev);
+    window.addEventListener('mdc_workspace_expand_toggle', onToggle);
+    return () => window.removeEventListener('mdc_workspace_expand_toggle', onToggle);
+  }, []);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       applyDomLanguageTranslation(language);
@@ -318,9 +354,9 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
     <div className="moral-fullscreen-root" data-moral-theme={theme}>
       <div className="moral-fullscreen-frame">
         {/* =========================================
-            1. FAR-LEFT SLIM SIDEBAR (ซ่อนอัตโนมัติเมื่อเปิดหน้ากิจกรรม Full page)
+            1. FAR-LEFT SLIM SIDEBAR (ซ่อนอัตโนมัติเมื่อเปิดหน้ากิจกรรม Full page หรือกด "เต็มหน้าจอ")
         ========================================= */}
-        {!isPilotActivity && (
+        {!isPilotActivity && !isWorkspaceExpanded && (
           <div className="moral-sidebar-wrapper no-print" data-export-ignore="true">
             <aside className="moral-slim-sidebar">
             {theme === 'thai-modern' ? (

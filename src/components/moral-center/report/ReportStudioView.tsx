@@ -913,6 +913,7 @@ export const ReportStudioView: React.FC = () => {
         <MdcTopSearchBar
           defaultTitle="สตูดิโอจัดทำรายงาน (Report Studio)"
           defaultSubtitle="สร้างและส่งออกรายงาน Word / PDF / PowerPoint / HTML"
+          showExpandToggle={true}
           leftContent={
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
               <div

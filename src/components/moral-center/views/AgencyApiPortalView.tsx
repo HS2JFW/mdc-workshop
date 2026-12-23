@@ -436,6 +436,7 @@ export const AgencyApiPortalView: React.FC = () => {
       <MdcTopSearchBar
         defaultTitle={activeAgency.agencyName}
         defaultSubtitle="ศูนย์บริการ Open REST API ข้อมูล Synergy และคลังชุดข้อมูลศูนย์คุณธรรม"
+        showExpandToggle={true}
         leftContent={
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#0f172a', fontWeight: 800, fontSize: '15px' }}>
