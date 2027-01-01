@@ -110,7 +110,7 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
   // ==========================================================================
   {
     domainId: 'moral-index',
-    domainTitle: 'ดัชนีคุณธรรม 5 มิติ',
+    domainTitle: 'ดัชนีคุณธรรม',
     pageId: 'policy-1-1',
     iconName: 'BarChart3',
     color: '#0284c7',
@@ -359,7 +359,7 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
   // ==========================================================================
   {
     domainId: 'life-capital',
-    domainTitle: 'ทุนชีวิต 5 พลัง (Life Capital)',
+    domainTitle: 'ทุนชีวิต',
     pageId: 'policy-1-2',
     iconName: 'HeartHandshake',
     color: '#ec4899',
@@ -776,7 +776,7 @@ export const DEFAULT_HIERARCHICAL_DOMAINS: HierarchicalDomainConfig[] = [
   // ==========================================================================
   {
     domainId: 'moral-credit',
-    domainTitle: 'Moral Credit (เครดิตคุณธรรม)',
+    domainTitle: 'Moral Credit',
     pageId: 'policy-moral-credit',
     iconName: 'Coins',
     color: '#f59e0b',
@@ -1298,9 +1298,23 @@ export function getHierarchicalDomainConfigs(): HierarchicalDomainConfig[] {
           initiatives: savedUserInitsByDim.get(s.id) || []
         }));
 
+      const LEGACY_DEFAULT_TITLES = new Set([
+        'ดัชนีคุณธรรม 5 มิติ',
+        'ดัชนีคุณธรรม 5 มิติ (Moral Index)',
+        'ทุนชีวิต 5 พลัง (Life Capital)',
+        'ทุนชีวิต 6 มิติ (Life Capital)',
+        'Moral Credit (เครดิตคุณธรรม)',
+        'Moral Credit (เครดิตความดี)',
+        'วิทยากรคุณธรรม (Moral Lecturers)'
+      ]);
+      const resolvedTitle =
+        savedDomain.domainTitle && !LEGACY_DEFAULT_TITLES.has(savedDomain.domainTitle.trim())
+          ? savedDomain.domainTitle
+          : defDomain.domainTitle;
+
       return normalizeDomainOverviewSeparation({
         ...defDomain,
-        domainTitle: savedDomain.domainTitle || defDomain.domainTitle,
+        domainTitle: resolvedTitle,
         color: savedDomain.color || defDomain.color,
         iconName: savedDomain.iconName || defDomain.iconName,
         description: savedDomain.description || defDomain.description,

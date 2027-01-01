@@ -390,6 +390,8 @@ async function initMdcTables(pool) {
       title_highlight TEXT DEFAULT '‘บวร’',
       title_suffix TEXT DEFAULT 'สร้างชุมชนยั่งยืน',
       subtitle TEXT DEFAULT 'เมนูหลักระบบข้อมูลชุมชนยั่งยืน',
+      grid_columns INTEGER DEFAULT 4,
+      grid_align TEXT DEFAULT 'center',
       updated_at TEXT NOT NULL
     );
 
@@ -543,6 +545,8 @@ async function initMdcTables(pool) {
     await pool.query("ALTER TABLE mdc_core_topics ADD COLUMN IF NOT EXISTS image_url TEXT DEFAULT ''");
     await pool.query("ALTER TABLE mdc_core_topics ADD COLUMN IF NOT EXISTS card_title TEXT DEFAULT ''");
     await pool.query("ALTER TABLE mdc_core_topics ADD COLUMN IF NOT EXISTS card_subtitle TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE analysis_landing_config ADD COLUMN IF NOT EXISTS grid_columns INTEGER DEFAULT 4");
+    await pool.query("ALTER TABLE analysis_landing_config ADD COLUMN IF NOT EXISTS grid_align TEXT DEFAULT 'center'");
   } catch {}
   try {
     const seedCandidates = [
@@ -5159,12 +5163,25 @@ async function handleApiRequest(req, res, urlObj) {
     return;
   }
 
-  // 20b. GET & POST /api/pilot-sqlite/analysis-landing-config (Editable Header Text on Analytics Landing Page)
+  // 20b. GET & POST /api/pilot-sqlite/analysis-landing-config (Editable Header Text & Grid Layout on Analytics Landing Page)
   const DEFAULT_ANALYSIS_LANDING = {
     titlePrefix: 'พลังแห่ง',
     titleHighlight: '‘บวร’',
     titleSuffix: 'สร้างชุมชนยั่งยืน',
-    subtitle: 'เมนูหลักระบบข้อมูลชุมชนยั่งยืน'
+    subtitle: 'เมนูหลักระบบข้อมูลชุมชนยั่งยืน',
+    gridColumns: 4,
+    gridAlign: 'center'
+  };
+
+  const normalizeLandingGridCols = (val) => {
+    const n = Math.round(Number(val));
+    if (!Number.isFinite(n)) return 4;
+    return Math.max(1, Math.min(6, n));
+  };
+
+  const normalizeLandingGridAlign = (val) => {
+    const s = String(val || '').trim().toLowerCase();
+    return s === 'left' || s === 'right' || s === 'center' ? s : 'center';
   };
 
   if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/analysis-landing-config' || pathname === '/api/pilot-postgres/analysis-landing-config')) {
@@ -5177,6 +5194,8 @@ async function handleApiRequest(req, res, urlObj) {
             titleHighlight: row.title_highlight ?? DEFAULT_ANALYSIS_LANDING.titleHighlight,
             titleSuffix: row.title_suffix ?? DEFAULT_ANALYSIS_LANDING.titleSuffix,
             subtitle: row.subtitle ?? DEFAULT_ANALYSIS_LANDING.subtitle,
+            gridColumns: normalizeLandingGridCols(row.grid_columns ?? DEFAULT_ANALYSIS_LANDING.gridColumns),
+            gridAlign: normalizeLandingGridAlign(row.grid_align ?? DEFAULT_ANALYSIS_LANDING.gridAlign),
             updatedAt: row.updated_at || null
           }
         : { ...DEFAULT_ANALYSIS_LANDING, updatedAt: null };
@@ -5199,23 +5218,27 @@ async function handleApiRequest(req, res, urlObj) {
       const titleHighlight = String(b.titleHighlight ?? b.title_highlight ?? '').trim().slice(0, 80);
       const titleSuffix = String(b.titleSuffix ?? b.title_suffix ?? '').trim().slice(0, 120);
       const subtitle = String(b.subtitle ?? '').trim().slice(0, 200);
+      const gridColumns = normalizeLandingGridCols(b.gridColumns ?? b.grid_columns ?? DEFAULT_ANALYSIS_LANDING.gridColumns);
+      const gridAlign = normalizeLandingGridAlign(b.gridAlign ?? b.grid_align ?? DEFAULT_ANALYSIS_LANDING.gridAlign);
       const now = new Date().toISOString();
 
       await pgMdcPool.query(`
-        INSERT INTO analysis_landing_config (id, title_prefix, title_highlight, title_suffix, subtitle, updated_at)
-        VALUES ('default', $1, $2, $3, $4, $5)
+        INSERT INTO analysis_landing_config (id, title_prefix, title_highlight, title_suffix, subtitle, grid_columns, grid_align, updated_at)
+        VALUES ('default', $1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (id) DO UPDATE SET
           title_prefix = EXCLUDED.title_prefix,
           title_highlight = EXCLUDED.title_highlight,
           title_suffix = EXCLUDED.title_suffix,
           subtitle = EXCLUDED.subtitle,
+          grid_columns = EXCLUDED.grid_columns,
+          grid_align = EXCLUDED.grid_align,
           updated_at = EXCLUDED.updated_at
-      `, [titlePrefix, titleHighlight, titleSuffix, subtitle, now]);
+      `, [titlePrefix, titleHighlight, titleSuffix, subtitle, gridColumns, gridAlign, now]);
 
-      const config = { titlePrefix, titleHighlight, titleSuffix, subtitle, updatedAt: now };
+      const config = { titlePrefix, titleHighlight, titleSuffix, subtitle, gridColumns, gridAlign, updatedAt: now };
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, config, dbType: 'postgres', dbName: 'DB-MDC', message: 'บันทึกข้อความหัวข้อหน้าวิเคราะห์สำเร็จ' }));
+      res.end(JSON.stringify({ ok: true, config, dbType: 'postgres', dbName: 'DB-MDC', message: 'บันทึกข้อความหัวข้อและการจัดวางหน้าวิเคราะห์สำเร็จ' }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');

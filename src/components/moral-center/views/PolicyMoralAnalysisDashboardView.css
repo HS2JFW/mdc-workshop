@@ -243,7 +243,7 @@
 }
 
 /* ==========================================================================
-   Centered 4-per-row Wrapping Flex Grid (4 items per row, centered wrap)
+   Configurable Grid Columns (1-6) & Layout Alignment (left / center / right)
    ========================================================================== */
 .mdc-baworn-cards-grid {
   width: 100%;
@@ -256,11 +256,23 @@
   box-sizing: border-box;
 }
 
-/* Desktop: exactly 4 cards per row max */
+.mdc-baworn-cards-grid[data-align='left'] {
+  justify-content: flex-start;
+}
+
+.mdc-baworn-cards-grid[data-align='center'] {
+  justify-content: center;
+}
+
+.mdc-baworn-cards-grid[data-align='right'] {
+  justify-content: flex-end;
+}
+
+/* Desktop: dynamic columns from --mdc-grid-cols (default 4) */
 .mdc-baworn-card-slot {
-  flex: 0 0 calc((100% - 66px) / 4);
-  max-width: 268px;
-  min-width: 210px;
+  flex: 0 0 calc((100% - (var(--mdc-grid-cols, 4) - 1) * 22px) / var(--mdc-grid-cols, 4));
+  max-width: 280px;
+  min-width: 165px;
   display: flex;
   flex-direction: column;
   align-items: center;

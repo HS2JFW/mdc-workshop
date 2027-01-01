@@ -262,7 +262,9 @@ export const PolicyMoralAnalysisDashboardView: React.FC<PolicyMoralAnalysisDashb
         titlePrefix: headerDraft.titlePrefix.trim(),
         titleHighlight: headerDraft.titleHighlight.trim(),
         titleSuffix: headerDraft.titleSuffix.trim(),
-        subtitle: headerDraft.subtitle.trim()
+        subtitle: headerDraft.subtitle.trim(),
+        gridColumns: headerDraft.gridColumns,
+        gridAlign: headerDraft.gridAlign
       });
       if (!res.ok || !res.config) {
         setHeaderSaveMessage(`❌ บันทึกไม่สำเร็จ: ${res.error || 'กรุณาลองใหม่อีกครั้ง'}`);
@@ -379,6 +381,79 @@ export const PolicyMoralAnalysisDashboardView: React.FC<PolicyMoralAnalysisDashb
                         />
                       </label>
                     </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '16px',
+                        flexWrap: 'wrap',
+                        padding: '8px 12px',
+                        borderRadius: '10px',
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={{ fontSize: '12px', fontWeight: 800, color: '#334155' }}>จำนวนคอลัมน์:</span>
+                        <select
+                          value={headerDraft.gridColumns}
+                          onChange={(e) =>
+                            setHeaderDraft((p) => ({
+                              ...p,
+                              gridColumns: Math.max(1, Math.min(6, Number(e.target.value) || 4))
+                            }))
+                          }
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: '8px',
+                            border: '1px solid #cbd5e1',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            color: '#0f172a',
+                            background: '#ffffff',
+                            fontFamily: "'Kanit', sans-serif"
+                          }}
+                        >
+                          {[1, 2, 3, 4, 5, 6].map((n) => (
+                            <option key={n} value={n}>
+                              {n} คอลัมน์
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '12px', fontWeight: 800, color: '#334155' }}>Layout:</span>
+                        {(
+                          [
+                            { id: 'left', label: 'Left (ชิดซ้าย)' },
+                            { id: 'center', label: 'Center (กึ่งกลาง)' },
+                            { id: 'right', label: 'Right (ชิดขวา)' }
+                          ] as const
+                        ).map((opt) => {
+                          const active = headerDraft.gridAlign === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setHeaderDraft((p) => ({ ...p, gridAlign: opt.id }))}
+                              style={{
+                                padding: '5px 11px',
+                                borderRadius: '8px',
+                                border: active ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
+                                background: active ? '#e0f2fe' : '#ffffff',
+                                color: active ? '#0369a1' : '#475569',
+                                fontSize: '12px',
+                                fontWeight: active ? 800 : 600,
+                                cursor: 'pointer',
+                                fontFamily: "'Kanit', sans-serif"
+                              }}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                     {headerSaveMessage && (
                       <div className="mdc-header-edit-msg">{headerSaveMessage}</div>
                     )}
@@ -414,8 +489,12 @@ export const PolicyMoralAnalysisDashboardView: React.FC<PolicyMoralAnalysisDashb
             )}
           </header>
 
-          {/* Centered 5-per-row Wrapping Grid of 3D Pastel Cards */}
-          <div className="mdc-baworn-cards-grid">
+          {/* Configurable Wrapping Grid of 3D Pastel Cards */}
+          <div
+            className="mdc-baworn-cards-grid"
+            data-align={headerConfig.gridAlign || 'center'}
+            style={{ ['--mdc-grid-cols' as string]: String(headerConfig.gridColumns || 4) }}
+          >
             {cards.map((card) => (
               <div
                 key={card.id}

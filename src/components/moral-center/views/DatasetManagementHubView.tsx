@@ -206,7 +206,7 @@ import {
 export const MDC_CORE_DATASETS = [
   {
     domainId: 'moral-index' as DomainId,
-    domainTitle: 'ดัชนีคุณธรรม 5 มิติ (Moral Index)',
+    domainTitle: 'ดัชนีคุณธรรม',
     iconName: 'Scale',
     color: '#0284c7',
     description: 'ผลสำรวจคุณธรรม 5 มิติ (พอเพียง, วินัยรับผิดชอบ, สุจริต, จิตอาสา, กตัญญู) ระดับประเทศ รายภูมิภาค แนวโน้ม เพศ และช่วงวัย พ.ศ. 2565–2568',
@@ -220,7 +220,7 @@ export const MDC_CORE_DATASETS = [
   },
   {
     domainId: 'life-capital' as DomainId,
-    domainTitle: 'ทุนชีวิต 6 มิติ (Life Capital)',
+    domainTitle: 'ทุนชีวิต',
     iconName: 'HeartHandshake',
     color: '#7c3aed',
     description: 'ฐานข้อมูลพลังทุนชีวิต (พลังตัวตน, ครอบครัว, สร้างปัญญา, เพื่อนและกิจกรรม, ชุมชน) ระดับประเทศ รายภูมิภาค แนวโน้ม เพศ และช่วงวัย พ.ศ. 2565–2568',
@@ -234,7 +234,7 @@ export const MDC_CORE_DATASETS = [
   },
   {
     domainId: 'moral-credit' as DomainId,
-    domainTitle: 'Moral Credit (เครดิตความดี)',
+    domainTitle: 'Moral Credit',
     iconName: 'Coins',
     color: '#d97706',
     description: 'ฐานข้อมูลบัญชีสมาชิกเครดิตความดี, บันทึกการทำความดี 726 รายการ, กิจกรรมยอดนิยม, สรุปรายหน่วยงาน/รายจังหวัด และกลุ่มขับเคลื่อนพื้นที่',
@@ -249,7 +249,7 @@ export const MDC_CORE_DATASETS = [
   },
   {
     domainId: 'moral-lecturers' as DomainId,
-    domainTitle: 'วิทยากรคุณธรรม (Moral Lecturers)',
+    domainTitle: 'วิทยากรคุณธรรม',
     iconName: 'GraduationCap',
     color: '#059669',
     description: 'ฐานข้อมูลทำเนียบวิทยากรคุณธรรม 5,346 คน 77 จังหวัด, สถิติวิทยากรรายจังหวัด, ตัวชี้วัดภาพรวมประเทศ และผู้ลงทะเบียนกิจกรรม 4 ภูมิภาค',
@@ -2099,7 +2099,9 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
         titlePrefix: landingHeaderDraft.titlePrefix.trim(),
         titleHighlight: landingHeaderDraft.titleHighlight.trim(),
         titleSuffix: landingHeaderDraft.titleSuffix.trim(),
-        subtitle: landingHeaderDraft.subtitle.trim()
+        subtitle: landingHeaderDraft.subtitle.trim(),
+        gridColumns: landingHeaderDraft.gridColumns,
+        gridAlign: landingHeaderDraft.gridAlign
       });
       if (!res.ok || !res.config) {
         alert(`ไม่สามารถบันทึกข้อความหัวข้อได้: ${res.error || 'กรุณาลองใหม่อีกครั้ง'}`);
@@ -3466,6 +3468,82 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                 style={{ width: '100%', padding: '8px 11px', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
               />
             </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap', padding: '10px 14px', borderRadius: '11px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '12px', fontWeight: 800, color: '#334155' }}>จำนวนคอลัมน์ต่อแถว:</span>
+              <select
+                value={landingHeaderDraft.gridColumns}
+                onChange={(e) =>
+                  setLandingHeaderDraft((prev) => ({
+                    ...prev,
+                    gridColumns: Math.max(1, Math.min(6, Number(e.target.value) || 4))
+                  }))
+                }
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  color: '#0f172a',
+                  background: '#ffffff',
+                  cursor: 'pointer'
+                }}
+              >
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <option key={n} value={n}>
+                    {n} คอลัมน์
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '12px', fontWeight: 800, color: '#334155' }}>การจัดวาง Layout:</span>
+              {(
+                [
+                  { id: 'left', label: 'Left (ชิดซ้าย)' },
+                  { id: 'center', label: 'Center (กึ่งกลาง)' },
+                  { id: 'right', label: 'Right (ชิดขวา)' }
+                ] as const
+              ).map((opt) => {
+                const active = landingHeaderDraft.gridAlign === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setLandingHeaderDraft((prev) => ({ ...prev, gridAlign: opt.id }))}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: '8px',
+                      border: active ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
+                      background: active ? '#e0f2fe' : '#ffffff',
+                      color: active ? '#0369a1' : '#475569',
+                      fontSize: '12px',
+                      fontWeight: active ? 800 : 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <span
+              style={{
+                marginLeft: 'auto',
+                fontSize: '11.5px',
+                fontWeight: 700,
+                color: '#0369a1',
+                background: '#e0f2fe',
+                padding: '3px 10px',
+                borderRadius: '999px'
+              }}
+            >
+              แสดงผล: {landingHeaderDraft.gridColumns} คอลัมน์ • จัดวาง: {landingHeaderDraft.gridAlign.toUpperCase()}
+            </span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
             <button

@@ -856,11 +856,15 @@ export async function deleteMdcCoreTopicFromApi(
 // ANALYSIS LANDING HEADER CONFIG (PostgreSQL DB-MDC via /api/pilot-*/analysis-landing-config)
 // ============================================================================
 
+export type AnalysisLandingGridAlign = 'left' | 'center' | 'right';
+
 export interface AnalysisLandingConfig {
   titlePrefix: string;
   titleHighlight: string;
   titleSuffix: string;
   subtitle: string;
+  gridColumns: number;
+  gridAlign: AnalysisLandingGridAlign;
   updatedAt?: string | null;
 }
 
@@ -869,8 +873,21 @@ export const DEFAULT_ANALYSIS_LANDING_CONFIG: AnalysisLandingConfig = {
   titleHighlight: '‘บวร’',
   titleSuffix: 'สร้างชุมชนยั่งยืน',
   subtitle: 'เมนูหลักระบบข้อมูลชุมชนยั่งยืน',
+  gridColumns: 4,
+  gridAlign: 'center',
   updatedAt: null
 };
+
+export function normalizeLandingGridColumns(val: unknown): number {
+  const n = Math.round(Number(val));
+  if (!Number.isFinite(n)) return 4;
+  return Math.max(1, Math.min(6, n));
+}
+
+export function normalizeLandingGridAlign(val: unknown): AnalysisLandingGridAlign {
+  const s = String(val || '').trim().toLowerCase();
+  return s === 'left' || s === 'right' || s === 'center' ? s : 'center';
+}
 
 const LOCAL_ANALYSIS_LANDING_CONFIG_KEY = 'mdc_analysis_landing_config_v1';
 const ANALYSIS_LANDING_CONFIG_EVENT = 'mdc_analysis_landing_config_changed';
@@ -901,6 +918,8 @@ function loadLocalAnalysisLandingConfig(): AnalysisLandingConfig {
         titleHighlight: typeof parsed.titleHighlight === 'string' ? parsed.titleHighlight : DEFAULT_ANALYSIS_LANDING_CONFIG.titleHighlight,
         titleSuffix: typeof parsed.titleSuffix === 'string' ? parsed.titleSuffix : DEFAULT_ANALYSIS_LANDING_CONFIG.titleSuffix,
         subtitle: typeof parsed.subtitle === 'string' ? parsed.subtitle : DEFAULT_ANALYSIS_LANDING_CONFIG.subtitle,
+        gridColumns: normalizeLandingGridColumns(parsed.gridColumns),
+        gridAlign: normalizeLandingGridAlign(parsed.gridAlign),
         updatedAt: parsed.updatedAt || null
       };
     }
@@ -926,6 +945,8 @@ export async function fetchAnalysisLandingConfigFromApi(): Promise<AnalysisLandi
           titleHighlight: String(data.config.titleHighlight ?? DEFAULT_ANALYSIS_LANDING_CONFIG.titleHighlight),
           titleSuffix: String(data.config.titleSuffix ?? DEFAULT_ANALYSIS_LANDING_CONFIG.titleSuffix),
           subtitle: String(data.config.subtitle ?? DEFAULT_ANALYSIS_LANDING_CONFIG.subtitle),
+          gridColumns: normalizeLandingGridColumns(data.config.gridColumns),
+          gridAlign: normalizeLandingGridAlign(data.config.gridAlign),
           updatedAt: data.config.updatedAt || null
         };
         saveLocalAnalysisLandingConfig(cfg);
@@ -941,19 +962,37 @@ export async function fetchAnalysisLandingConfigFromApi(): Promise<AnalysisLandi
 export async function saveAnalysisLandingConfigToApi(
   config: Omit<AnalysisLandingConfig, 'updatedAt'>
 ): Promise<{ ok: boolean; config?: AnalysisLandingConfig; error?: string }> {
+  const normalizedPayload = {
+    titlePrefix: config.titlePrefix,
+    titleHighlight: config.titleHighlight,
+    titleSuffix: config.titleSuffix,
+    subtitle: config.subtitle,
+    gridColumns: normalizeLandingGridColumns(config.gridColumns),
+    gridAlign: normalizeLandingGridAlign(config.gridAlign)
+  };
   try {
     const res = await fetch('/api/pilot-sqlite/analysis-landing-config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       cache: 'no-store',
-      body: JSON.stringify(config)
+      body: JSON.stringify(normalizedPayload)
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok && data.ok) {
-      const saved: AnalysisLandingConfig = data.config || {
-        ...config,
-        updatedAt: new Date().toISOString()
-      };
+      const saved: AnalysisLandingConfig = data.config
+        ? {
+            titlePrefix: String(data.config.titlePrefix ?? normalizedPayload.titlePrefix),
+            titleHighlight: String(data.config.titleHighlight ?? normalizedPayload.titleHighlight),
+            titleSuffix: String(data.config.titleSuffix ?? normalizedPayload.titleSuffix),
+            subtitle: String(data.config.subtitle ?? normalizedPayload.subtitle),
+            gridColumns: normalizeLandingGridColumns(data.config.gridColumns ?? normalizedPayload.gridColumns),
+            gridAlign: normalizeLandingGridAlign(data.config.gridAlign ?? normalizedPayload.gridAlign),
+            updatedAt: data.config.updatedAt || new Date().toISOString()
+          }
+        : {
+            ...normalizedPayload,
+            updatedAt: new Date().toISOString()
+          };
       saveLocalAnalysisLandingConfig(saved);
       notifyAnalysisLandingConfigUpdated(saved);
       return { ok: true, config: saved };
