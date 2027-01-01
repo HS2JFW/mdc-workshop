@@ -1098,11 +1098,11 @@ export const MdcCoreTopicFormCard: React.FC<MdcCoreTopicFormCardProps> = ({
               flex: 1,
               minWidth: '240px',
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(74px, 1fr))',
-              gap: '7px',
-              maxHeight: '210px',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))',
+              gap: '8px',
+              maxHeight: '264px',
               overflowY: 'auto',
-              padding: '6px',
+              padding: '8px',
               borderRadius: '10px',
               border: '1px solid #e2e8f0',
               background: '#ffffff',
@@ -1123,26 +1123,26 @@ export const MdcCoreTopicFormCard: React.FC<MdcCoreTopicFormCardProps> = ({
                   }}
                   title={tpl.label}
                   style={{
-                    borderRadius: '10px',
+                    borderRadius: '12px',
                     border: active ? `2px solid ${tpl.accent}` : '1px solid #e2e8f0',
                     background: active ? `${tpl.accent}14` : '#f8fafc',
-                    padding: '6px 4px 5px',
+                    padding: '6px 4px 6px',
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    gap: '3px',
+                    gap: '4px',
                     boxShadow: active ? `0 0 0 2px ${tpl.accent}28` : 'none',
                     transition: 'all 0.12s ease',
                     boxSizing: 'border-box'
                   }}
                 >
-                  <div style={{ width: '56px', height: '42px', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                  <div style={{ width: '84px', height: '66px', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
                     <TopicPedestalArtwork imageUrl={tpl.id} size="picker" alt={tpl.label} />
                   </div>
                   <span
                     style={{
-                      fontSize: '9.5px',
+                      fontSize: '10.5px',
                       fontWeight: active ? 800 : 600,
                       color: active ? tpl.accentDark : '#475569',
                       textAlign: 'center',

@@ -113,6 +113,7 @@ export const DEFAULT_SYSTEM_CARD_PRESETS: SystemCardPreset[] = [
 export interface TopicImageTemplate {
   id: string; // e.g. 'tpl:home'
   label: string;
+  imageSrc: string;
   Icon: LucideIcon;
   accent: string;
   accentDark: string;
@@ -122,29 +123,29 @@ export interface TopicImageTemplate {
 }
 
 /**
- * เทมเพลตไอคอนบนแท่น 3 มิติ 20 รูปแบบ สำหรับเลือกเวลาเพิ่ม/แก้ไขหัวข้อ
+ * เทมเพลตโมเดล 3 มิติบนแท่นกลม 20 รูปแบบ สำหรับเลือกเวลาเพิ่ม/แก้ไขหัวข้อ
  */
 export const TOPIC_IMAGE_TEMPLATES: TopicImageTemplate[] = [
-  { id: 'tpl:home', label: 'บ้าน / ครอบครัว', Icon: Home, accent: '#f97316', accentDark: '#c2410c', glow: '#fed7aa', badgeBg: 'linear-gradient(145deg,#fb923c,#ea580c)', sparkle: '#fb923c' },
-  { id: 'tpl:temple', label: 'วัด / ศาสนสถาน', Icon: Landmark, accent: '#eab308', accentDark: '#a16207', glow: '#fef08a', badgeBg: 'linear-gradient(145deg,#facc15,#ca8a04)', sparkle: '#eab308' },
-  { id: 'tpl:school', label: 'โรงเรียน / การศึกษา', Icon: GraduationCap, accent: '#2563eb', accentDark: '#1d4ed8', glow: '#bfdbfe', badgeBg: 'linear-gradient(145deg,#3b82f6,#1d4ed8)', sparkle: '#60a5fa' },
-  { id: 'tpl:community', label: 'ชุมชน / เครือข่าย', Icon: Users, accent: '#16a34a', accentDark: '#15803d', glow: '#bbf7d0', badgeBg: 'linear-gradient(145deg,#4ade80,#16a34a)', sparkle: '#4ade80' },
-  { id: 'tpl:hospital', label: 'สาธารณสุข / สุขภาวะ', Icon: Stethoscope, accent: '#e11d48', accentDark: '#be123c', glow: '#fecdd3', badgeBg: 'linear-gradient(145deg,#fb7185,#e11d48)', sparkle: '#fb7185' },
-  { id: 'tpl:environment', label: 'สิ่งแวดล้อม / สีเขียว', Icon: Leaf, accent: '#059669', accentDark: '#047857', glow: '#a7f3d0', badgeBg: 'linear-gradient(145deg,#34d399,#059669)', sparkle: '#34d399' },
-  { id: 'tpl:economy', label: 'เศรษฐกิจพอเพียง / การเงิน', Icon: Coins, accent: '#d97706', accentDark: '#b45309', glow: '#fde68a', badgeBg: 'linear-gradient(145deg,#fbbf24,#d97706)', sparkle: '#fbbf24' },
-  { id: 'tpl:youth', label: 'เยาวชน / คนรุ่นใหม่', Icon: Sparkles, accent: '#7c3aed', accentDark: '#6d28d9', glow: '#ddd6fe', badgeBg: 'linear-gradient(145deg,#a78bfa,#7c3aed)', sparkle: '#a78bfa' },
-  { id: 'tpl:elderly', label: 'ผู้สูงอายุ / ดูแลกัน', Icon: HeartHandshake, accent: '#db2777', accentDark: '#be185d', glow: '#fbcfe8', badgeBg: 'linear-gradient(145deg,#f472b6,#db2777)', sparkle: '#f472b6' },
-  { id: 'tpl:justice', label: 'ความยุติธรรม / สุจริต', Icon: Scale, accent: '#4f46e5', accentDark: '#4338ca', glow: '#c7d2fe', badgeBg: 'linear-gradient(145deg,#818cf8,#4f46e5)', sparkle: '#818cf8' },
-  { id: 'tpl:digital', label: 'ดิจิทัล / เทคโนโลยี', Icon: Cpu, accent: '#0891b2', accentDark: '#0e7490', glow: '#a5f3fc', badgeBg: 'linear-gradient(145deg,#22d3ee,#0891b2)', sparkle: '#22d3ee' },
-  { id: 'tpl:safety', label: 'ความปลอดภัย / ภูมิคุ้มกัน', Icon: ShieldCheck, accent: '#0284c7', accentDark: '#0369a1', glow: '#bae6fd', badgeBg: 'linear-gradient(145deg,#38bdf8,#0284c7)', sparkle: '#38bdf8' },
-  { id: 'tpl:transport', label: 'คมนาคม / วินัยจราจร', Icon: Bus, accent: '#0d9488', accentDark: '#0f766e', glow: '#99f6e4', badgeBg: 'linear-gradient(145deg,#2dd4bf,#0d9488)', sparkle: '#2dd4bf' },
-  { id: 'tpl:culture', label: 'ศิลปะ / วัฒนธรรม', Icon: Palette, accent: '#c026d3', accentDark: '#a21caf', glow: '#f5d0fe', badgeBg: 'linear-gradient(145deg,#e879f9,#c026d3)', sparkle: '#e879f9' },
-  { id: 'tpl:volunteer', label: 'จิตอาสา / แบ่งปัน', Icon: HandHeart, accent: '#f43f5e', accentDark: '#be123c', glow: '#fecdd3', badgeBg: 'linear-gradient(145deg,#fb7185,#f43f5e)', sparkle: '#fda4af' },
-  { id: 'tpl:organization', label: 'องค์กร / หน่วยงาน', Icon: Building2, accent: '#2563eb', accentDark: '#1e40af', glow: '#bfdbfe', badgeBg: 'linear-gradient(145deg,#60a5fa,#2563eb)', sparkle: '#60a5fa' },
-  { id: 'tpl:agriculture', label: 'เกษตร / ความมั่นคงอาหาร', Icon: Sprout, accent: '#65a30d', accentDark: '#4d7c0f', glow: '#d9f99d', badgeBg: 'linear-gradient(145deg,#a3e635,#65a30d)', sparkle: '#a3e635' },
-  { id: 'tpl:map', label: 'พื้นที่ / จังหวัดคุณธรรม', Icon: MapPin, accent: '#ea580c', accentDark: '#c2410c', glow: '#fed7aa', badgeBg: 'linear-gradient(145deg,#fb923c,#ea580c)', sparkle: '#fdba74' },
-  { id: 'tpl:award', label: 'รางวัล / ต้นแบบคุณธรรม', Icon: Award, accent: '#ca8a04', accentDark: '#a16207', glow: '#fef08a', badgeBg: 'linear-gradient(145deg,#fde047,#ca8a04)', sparkle: '#fde047' },
-  { id: 'tpl:analytics', label: 'สถิติ / ดัชนีวิเคราะห์', Icon: BarChart3, accent: '#475569', accentDark: '#334155', glow: '#cbd5e1', badgeBg: 'linear-gradient(145deg,#64748b,#334155)', sparkle: '#94a3b8' }
+  { id: 'tpl:home', label: 'บ้าน / ครอบครัว', imageSrc: '/theme/baworn_card_ban.png', Icon: Home, accent: '#f97316', accentDark: '#c2410c', glow: '#fed7aa', badgeBg: 'linear-gradient(145deg,#fb923c,#ea580c)', sparkle: '#fb923c' },
+  { id: 'tpl:temple', label: 'วัด / ศาสนสถาน', imageSrc: '/theme/baworn_card_wat.png', Icon: Landmark, accent: '#eab308', accentDark: '#a16207', glow: '#fef08a', badgeBg: 'linear-gradient(145deg,#facc15,#ca8a04)', sparkle: '#eab308' },
+  { id: 'tpl:school', label: 'โรงเรียน / การศึกษา', imageSrc: '/theme/baworn_card_sch.png', Icon: GraduationCap, accent: '#2563eb', accentDark: '#1d4ed8', glow: '#bfdbfe', badgeBg: 'linear-gradient(145deg,#3b82f6,#1d4ed8)', sparkle: '#60a5fa' },
+  { id: 'tpl:community', label: 'ชุมชน / เครือข่าย', imageSrc: '/theme/baworn_card_com.png', Icon: Users, accent: '#16a34a', accentDark: '#15803d', glow: '#bbf7d0', badgeBg: 'linear-gradient(145deg,#4ade80,#16a34a)', sparkle: '#4ade80' },
+  { id: 'tpl:hospital', label: 'สาธารณสุข / สุขภาวะ', imageSrc: '/theme/tpl_hospital.png', Icon: Stethoscope, accent: '#e11d48', accentDark: '#be123c', glow: '#fecdd3', badgeBg: 'linear-gradient(145deg,#fb7185,#e11d48)', sparkle: '#fb7185' },
+  { id: 'tpl:environment', label: 'สิ่งแวดล้อม / สีเขียว', imageSrc: '/theme/tpl_environment.png', Icon: Leaf, accent: '#059669', accentDark: '#047857', glow: '#a7f3d0', badgeBg: 'linear-gradient(145deg,#34d399,#059669)', sparkle: '#34d399' },
+  { id: 'tpl:economy', label: 'เศรษฐกิจพอเพียง / การเงิน', imageSrc: '/theme/tpl_economy.png', Icon: Coins, accent: '#d97706', accentDark: '#b45309', glow: '#fde68a', badgeBg: 'linear-gradient(145deg,#fbbf24,#d97706)', sparkle: '#fbbf24' },
+  { id: 'tpl:youth', label: 'เยาวชน / คนรุ่นใหม่', imageSrc: '/theme/tpl_youth.png', Icon: Sparkles, accent: '#7c3aed', accentDark: '#6d28d9', glow: '#ddd6fe', badgeBg: 'linear-gradient(145deg,#a78bfa,#7c3aed)', sparkle: '#a78bfa' },
+  { id: 'tpl:elderly', label: 'ผู้สูงอายุ / ดูแลกัน', imageSrc: '/theme/tpl_elderly.png', Icon: HeartHandshake, accent: '#db2777', accentDark: '#be185d', glow: '#fbcfe8', badgeBg: 'linear-gradient(145deg,#f472b6,#db2777)', sparkle: '#f472b6' },
+  { id: 'tpl:justice', label: 'ความยุติธรรม / สุจริต', imageSrc: '/theme/tpl_justice.png', Icon: Scale, accent: '#4f46e5', accentDark: '#4338ca', glow: '#c7d2fe', badgeBg: 'linear-gradient(145deg,#818cf8,#4f46e5)', sparkle: '#818cf8' },
+  { id: 'tpl:digital', label: 'ดิจิทัล / เทคโนโลยี', imageSrc: '/theme/tpl_digital.png', Icon: Cpu, accent: '#0891b2', accentDark: '#0e7490', glow: '#a5f3fc', badgeBg: 'linear-gradient(145deg,#22d3ee,#0891b2)', sparkle: '#22d3ee' },
+  { id: 'tpl:safety', label: 'ความปลอดภัย / ภูมิคุ้มกัน', imageSrc: '/theme/tpl_safety.png', Icon: ShieldCheck, accent: '#0284c7', accentDark: '#0369a1', glow: '#bae6fd', badgeBg: 'linear-gradient(145deg,#38bdf8,#0284c7)', sparkle: '#38bdf8' },
+  { id: 'tpl:transport', label: 'คมนาคม / วินัยจราจร', imageSrc: '/theme/tpl_transport.png', Icon: Bus, accent: '#0d9488', accentDark: '#0f766e', glow: '#99f6e4', badgeBg: 'linear-gradient(145deg,#2dd4bf,#0d9488)', sparkle: '#2dd4bf' },
+  { id: 'tpl:culture', label: 'ศิลปะ / วัฒนธรรม', imageSrc: '/theme/tpl_culture.png', Icon: Palette, accent: '#c026d3', accentDark: '#a21caf', glow: '#f5d0fe', badgeBg: 'linear-gradient(145deg,#e879f9,#c026d3)', sparkle: '#e879f9' },
+  { id: 'tpl:volunteer', label: 'จิตอาสา / แบ่งปัน', imageSrc: '/theme/tpl_volunteer.png', Icon: HandHeart, accent: '#f43f5e', accentDark: '#be123c', glow: '#fecdd3', badgeBg: 'linear-gradient(145deg,#fb7185,#f43f5e)', sparkle: '#fda4af' },
+  { id: 'tpl:organization', label: 'องค์กร / หน่วยงาน', imageSrc: '/theme/tpl_organization.png', Icon: Building2, accent: '#2563eb', accentDark: '#1e40af', glow: '#bfdbfe', badgeBg: 'linear-gradient(145deg,#60a5fa,#2563eb)', sparkle: '#60a5fa' },
+  { id: 'tpl:agriculture', label: 'เกษตร / ความมั่นคงอาหาร', imageSrc: '/theme/tpl_agriculture.png', Icon: Sprout, accent: '#65a30d', accentDark: '#4d7c0f', glow: '#d9f99d', badgeBg: 'linear-gradient(145deg,#a3e635,#65a30d)', sparkle: '#a3e635' },
+  { id: 'tpl:map', label: 'พื้นที่ / จังหวัดคุณธรรม', imageSrc: '/theme/tpl_map.png', Icon: MapPin, accent: '#ea580c', accentDark: '#c2410c', glow: '#fed7aa', badgeBg: 'linear-gradient(145deg,#fb923c,#ea580c)', sparkle: '#fdba74' },
+  { id: 'tpl:award', label: 'รางวัล / ต้นแบบคุณธรรม', imageSrc: '/theme/tpl_award.png', Icon: Award, accent: '#ca8a04', accentDark: '#a16207', glow: '#fef08a', badgeBg: 'linear-gradient(145deg,#fde047,#ca8a04)', sparkle: '#fde047' },
+  { id: 'tpl:analytics', label: 'สถิติ / ดัชนีวิเคราะห์', imageSrc: '/theme/tpl_analytics.png', Icon: BarChart3, accent: '#475569', accentDark: '#334155', glow: '#cbd5e1', badgeBg: 'linear-gradient(145deg,#64748b,#334155)', sparkle: '#94a3b8' }
 ];
 
 const TEMPLATE_BY_ID = new Map<string, TopicImageTemplate>(
@@ -247,15 +248,19 @@ export const TopicPedestalArtwork: React.FC<TopicPedestalArtworkProps> = ({
   alt = 'ภาพประจำหัวข้อ',
   size = 'card'
 }) => {
-  const isCustomOrStaticImg = Boolean(
+  const tpl = getTopicImageTemplate(imageUrl);
+  const resolvedImgSrc =
     imageUrl &&
-      (imageUrl.startsWith('/theme/') ||
-        imageUrl.startsWith('data:image/') ||
-        imageUrl.startsWith('https://'))
-  );
+    (imageUrl.startsWith('/theme/') ||
+      imageUrl.startsWith('data:image/') ||
+      imageUrl.startsWith('https://'))
+      ? imageUrl
+      : tpl?.imageSrc || '';
 
-  if (isCustomOrStaticImg && imageUrl) {
-    const isPresetCutout = imageUrl.startsWith('/theme/baworn_card_');
+  if (resolvedImgSrc) {
+    const isPresetCutout =
+      resolvedImgSrc.startsWith('/theme/baworn_card_') ||
+      resolvedImgSrc.startsWith('/theme/tpl_');
     return (
       <div
         style={{
@@ -269,11 +274,11 @@ export const TopicPedestalArtwork: React.FC<TopicPedestalArtworkProps> = ({
         }}
       >
         <img
-          src={imageUrl}
+          src={resolvedImgSrc}
           alt={alt}
           draggable={false}
           style={{
-            maxWidth: isPresetCutout ? '104%' : '92%',
+            maxWidth: isPresetCutout ? (size === 'picker' ? '100%' : '104%') : '92%',
             maxHeight: isPresetCutout ? '100%' : '90%',
             width: 'auto',
             height: 'auto',
@@ -281,7 +286,9 @@ export const TopicPedestalArtwork: React.FC<TopicPedestalArtworkProps> = ({
             display: 'block',
             borderRadius: isPresetCutout ? 0 : size === 'picker' ? '10px' : '16px',
             filter: isPresetCutout
-              ? 'drop-shadow(0 8px 14px rgba(15, 23, 42, 0.14))'
+              ? size === 'picker'
+                ? 'drop-shadow(0 3px 5px rgba(15, 23, 42, 0.12))'
+                : 'drop-shadow(0 8px 14px rgba(15, 23, 42, 0.14))'
               : 'drop-shadow(0 8px 16px rgba(15, 23, 42, 0.16))',
             pointerEvents: 'none'
           }}
@@ -290,7 +297,6 @@ export const TopicPedestalArtwork: React.FC<TopicPedestalArtworkProps> = ({
     );
   }
 
-  const tpl = getTopicImageTemplate(imageUrl);
   const accent = tpl?.accent || color || '#0284c7';
   const accentDark = tpl?.accentDark || color || '#0369a1';
   const badgeBg = tpl?.badgeBg || `linear-gradient(145deg, ${accent}, ${accentDark})`;
