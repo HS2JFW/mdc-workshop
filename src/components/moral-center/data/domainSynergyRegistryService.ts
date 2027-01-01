@@ -1884,6 +1884,33 @@ export function reSynergizeInitiative(
   return null;
 }
 
+export function renameSynergyInitiative(
+  initiativeId: string,
+  newTitle: string
+): SynergyInitiative | null {
+  const trimmed = String(newTitle || '').trim();
+  if (!trimmed) return null;
+  const configs = getHierarchicalDomainConfigs();
+  for (const domain of configs) {
+    for (const dim of domain.dimensions) {
+      const init = dim.initiatives.find((i) => i.id === initiativeId);
+      if (init) {
+        init.title = trimmed;
+        saveHierarchicalConfigs(configs);
+        const existingPublished = getPublishedSynergies().find((p) => p.id === init.id);
+        if (existingPublished) {
+          publishSynergy({
+            ...existingPublished,
+            title: trimmed
+          });
+        }
+        return init;
+      }
+    }
+  }
+  return null;
+}
+
 // Backward compatibility exports
 export interface SynergySubmenuItem {
   id: string;

@@ -4849,6 +4849,11 @@ async function handleApiRequest(req, res, urlObj) {
           updated_at = EXCLUDED.updated_at
       `, [id, domainId, dimensionId, title, description, internalTableId, externalTableId, JSON.stringify(internalTableIds), JSON.stringify(externalTableIds), score, compatJson, isPublished, now, now]);
 
+      await pgMdcPool.query(
+        'UPDATE generated_synergy_dashboards SET topic_title = $1, updated_at = $2 WHERE initiative_id = $3',
+        [title, now, id]
+      );
+
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({ ok: true, id, dbType: 'postgres', dbName: 'DB-MDC', message: 'บันทึก Synergy Initiative สำเร็จ' }));

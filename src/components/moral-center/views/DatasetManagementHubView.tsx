@@ -69,6 +69,7 @@ import {
   deleteSynergyDimension,
   createSynergyInitiative,
   reSynergizeInitiative,
+  renameSynergyInitiative,
   addTableToInitiative,
   removeTableFromInitiative,
   deleteSynergyInitiative,
@@ -338,6 +339,9 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
   const [synergyGenErrorByInit, setSynergyGenErrorByInit] = useState<Record<string, string>>({});
   const [previewSynergyInitId, setPreviewSynergyInitId] = useState<string | null>(null);
   const [isPublishingSynergy, setIsPublishingSynergy] = useState<boolean>(false);
+  const [editingInitTitleId, setEditingInitTitleId] = useState<string | null>(null);
+  const [editingInitTitleDraft, setEditingInitTitleDraft] = useState<string>('');
+  const [isSavingInitTitle, setIsSavingInitTitle] = useState<boolean>(false);
 
   const openSynergyStep = (initId: string, step: 1 | 2 | 3 | 4) => {
     setActiveSynergyStepByInit((prev) => ({ ...prev, [initId]: step }));
@@ -355,6 +359,8 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
     setPendingExternalAgency('');
     setPendingExternalTableId('');
     setCompatRunTriggerKey(0);
+    setEditingInitTitleId(null);
+    setEditingInitTitleDraft('');
     if (activeInitiativeId) {
       setActiveSynergyStepByInit((prev) => ({ ...prev, [activeInitiativeId]: 1 }));
     }
@@ -1393,6 +1399,51 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
     setAddingSubTopicTarget(null);
     setNewSubTopicTitle('');
     showToast(`✨ สร้างหัวข้อย่อย Synergy "${cleanTitle}" และบันทึกลงฐานข้อมูลเรียบร้อยแล้ว`);
+  };
+
+  // Rename an existing Synergy initiative & sync across PostgreSQL (registry + generated dashboards) and Analytics menu
+  const handleSaveInitiativeTitle = async (initiative: SynergyInitiative) => {
+    const trimmed = editingInitTitleDraft.trim();
+    if (!trimmed) {
+      showToast('⚠️ กรุณาระบุชื่อหัวข้อ Synergy');
+      return;
+    }
+    if (trimmed === initiative.title.trim()) {
+      setEditingInitTitleId(null);
+      setEditingInitTitleDraft('');
+      return;
+    }
+    setIsSavingInitTitle(true);
+    try {
+      const updated = renameSynergyInitiative(initiative.id, trimmed);
+      const payload = updated || { ...initiative, title: trimmed };
+      const ok = await saveSynergyInitiativeToApi(payload);
+      if (!ok) {
+        showToast('⚠️ บันทึกชื่อหัวข้อลงฐานข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      }
+      setDbSynergyInitiatives((prev) =>
+        prev.some((x) => x.id === initiative.id)
+          ? prev.map((x) => (x.id === initiative.id ? { ...x, title: trimmed } : x))
+          : [{ ...payload, title: trimmed }, ...prev]
+      );
+      setDomainConfigs(getHierarchicalDomainConfigs());
+      setGeneratedSynergyByInit((prev) => {
+        if (!prev[initiative.id]) return prev;
+        return {
+          ...prev,
+          [initiative.id]: {
+            ...prev[initiative.id],
+            topicTitle: trimmed
+          }
+        };
+      });
+      notifyGeneratedSynergyDashboardsUpdated();
+      setEditingInitTitleId(null);
+      setEditingInitTitleDraft('');
+      showToast(`✏️ เปลี่ยนชื่อหัวข้อ Synergy เป็น "${trimmed}" เรียบร้อยแล้ว`);
+    } finally {
+      setIsSavingInitTitle(false);
+    }
   };
 
   // Trigger 5-step animated compatibility check inside Step 2
@@ -9171,12 +9222,123 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                           </span>
                         ) : null}
                       </div>
-                      <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#0f172a' }}>
-                        {currentInitiative.title}
-                      </h2>
+                      {editingInitTitleId === currentInitiative.id ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}>
+                          <input
+                            type="text"
+                            autoFocus
+                            value={editingInitTitleDraft}
+                            maxLength={140}
+                            onChange={(e) => setEditingInitTitleDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSaveInitiativeTitle(currentInitiative);
+                              } else if (e.key === 'Escape') {
+                                setEditingInitTitleId(null);
+                                setEditingInitTitleDraft('');
+                              }
+                            }}
+                            placeholder="ระบุชื่อหัวข้อ Synergy..."
+                            style={{
+                              minWidth: '280px',
+                              flex: '1 1 320px',
+                              maxWidth: '520px',
+                              padding: '8px 12px',
+                              borderRadius: '10px',
+                              border: '1.5px solid #0284c7',
+                              fontSize: '18px',
+                              fontWeight: 700,
+                              color: '#0f172a',
+                              background: '#ffffff',
+                              outline: 'none',
+                              boxShadow: '0 0 0 3px rgba(2, 132, 199, 0.14)'
+                            }}
+                          />
+                          <button
+                            type="button"
+                            disabled={isSavingInitTitle}
+                            onClick={() => handleSaveInitiativeTitle(currentInitiative)}
+                            style={{
+                              padding: '8px 14px',
+                              borderRadius: '10px',
+                              border: 'none',
+                              background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                              color: '#ffffff',
+                              fontSize: '13.5px',
+                              fontWeight: 800,
+                              cursor: isSavingInitTitle ? 'wait' : 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px'
+                            }}
+                          >
+                            <Check size={15} />
+                            <span>{isSavingInitTitle ? 'กำลังบันทึก...' : 'บันทึก'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSavingInitTitle}
+                            onClick={() => {
+                              setEditingInitTitleId(null);
+                              setEditingInitTitleDraft('');
+                            }}
+                            style={{
+                              padding: '8px 12px',
+                              borderRadius: '10px',
+                              border: '1px solid #cbd5e1',
+                              background: '#ffffff',
+                              color: '#475569',
+                              fontSize: '13.5px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px'
+                            }}
+                          >
+                            <X size={15} />
+                            <span>ยกเลิก</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#0f172a' }}>
+                          {currentInitiative.title}
+                        </h2>
+                      )}
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editingInitTitleId === currentInitiative.id) {
+                            setEditingInitTitleId(null);
+                            setEditingInitTitleDraft('');
+                          } else {
+                            setEditingInitTitleId(currentInitiative.id);
+                            setEditingInitTitleDraft(currentInitiative.title);
+                          }
+                        }}
+                        title="แก้ไขชื่อหัวข้อ Synergy นี้"
+                        style={{
+                          padding: '10px 16px',
+                          borderRadius: '11px',
+                          border: editingInitTitleId === currentInitiative.id ? '1.5px solid #0284c7' : '1.5px solid #cbd5e1',
+                          background: editingInitTitleId === currentInitiative.id ? '#e0f2fe' : '#ffffff',
+                          color: editingInitTitleId === currentInitiative.id ? '#0369a1' : '#334155',
+                          fontSize: '14px',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px'
+                        }}
+                      >
+                        <Edit2 size={15} />
+                        <span>แก้ไขชื่อ</span>
+                      </button>
+
                       {hasDashSpec && (
                         <button
                           type="button"
