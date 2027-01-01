@@ -981,7 +981,7 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
 
             {!['moral-analysis', 'reports', 'agencies', 'social-eye', 'policy-1-1', 'policy-1-2', 'policy-national', 'policy-moral-lecturers', 'policy-moral-credit', 'policy-nlp-sentiment',
                'project-tracking', 'public-meeting', 'public-realtime-projects',
-               'settings', 'pilot-vote', 'datasets', 'admin-logs'
+               'settings', 'pilot-vote', 'datasets', 'database', 'admin-logs'
                ].includes(selectedSubItem) && !selectedSubItem.startsWith('pilot-') && !selectedSubItem.startsWith('custom-dashboard:') && (
               <PolicyMoralAnalysisDashboardView onNavigatePage={(pageId) => setSelectedSubItem(pageId)} />
             )}

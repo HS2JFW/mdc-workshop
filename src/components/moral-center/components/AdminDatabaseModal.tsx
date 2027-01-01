@@ -453,19 +453,6 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
             >
               ฐานข้อมูลและตารางประจำหน้า (Database)
             </span>
-            <span
-              style={{
-                backgroundColor: '#eff6ff',
-                color: '#1d4ed8',
-                border: '1px solid #bfdbfe',
-                borderRadius: '999px',
-                padding: '2px 10px',
-                fontSize: '11px',
-                fontWeight: 700
-              }}
-            >
-              Admin Master View
-            </span>
           </div>
         }
       />
