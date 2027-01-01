@@ -8501,16 +8501,45 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                     </div>
                   </div>
 
-                  {existingDashboard && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      onClick={() => onNavigatePage(targetDashPageId)}
+                      onClick={() => {
+                        if (isTopicEditorOpen && editingMdcTopic?.id === currentDomain.domainId) {
+                          setIsTopicEditorOpen(false);
+                          setEditingMdcTopic(null);
+                        } else {
+                          setEditingMdcTopic({
+                            id: currentDomain.domainId,
+                            title: matchedMdcTopic?.domainTitle || currentDomain.domainTitle,
+                            description: matchedMdcTopic?.description || '',
+                            iconName: matchedMdcTopic?.iconName || currentDomain.iconName,
+                            color: matchedMdcTopic?.color || currentDomain.color,
+                            imageUrl: matchedMdcTopic?.imageUrl || '',
+                            cardTitle: matchedMdcTopic?.cardTitle || '',
+                            cardSubtitle: matchedMdcTopic?.cardSubtitle || '',
+                            isSystem: isSystemTopic
+                          });
+                          setIsTopicEditorOpen(true);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }
+                      }}
+                      title="แก้ไขชื่อ ไอคอน สี และรูปภาพการ์ดของหัวข้อนี้"
                       style={{
-                        padding: '9px 16px',
+                        padding: '9px 15px',
                         borderRadius: '10px',
-                        border: `1.5px solid ${currentDomain.color || '#0284c7'}`,
-                        background: '#ffffff',
-                        color: currentDomain.color || '#0284c7',
+                        border:
+                          isTopicEditorOpen && editingMdcTopic?.id === currentDomain.domainId
+                            ? '1.5px solid #0284c7'
+                            : '1.5px solid #cbd5e1',
+                        background:
+                          isTopicEditorOpen && editingMdcTopic?.id === currentDomain.domainId
+                            ? '#e0f2fe'
+                            : '#ffffff',
+                        color:
+                          isTopicEditorOpen && editingMdcTopic?.id === currentDomain.domainId
+                            ? '#0369a1'
+                            : '#334155',
                         fontSize: '12.5px',
                         fontWeight: 800,
                         cursor: 'pointer',
@@ -8519,10 +8548,33 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                         gap: '6px'
                       }}
                     >
-                      <ExternalLink size={14} />
-                      <span>เปิดดูในเมนูวิเคราะห์ → ภาพรวม</span>
+                      <Edit2 size={14} />
+                      <span>แก้ไขชื่อ &amp; ไอคอน</span>
                     </button>
-                  )}
+
+                    {existingDashboard && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigatePage(targetDashPageId)}
+                        style={{
+                          padding: '9px 16px',
+                          borderRadius: '10px',
+                          border: `1.5px solid ${currentDomain.color || '#0284c7'}`,
+                          background: '#ffffff',
+                          color: currentDomain.color || '#0284c7',
+                          fontSize: '12.5px',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px'
+                        }}
+                      >
+                        <ExternalLink size={14} />
+                        <span>เปิดดูในเมนูวิเคราะห์ → ภาพรวม</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Section 1: ข้อมูลของศูนย์คุณธรรมที่เลือกสำหรับหัวข้อภาพรวมนี้เท่านั้น (ไม่มีข้อมูลภายนอก) */}
