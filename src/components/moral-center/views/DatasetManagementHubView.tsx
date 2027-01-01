@@ -3375,32 +3375,6 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
             </h1>
           </div>
         </div>
-
-        {isHubAdmin && (
-          <button
-            type="button"
-            onClick={() => {
-              setLandingHeaderDraft(landingHeaderConfig);
-              setIsLandingHeaderEditorOpen((prev) => !prev);
-            }}
-            style={{
-              padding: '9px 16px',
-              borderRadius: '12px',
-              border: '1px solid rgba(56, 189, 248, 0.45)',
-              background: isLandingHeaderEditorOpen ? 'rgba(14, 165, 233, 0.35)' : 'rgba(255, 255, 255, 0.12)',
-              color: '#f8fafc',
-              fontSize: '12.5px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '7px'
-            }}
-          >
-            <Edit2 size={14} />
-            <span>แก้ไขข้อความด้านบนหน้าวิเคราะห์</span>
-          </button>
-        )}
       </div>
 
       {/* ADMIN-ONLY COLLAPSIBLE EDIT ZONE: ANALYTICS LANDING PAGE HEADER TEXT */}
@@ -3559,8 +3533,35 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Layers size={18} color="#059669" />
                   <span style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
-                    หัวข้อ SYNERGY ({domainConfigs.length} โดเมน)
+                    SYNERGY ({domainConfigs.length} โดเมน)
                   </span>
+                  {isHubAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLandingHeaderDraft(landingHeaderConfig);
+                        setIsLandingHeaderEditorOpen((prev) => !prev);
+                      }}
+                      title="แก้ไขข้อความด้านบนหน้าวิเคราะห์"
+                      aria-label="แก้ไขข้อความด้านบนหน้าวิเคราะห์"
+                      style={{
+                        width: '24px',
+                        height: '24px',
+                        borderRadius: '7px',
+                        border: isLandingHeaderEditorOpen ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
+                        background: isLandingHeaderEditorOpen ? '#e0f2fe' : '#ffffff',
+                        color: isLandingHeaderEditorOpen ? '#0369a1' : '#475569',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: 0,
+                        flexShrink: 0
+                      }}
+                    >
+                      <Edit2 size={12} />
+                    </button>
+                  )}
                 </div>
                 <span
                   style={{
@@ -3575,8 +3576,7 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                   {domainConfigs.reduce(
                     (acc, dom) => acc + dom.dimensions.reduce((s, d) => s + (d.initiatives?.length || 0), 0),
                     0
-                  )}{' '}
-                  หัวข้อ
+                  )}
                 </span>
               </div>
 
@@ -8467,34 +8467,6 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                       {renderDomainIcon(currentDomain.iconName, 20, '#ffffff')}
                     </div>
                     <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '3px' }}>
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: 800,
-                            padding: '2px 10px',
-                            borderRadius: '999px',
-                            background: '#e0f2fe',
-                            color: '#0369a1'
-                          }}
-                        >
-                          ภาพรวมศูนย์คุณธรรม (เฉพาะข้อมูลศูนย์คุณธรรม)
-                        </span>
-                        {existingDashboard && (
-                          <span
-                            style={{
-                              fontSize: '11px',
-                              fontWeight: 800,
-                              padding: '2px 10px',
-                              borderRadius: '999px',
-                              background: '#d1fae5',
-                              color: '#047857'
-                            }}
-                          >
-                            สร้าง Dashboard ภาพรวมแล้ว ({existingDashboard.dashboardSpec?.charts?.length || 0} กราฟ)
-                          </span>
-                        )}
-                      </div>
                       <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>
                         {currentDomain.domainTitle} — ภาพรวม
                       </h2>
@@ -9191,89 +9163,6 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                     }}
                   >
                     <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
-                        <span
-                          style={{
-                            background: `${currentDomain.color}18`,
-                            color: currentDomain.color,
-                            padding: '4px 12px',
-                            borderRadius: '12px',
-                            fontSize: '13px',
-                            fontWeight: 800
-                          }}
-                        >
-                          {currentDomain.domainTitle} • {currentDimension.title}
-                        </span>
-                        {effectivePublished ? (
-                          <span
-                            style={{
-                              background: '#d1fae5',
-                              color: '#047857',
-                              padding: '4px 12px',
-                              borderRadius: '12px',
-                              fontSize: '13px',
-                              fontWeight: 800,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '5px'
-                            }}
-                          >
-                            <Globe size={13} />
-                            แสดงผลบนหน้าวิเคราะห์ (Public แล้ว)
-                          </span>
-                        ) : hasDashSpec ? (
-                          <span
-                            style={{
-                              background: '#fef3c7',
-                              color: '#b45309',
-                              padding: '4px 12px',
-                              borderRadius: '12px',
-                              fontSize: '13px',
-                              fontWeight: 800,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '5px'
-                            }}
-                          >
-                            <Eye size={13} />
-                            ต้นแบบ ก่อน Public (Draft)
-                          </span>
-                        ) : isBuiltIn ? (
-                          <span
-                            style={{
-                              background: '#f1f5f9',
-                              color: '#475569',
-                              padding: '4px 12px',
-                              borderRadius: '12px',
-                              fontSize: '13px',
-                              fontWeight: 800,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '5px'
-                            }}
-                          >
-                            <Eye size={13} />
-                            ซ่อนจากหน้าวิเคราะห์ (ยังไม่ Public)
-                          </span>
-                        ) : currentDraftRecord?.synergySummary ? (
-                          <span
-                            style={{
-                              background: '#e0f2fe',
-                              color: '#0369a1',
-                              padding: '4px 12px',
-                              borderRadius: '12px',
-                              fontSize: '13px',
-                              fontWeight: 800,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '5px'
-                            }}
-                          >
-                            <Sparkles size={13} />
-                            วิเคราะห์ Synergy แล้ว (รอ Generate Dashboard)
-                          </span>
-                        ) : null}
-                      </div>
                       {editingInitTitleId === currentInitiative.id ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}>
                           <input
