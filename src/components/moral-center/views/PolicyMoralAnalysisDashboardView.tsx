@@ -192,9 +192,16 @@ export const PolicyMoralAnalysisDashboardView: React.FC<PolicyMoralAnalysisDashb
       };
     });
 
-    // 2. Custom topics created in Dataset Hub that have either a generated Overview Dashboard or >=1 published Synergy Dashboard
+    // 2. All custom topics created in Dataset Hub (1:1 with Synergy domains) + any extra generated/published domains
     const customDomainIds: string[] = [];
     const customSeen = new Set<string>();
+    for (const t of topics) {
+      if (t?.id && !t.isSystem && !systemIds.has(t.id) && !customSeen.has(t.id)) {
+        customSeen.add(t.id);
+        customDomainIds.push(t.id);
+      }
+    }
+
     const dashboardById = new Map<string, GeneratedDashboardRecord>();
     for (const d of generatedDashboards) {
       if (d?.topicId && d.dashboardSpec && !d.isSystemTopic && !systemIds.has(d.topicId)) {
@@ -235,7 +242,7 @@ export const PolicyMoralAnalysisDashboardView: React.FC<PolicyMoralAnalysisDashb
         id: domainId,
         pageId: `custom-dashboard:${domainId}`,
         cardTitle: t?.cardTitle || fullTitle,
-        cardSubtitle: t?.cardSubtitle || '(Synergy)',
+        cardSubtitle: t?.cardSubtitle || '',
         buttonLabel: fullTitle,
         ...theme,
         imageUrl: t?.imageUrl || '',

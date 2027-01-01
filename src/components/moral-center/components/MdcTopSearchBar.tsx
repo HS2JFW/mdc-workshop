@@ -23,7 +23,11 @@ import {
   onGeneratedSynergyDashboardsUpdated,
   type GeneratedSynergyDashboardRecord
 } from '../data/aiSynergyDashboardGeneratorService';
-import { fetchMdcCoreTopicsFromApi } from '../data/dataCleansingService';
+import {
+  fetchMdcCoreTopicsFromApi,
+  onMdcCoreTopicsUpdated,
+  type MdcCoreTopicRecord
+} from '../data/dataCleansingService';
 
 export interface MdcTopBarTabItem {
   id: string;
@@ -106,6 +110,7 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
   const dropdownCloseTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [generatedDashboards, setGeneratedDashboards] = useState<GeneratedDashboardRecord[]>([]);
   const [publishedSynergies, setPublishedSynergies] = useState<GeneratedSynergyDashboardRecord[]>([]);
+  const [mdcTopics, setMdcTopics] = useState<MdcCoreTopicRecord[]>([]);
   const [topicTitleOverrides, setTopicTitleOverrides] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -120,6 +125,7 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
       if (!mounted) return;
       setGeneratedDashboards(dashboards);
       setPublishedSynergies(synergies.filter((s) => Boolean(s.dashboardSpec)));
+      setMdcTopics(topics);
       const map: Record<string, string> = {};
       for (const t of topics) {
         if (t?.id && t?.title) map[t.id] = t.title;
@@ -129,10 +135,12 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
     loadDynamicMenus();
     const unsub = onGeneratedDashboardsUpdated(loadDynamicMenus);
     const unsubSyn = onGeneratedSynergyDashboardsUpdated(loadDynamicMenus);
+    const unsubTopics = onMdcCoreTopicsUpdated(loadDynamicMenus);
     return () => {
       mounted = false;
       unsub();
       unsubSyn();
+      unsubTopics();
     };
   }, [activePillar]);
 
@@ -154,8 +162,18 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
     });
 
     const customById = new Map<string, { id: string; label: string; accentColor: string }>();
+    const sortedCustomTopics = [...mdcTopics]
+      .filter((t) => t?.id && !t.isSystem && !systemDomainIds.has(t.id))
+      .sort((a, b) => Number(a.orderIndex ?? 100) - Number(b.orderIndex ?? 100));
+    for (const t of sortedCustomTopics) {
+      customById.set(t.id, {
+        id: `custom-dashboard:${t.id}`,
+        label: t.title || t.id,
+        accentColor: t.color || '#2563eb'
+      });
+    }
     for (const d of generatedDashboards) {
-      if (!d.isSystemTopic && d.topicId && d.dashboardSpec && !systemDomainIds.has(d.topicId)) {
+      if (!d.isSystemTopic && d.topicId && d.dashboardSpec && !systemDomainIds.has(d.topicId) && !customById.has(d.topicId)) {
         customById.set(d.topicId, {
           id: `custom-dashboard:${d.topicId}`,
           label: topicTitleOverrides[d.topicId] || d.topicTitle,
@@ -175,7 +193,7 @@ export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
     }
 
     return [...baseItems, ...Array.from(customById.values())];
-  }, [generatedDashboards, publishedSynergies, topicTitleOverrides]);
+  }, [mdcTopics, generatedDashboards, publishedSynergies, topicTitleOverrides]);
 
   const handleDropdownMouseEnter = () => {
     if (dropdownCloseTimerRef.current) {

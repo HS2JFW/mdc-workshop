@@ -15,6 +15,11 @@ import {
   onGeneratedSynergyDashboardsUpdated,
   type GeneratedSynergyDashboardRecord
 } from '../data/aiSynergyDashboardGeneratorService';
+import {
+  fetchMdcCoreTopicsFromApi,
+  onMdcCoreTopicsUpdated,
+  type MdcCoreTopicRecord
+} from '../data/dataCleansingService';
 import { exportDashboardToPdf } from '../utils/dashboardExportUtils';
 
 export interface GeneratedTopicDashboardViewProps {
@@ -35,6 +40,7 @@ export const GeneratedTopicDashboardView: React.FC<GeneratedTopicDashboardViewPr
   onNavigatePage
 }) => {
   const [record, setRecord] = useState<GeneratedDashboardRecord | null>(null);
+  const [topicMeta, setTopicMeta] = useState<MdcCoreTopicRecord | null>(null);
   const [publishedSynergies, setPublishedSynergies] = useState<GeneratedSynergyDashboardRecord[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [activeSubTab, setActiveSubTab] = useState<string>('overview');
@@ -44,14 +50,16 @@ export const GeneratedTopicDashboardView: React.FC<GeneratedTopicDashboardViewPr
     const load = async () => {
       setIsLoading(true);
       try {
-        const [overviewList, synergyList] = await Promise.all([
+        const [overviewList, synergyList, allTopics] = await Promise.all([
           fetchGeneratedDashboardsFromApi(topicId),
-          fetchGeneratedSynergyDashboardsFromApi({ domainId: topicId, publishedOnly: true })
+          fetchGeneratedSynergyDashboardsFromApi({ domainId: topicId, publishedOnly: true }),
+          fetchMdcCoreTopicsFromApi()
         ]);
         if (mounted) {
           const ov = overviewList[0] || null;
           const validSynergies = synergyList.filter((s) => Boolean(s.dashboardSpec));
           setRecord(ov);
+          setTopicMeta(allTopics.find((t) => t.id === topicId) || null);
           setPublishedSynergies(validSynergies);
           // If no Overview exists yet but there is a published Synergy dashboard, open the first Synergy tab cleanly
           if (!ov && validSynergies.length > 0) {
@@ -67,10 +75,12 @@ export const GeneratedTopicDashboardView: React.FC<GeneratedTopicDashboardViewPr
     load();
     const unsubOv = onGeneratedDashboardsUpdated(load);
     const unsubSyn = onGeneratedSynergyDashboardsUpdated(load);
+    const unsubTopics = onMdcCoreTopicsUpdated(load);
     return () => {
       mounted = false;
       unsubOv();
       unsubSyn();
+      unsubTopics();
     };
   }, [topicId]);
 
@@ -84,9 +94,9 @@ export const GeneratedTopicDashboardView: React.FC<GeneratedTopicDashboardViewPr
     [publishedSynergies, activeSubTab]
   );
 
-  const topicTitle = record?.topicTitle || publishedSynergies[0]?.domainTitle || 'แดชบอร์ดศูนย์คุณธรรม';
-  const topicColor = record?.topicColor || publishedSynergies[0]?.accentColor || '#0284c7';
-  const topicIcon = record?.topicIcon || 'BarChart3';
+  const topicTitle = topicMeta?.title || record?.topicTitle || publishedSynergies[0]?.domainTitle || 'แดชบอร์ดศูนย์คุณธรรม';
+  const topicColor = topicMeta?.color || record?.topicColor || publishedSynergies[0]?.accentColor || '#0284c7';
+  const topicIcon = topicMeta?.iconName || record?.topicIcon || 'BarChart3';
 
   const submenuItems: MdcSubmenuCardItem[] = useMemo(() => {
     const base: MdcSubmenuCardItem[] = [
