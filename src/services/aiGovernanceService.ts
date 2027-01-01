@@ -8,8 +8,7 @@ export type AiProviderId =
   | 'openai'
   | 'anthropic'
   | 'google_gemini'
-  | 'custom_api_gateway'
-  | 'custom_openai_compatible';
+  | 'custom_api_gateway';
 
 export type ModelTier = 'fast' | 'standard' | 'reasoning';
 

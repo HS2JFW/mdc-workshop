@@ -147,23 +147,6 @@ const PROVIDER_UI_LIST: ProviderUiMeta[] = [
       { id: 'gpt-4o', name: 'gpt-4o', desc: 'โมเดลมาตรฐานผ่าน Gateway' },
       { id: 'claude-sonnet-4-5', name: 'claude-sonnet-4-5', desc: 'โมเดลวิเคราะห์เชิงลึกผ่าน Gateway' }
     ]
-  },
-  {
-    id: 'custom_openai_compatible',
-    title: 'Self-Hosted (vLLM / Ollama)',
-    sub: 'On-Premise 100% / ThaiLLM',
-    defaultBaseUrl: 'http://localhost:11434/v1/chat/completions',
-    keyPlaceholder: 'optional-local-key (เว้นว่างได้สำหรับ Ollama / vLLM ในเครื่อง)',
-    defaults: {
-      fast: 'llama3.2',
-      standard: 'qwen2.5:14b',
-      reasoning: 'deepseek-r1:14b'
-    },
-    popularModels: [
-      { id: 'llama3.2', name: 'Llama 3.2', desc: 'ประมวลผลภายในเครื่องไว' },
-      { id: 'qwen2.5:14b', name: 'Qwen 2.5 14B', desc: 'รองรับภาษาไทยดีเยี่ยม' },
-      { id: 'deepseek-r1:14b', name: 'DeepSeek R1 14B', desc: 'คิดวิเคราะห์เชิงเหตุผลในองค์กร' }
-    ]
   }
 ];
 
@@ -394,7 +377,7 @@ export const AdminAiProviderPanel: React.FC = () => {
   };
 
   const handleTestKeyPool = async () => {
-    const allowNoKey = activeProvider === 'custom_openai_compatible' || activeProvider === 'custom_api_gateway';
+    const allowNoKey = activeProvider === 'custom_api_gateway';
     if (!allowNoKey && activeKeyCount === 0) {
       setKeyPoolTestResult({
         ok: false,
@@ -498,7 +481,7 @@ export const AdminAiProviderPanel: React.FC = () => {
           <Server size={16} color="#2563eb" />
           <span>1. ผู้ให้บริการ AI หลัก (No Vendor Lock-in) และ API Key Pool</span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', marginBottom: '14px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '10px', marginBottom: '14px' }}>
           {PROVIDER_UI_LIST.map((p) => {
             const active = activeProvider === p.id;
             const draftCount = parseApiKeyPool(providerKeyDrafts[p.id] || '').length;
@@ -593,7 +576,7 @@ export const AdminAiProviderPanel: React.FC = () => {
                 ) : (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 9px', borderRadius: '999px', background: '#fffbeb', color: '#b45309', fontSize: '11px', fontWeight: 700, border: '1px solid #fde68a' }}>
                     <AlertTriangle size={11} />
-                    {activeProvider === 'custom_openai_compatible' || activeProvider === 'custom_api_gateway'
+                    {activeProvider === 'custom_api_gateway'
                       ? 'ไม่ระบุ Key (หรือใส่หาก Gateway ต้องใช้)'
                       : 'ยังไม่ได้ระบุ Key'}
                   </span>

@@ -628,7 +628,7 @@ export function createAgenticOrchestrator({
 
     // Check if provider has keys configured; if yes, run true Function-Calling Loop
     const providerCfg = await aiGatewayEngine.getProviderConfig(true);
-    const hasLiveLlm = providerCfg.activeProvider === 'custom_openai_compatible' || (providerCfg._rawKeys && providerCfg._rawKeys.length > 0);
+    const hasLiveLlm = providerCfg.activeProvider === 'custom_api_gateway' || (providerCfg._rawKeys && providerCfg._rawKeys.length > 0);
 
     if (hasLiveLlm) {
       for (let stepIdx = 0; stepIdx < agent.maxSteps; stepIdx++) {

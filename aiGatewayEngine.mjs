@@ -70,20 +70,6 @@ export const PROVIDER_PRESETS = {
       standard: 'gpt-4o',
       reasoning: 'claude-sonnet-4-5'
     }
-  },
-  custom_openai_compatible: {
-    id: 'custom_openai_compatible',
-    label: 'Self-Hosted (vLLM / Ollama)',
-    baseUrl: 'http://localhost:11434/v1/chat/completions',
-    supportsZdrHeader: false,
-    noTrainingPolicyUrl: 'https://synergy.addpay.in.th/#on-premise-privacy',
-    apiKeyPortalUrl: '',
-    keyPlaceholder: 'optional-local-key (เว้นว่างได้สำหรับ Ollama / vLLM ในเครื่อง)',
-    defaultModels: {
-      fast: 'llama3.2',
-      standard: 'qwen2.5:14b',
-      reasoning: 'deepseek-r1:14b'
-    }
   }
 };
 
@@ -1303,7 +1289,7 @@ export function createAiGatewayEngine({
 
     // 3. Resolve keys & endpoint by provider (No Vendor Lock-in)
     const keys = overrideApiKey ? [overrideApiKey] : cfg._rawKeys;
-    const allowNoKey = cfg.activeProvider === 'custom_openai_compatible' || cfg.activeProvider === 'custom_api_gateway';
+    const allowNoKey = cfg.activeProvider === 'custom_api_gateway';
     if (!allowNoKey && keys.length === 0) {
       return {
         ok: false,
@@ -1520,7 +1506,7 @@ export function createAiGatewayEngine({
     const inputKeys = typeof apiKeysPool === 'string' && apiKeysPool.trim() ? parseKeyPool(apiKeysPool) : [];
     const savedKeys = cfg._providerRawKeys?.[providerId] || [];
     const keysToTest = inputKeys.length > 0 ? inputKeys : savedKeys;
-    const allowNoKey = providerId === 'custom_openai_compatible' || providerId === 'custom_api_gateway';
+    const allowNoKey = providerId === 'custom_api_gateway';
 
     if (!allowNoKey && keysToTest.length === 0) {
       return {
