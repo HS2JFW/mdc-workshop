@@ -396,11 +396,11 @@ export const PolicyMoralAnalysisDashboardView: React.FC<PolicyMoralAnalysisDashb
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{ fontSize: '12px', fontWeight: 800, color: '#334155' }}>จำนวนคอลัมน์:</span>
                         <select
-                          value={headerDraft.gridColumns}
+                          value={Math.max(3, Math.min(5, headerDraft.gridColumns || 4))}
                           onChange={(e) =>
                             setHeaderDraft((p) => ({
                               ...p,
-                              gridColumns: Math.max(1, Math.min(6, Number(e.target.value) || 4))
+                              gridColumns: Math.max(3, Math.min(5, Number(e.target.value) || 4))
                             }))
                           }
                           style={{
@@ -414,7 +414,7 @@ export const PolicyMoralAnalysisDashboardView: React.FC<PolicyMoralAnalysisDashb
                             fontFamily: "'Kanit', sans-serif"
                           }}
                         >
-                          {[1, 2, 3, 4, 5, 6].map((n) => (
+                          {[3, 4, 5].map((n) => (
                             <option key={n} value={n}>
                               {n} คอลัมน์
                             </option>
@@ -493,7 +493,7 @@ export const PolicyMoralAnalysisDashboardView: React.FC<PolicyMoralAnalysisDashb
           <div
             className="mdc-baworn-cards-grid"
             data-align={headerConfig.gridAlign || 'center'}
-            style={{ ['--mdc-grid-cols' as string]: String(headerConfig.gridColumns || 4) }}
+            style={{ ['--mdc-grid-cols' as string]: String(Math.max(3, Math.min(5, headerConfig.gridColumns || 4))) }}
           >
             {cards.map((card) => (
               <div

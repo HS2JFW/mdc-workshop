@@ -3473,11 +3473,11 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <span style={{ fontSize: '12px', fontWeight: 800, color: '#334155' }}>จำนวนคอลัมน์ต่อแถว:</span>
               <select
-                value={landingHeaderDraft.gridColumns}
+                value={Math.max(3, Math.min(5, landingHeaderDraft.gridColumns || 4))}
                 onChange={(e) =>
                   setLandingHeaderDraft((prev) => ({
                     ...prev,
-                    gridColumns: Math.max(1, Math.min(6, Number(e.target.value) || 4))
+                    gridColumns: Math.max(3, Math.min(5, Number(e.target.value) || 4))
                   }))
                 }
                 style={{
@@ -3491,7 +3491,7 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                   cursor: 'pointer'
                 }}
               >
-                {[1, 2, 3, 4, 5, 6].map((n) => (
+                {[3, 4, 5].map((n) => (
                   <option key={n} value={n}>
                     {n} คอลัมน์
                   </option>

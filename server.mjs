@@ -5176,7 +5176,7 @@ async function handleApiRequest(req, res, urlObj) {
   const normalizeLandingGridCols = (val) => {
     const n = Math.round(Number(val));
     if (!Number.isFinite(n)) return 4;
-    return Math.max(1, Math.min(6, n));
+    return Math.max(3, Math.min(5, n));
   };
 
   const normalizeLandingGridAlign = (val) => {
