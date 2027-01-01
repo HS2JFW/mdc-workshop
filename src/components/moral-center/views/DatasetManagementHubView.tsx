@@ -9612,7 +9612,7 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                         ข้อมูลของศูนย์คุณธรรม ในเชิงพื้นที่ (ตัวตั้งหลัก)
                       </span>
                       <span style={{ fontSize: '13.5px', fontWeight: 800, color: '#0369a1', background: '#bae6fd', padding: '4px 12px', borderRadius: '9px' }}>
-                        77 จังหวัด / ภูมิภาค • เลือกแล้ว {internalDatasets.length} ชุด
+                        เลือกแล้ว {internalDatasets.length} ชุด
                       </span>
                     </div>
 
