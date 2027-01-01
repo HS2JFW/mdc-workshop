@@ -3,40 +3,277 @@ import crypto from 'node:crypto';
 export const PROVIDER_PRESETS = {
   openrouter: {
     id: 'openrouter',
-    label: 'OpenRouter (Multi-Model Aggregator)',
+    label: 'OpenRouter Multi-Model',
     baseUrl: 'https://openrouter.ai/api/v1/chat/completions',
     supportsZdrHeader: true,
-    noTrainingPolicyUrl: 'https://openrouter.ai/docs/features/privacy-and-logging'
+    noTrainingPolicyUrl: 'https://openrouter.ai/docs/features/privacy-and-logging',
+    apiKeyPortalUrl: 'https://openrouter.ai/keys',
+    keyPlaceholder: 'sk-or-v1-xxxxxxxxxxxxxxxx...\nsk-or-v1-yyyyyyyyyyyyyyyy...',
+    defaultModels: {
+      fast: 'google/gemini-2.0-flash-001',
+      standard: 'openai/gpt-4o-mini',
+      reasoning: 'anthropic/claude-3.5-sonnet'
+    }
   },
   openai: {
     id: 'openai',
-    label: 'OpenAI API Direct (Zero-Training API Terms)',
+    label: 'OpenAI API Direct',
     baseUrl: 'https://api.openai.com/v1/chat/completions',
     supportsZdrHeader: false,
-    noTrainingPolicyUrl: 'https://openai.com/enterprise-privacy/'
+    noTrainingPolicyUrl: 'https://openai.com/enterprise-privacy/',
+    apiKeyPortalUrl: 'https://platform.openai.com/api-keys',
+    keyPlaceholder: 'sk-proj-xxxxxxxxxxxxxxxx...\nsk-proj-yyyyyyyyyyyyyyyy...',
+    defaultModels: {
+      fast: 'gpt-4o-mini',
+      standard: 'gpt-4o',
+      reasoning: 'o3-mini'
+    }
   },
-  azure_openai: {
-    id: 'azure_openai',
-    label: 'Microsoft Azure OpenAI Service',
-    baseUrl: '',
+  anthropic: {
+    id: 'anthropic',
+    label: 'Claude AI (Anthropic Direct)',
+    baseUrl: 'https://api.anthropic.com/v1/messages',
     supportsZdrHeader: false,
-    noTrainingPolicyUrl: 'https://learn.microsoft.com/en-us/legal/cognitive-services/openai/data-privacy'
+    noTrainingPolicyUrl: 'https://www.anthropic.com/legal/privacy',
+    apiKeyPortalUrl: 'https://console.anthropic.com/settings/keys',
+    keyPlaceholder: 'sk-ant-api03-xxxxxxxxxxxxxxxx...\nsk-ant-api03-yyyyyyyyyyyyyyyy...',
+    defaultModels: {
+      fast: 'claude-haiku-4-5',
+      standard: 'claude-sonnet-4-5',
+      reasoning: 'claude-opus-4-1'
+    }
   },
   google_gemini: {
     id: 'google_gemini',
-    label: 'Google Gemini API (Paid Tier Zero-Training)',
+    label: 'Google Gemini API',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     supportsZdrHeader: false,
-    noTrainingPolicyUrl: 'https://ai.google.dev/gemini-api/terms'
+    noTrainingPolicyUrl: 'https://ai.google.dev/gemini-api/terms',
+    apiKeyPortalUrl: 'https://aistudio.google.com/apikey',
+    keyPlaceholder: 'AIzaSyxxxxxxxxxxxxxxxx...\nAIzaSyyyyyyyyyyyyyyyyy...',
+    defaultModels: {
+      fast: 'gemini-2.0-flash',
+      standard: 'gemini-2.5-flash',
+      reasoning: 'gemini-2.5-pro'
+    }
+  },
+  custom_api_gateway: {
+    id: 'custom_api_gateway',
+    label: 'API Gateway (กำหนดเอง / องค์กร)',
+    baseUrl: 'https://llm.addpay.in.th/v1',
+    supportsZdrHeader: false,
+    noTrainingPolicyUrl: '',
+    apiKeyPortalUrl: '',
+    keyPlaceholder: 'sk-xxxxxxxxxxxxxxxx...\nsk-yyyyyyyyyyyyyyyy...',
+    defaultModels: {
+      fast: 'gpt-4o-mini',
+      standard: 'gpt-4o',
+      reasoning: 'claude-sonnet-4-5'
+    }
   },
   custom_openai_compatible: {
     id: 'custom_openai_compatible',
-    label: 'Self-Hosted / On-Premise OpenAI-Compatible (vLLM / Ollama / ThaiLLM)',
+    label: 'Self-Hosted (vLLM / Ollama)',
     baseUrl: 'http://localhost:11434/v1/chat/completions',
     supportsZdrHeader: false,
-    noTrainingPolicyUrl: 'https://synergy.addpay.in.th/#on-premise-privacy'
+    noTrainingPolicyUrl: 'https://synergy.addpay.in.th/#on-premise-privacy',
+    apiKeyPortalUrl: '',
+    keyPlaceholder: 'optional-local-key (เว้นว่างได้สำหรับ Ollama / vLLM ในเครื่อง)',
+    defaultModels: {
+      fast: 'llama3.2',
+      standard: 'qwen2.5:14b',
+      reasoning: 'deepseek-r1:14b'
+    }
   }
 };
+
+const PROVIDER_IDS = Object.keys(PROVIDER_PRESETS);
+
+export function resolveChatEndpoint(providerId, rawBaseUrl = '') {
+  const preset = PROVIDER_PRESETS[providerId] || PROVIDER_PRESETS.openrouter;
+  let u = String(rawBaseUrl || '').trim() || preset.baseUrl;
+  if (!u) return preset.baseUrl;
+  u = u.replace(/\/+$/, '');
+  if (providerId === 'anthropic') {
+    if (u.endsWith('/messages')) return u;
+    if (u.endsWith('/v1')) return `${u}/messages`;
+    return `${u}/v1/messages`;
+  }
+  if (u.endsWith('/chat/completions')) return u;
+  if (u.endsWith('/v1') || u.endsWith('/openai') || u.endsWith('/v1beta/openai')) {
+    return `${u}/chat/completions`;
+  }
+  return u;
+}
+
+function normalizeAnthropicMessages(messages = []) {
+  const systemParts = [];
+  const out = [];
+  for (const m of Array.isArray(messages) ? messages : []) {
+    const role = String(m?.role || 'user').toLowerCase();
+    const content =
+      typeof m?.content === 'string'
+        ? m.content
+        : Array.isArray(m?.content)
+          ? m.content.map((part) => (typeof part === 'string' ? part : part?.text || '')).join('\n')
+          : String(m?.content ?? '');
+    if (role === 'system') {
+      if (content.trim()) systemParts.push(content.trim());
+    } else if (role === 'assistant') {
+      out.push({ role: 'assistant', content: content || ' ' });
+    } else {
+      out.push({ role: 'user', content: content || ' ' });
+    }
+  }
+  if (out.length === 0) {
+    out.push({ role: 'user', content: 'ping' });
+  }
+  return { system: systemParts.join('\n\n'), messages: out };
+}
+
+function normalizeAnthropicResponseToOpenAi(raw = {}, fallbackModel = '') {
+  const contentBlocks = Array.isArray(raw?.content) ? raw.content : [];
+  const text = contentBlocks
+    .filter((b) => !b?.type || b.type === 'text')
+    .map((b) => b?.text || '')
+    .join('');
+  const pt = Number(raw?.usage?.input_tokens || 0);
+  const ct = Number(raw?.usage?.output_tokens || 0);
+  return {
+    id: raw?.id || `msg_${Date.now()}`,
+    object: 'chat.completion',
+    model: raw?.model || fallbackModel,
+    choices: [
+      {
+        index: 0,
+        message: { role: 'assistant', content: text },
+        finish_reason: raw?.stop_reason === 'max_tokens' ? 'length' : 'stop'
+      }
+    ],
+    usage: {
+      prompt_tokens: pt,
+      completion_tokens: ct,
+      total_tokens: pt + ct
+    }
+  };
+}
+
+async function callProviderHttp({
+  providerId,
+  endpointUrl,
+  apiKey,
+  model,
+  messages,
+  temperature = 0.2,
+  maxTokens = 1800,
+  timeoutMs = 45000,
+  plugins = undefined,
+  responseFormat = undefined,
+  tools = undefined,
+  toolChoice = undefined,
+  feature = 'MDC AI Gateway',
+  enforceNoTraining = true,
+  zdrEnabled = true
+}) {
+  const safeTimeout = Math.max(8000, Math.min(120000, Number(timeoutMs) || 45000));
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), safeTimeout);
+
+  try {
+    if (providerId === 'anthropic') {
+      const headers = {
+        'Content-Type': 'application/json',
+        'anthropic-version': '2023-06-01'
+      };
+      if (apiKey) headers['x-api-key'] = apiKey;
+
+      const norm = normalizeAnthropicMessages(messages);
+      const bodyObj = {
+        model,
+        max_tokens: Math.max(1, Number(maxTokens) || 1024),
+        temperature,
+        messages: norm.messages
+      };
+      if (norm.system) bodyObj.system = norm.system;
+
+      const resp = await fetch(endpointUrl, {
+        method: 'POST',
+        signal: controller.signal,
+        headers,
+        body: JSON.stringify(bodyObj)
+      });
+      clearTimeout(timeoutId);
+      if (!resp.ok) {
+        const errText = await resp.text().catch(() => '');
+        return { ok: false, status: resp.status, error: errText.slice(0, 400) || `HTTP ${resp.status}` };
+      }
+      const rawJson = await resp.json();
+      return {
+        ok: true,
+        status: 200,
+        data: normalizeAnthropicResponseToOpenAi(rawJson, model)
+      };
+    }
+
+    const headers = { 'Content-Type': 'application/json' };
+    if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+    if (providerId === 'openrouter') {
+      headers['HTTP-Referer'] = 'https://synergy.addpay.in.th';
+      headers['X-Title'] = feature;
+    }
+
+    const payload = {
+      model,
+      messages,
+      temperature,
+      max_tokens: maxTokens
+    };
+    if (responseFormat) payload.response_format = responseFormat;
+    if (Array.isArray(tools) && tools.length > 0) {
+      payload.tools = tools;
+      if (toolChoice) payload.tool_choice = toolChoice;
+    }
+    if (providerId === 'openrouter' && Array.isArray(plugins) && plugins.length > 0) {
+      payload.plugins = plugins;
+    }
+    if (providerId === 'openrouter' && enforceNoTraining) {
+      payload.provider = {
+        data_collection: 'deny',
+        ...(zdrEnabled ? { zdr: true } : {})
+      };
+    }
+
+    let resp = await fetch(endpointUrl, {
+      method: 'POST',
+      signal: controller.signal,
+      headers,
+      body: JSON.stringify(payload)
+    });
+
+    // If ZDR strict routing had no matching endpoint on OpenRouter, retry once without zdr=true while KEEPING data_collection='deny'
+    if (!resp.ok && providerId === 'openrouter' && resp.status === 404 && payload.provider?.zdr) {
+      payload.provider = { data_collection: 'deny' };
+      resp = await fetch(endpointUrl, {
+        method: 'POST',
+        signal: controller.signal,
+        headers,
+        body: JSON.stringify(payload)
+      });
+    }
+
+    clearTimeout(timeoutId);
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      return { ok: false, status: resp.status, error: errText.slice(0, 400) || `HTTP ${resp.status}` };
+    }
+    const data = await resp.json();
+    return { ok: true, status: 200, data };
+  } catch (err) {
+    clearTimeout(timeoutId);
+    const msg = err?.name === 'AbortError' ? `Timeout (${Math.round(safeTimeout / 1000)}s)` : String(err?.message || err);
+    return { ok: false, status: 504, error: msg };
+  }
+}
 
 export const AI_GOVERNANCE_DDL_PG = `
   CREATE TABLE IF NOT EXISTS ai_provider_config (
@@ -44,6 +281,8 @@ export const AI_GOVERNANCE_DDL_PG = `
     active_provider TEXT NOT NULL DEFAULT 'openrouter',
     base_url TEXT DEFAULT 'https://openrouter.ai/api/v1/chat/completions',
     api_keys_pool TEXT DEFAULT '',
+    provider_keys_json TEXT DEFAULT '{}',
+    provider_urls_json TEXT DEFAULT '{}',
     azure_deployment TEXT DEFAULT '',
     azure_api_version TEXT DEFAULT '2024-08-01-preview',
     fast_model TEXT NOT NULL DEFAULT 'google/gemini-2.0-flash-001',
@@ -331,28 +570,88 @@ export function createAiGatewayEngine({
       } catch {}
     }
 
-    const keys = parseKeyPool(keyPoolRaw);
+    const rawProvider = String(row?.active_provider || 'openrouter');
+    const activeProvider = PROVIDER_PRESETS[rawProvider] ? rawProvider : 'openrouter';
+
+    let storedKeysMap = {};
+    let storedUrlsMap = {};
+    try {
+      if (row?.provider_keys_json) {
+        const parsed = JSON.parse(row.provider_keys_json);
+        if (parsed && typeof parsed === 'object') storedKeysMap = parsed;
+      }
+    } catch {}
+    try {
+      if (row?.provider_urls_json) {
+        const parsed = JSON.parse(row.provider_urls_json);
+        if (parsed && typeof parsed === 'object') storedUrlsMap = parsed;
+      }
+    } catch {}
+
+    // Fallback to legacy api_keys_pool / pilot_ai_config for openrouter / active provider
+    let legacyKeyPoolRaw = row?.api_keys_pool || '';
+    if (!legacyKeyPoolRaw.trim()) {
+      try {
+        const legacy = await dbQueryOne(
+          "SELECT api_key, model FROM pilot_ai_config WHERE id = 'default' LIMIT 1",
+          [],
+          "SELECT api_key, model FROM pilot_ai_config WHERE id = 'default' LIMIT 1",
+          []
+        );
+        if (legacy?.api_key) legacyKeyPoolRaw = String(legacy.api_key);
+      } catch {}
+    }
+
+    const providerRawKeys = {};
+    const providerKeyPools = {};
+    const providerBaseUrls = {};
+
+    for (const pid of PROVIDER_IDS) {
+      const preset = PROVIDER_PRESETS[pid];
+      let rawForPid = typeof storedKeysMap[pid] === 'string' ? storedKeysMap[pid] : '';
+      if (!rawForPid.trim() && pid === activeProvider && legacyKeyPoolRaw.trim()) {
+        rawForPid = legacyKeyPoolRaw;
+      } else if (!rawForPid.trim() && pid === 'openrouter' && row?.active_provider !== 'azure_openai' && legacyKeyPoolRaw.trim() && !storedKeysMap.openrouter) {
+        rawForPid = legacyKeyPoolRaw;
+      }
+      const list = parseKeyPool(rawForPid);
+      providerRawKeys[pid] = list;
+      providerKeyPools[pid] = {
+        keyCount: list.length,
+        maskedKeys: list.map((k, idx) => ({ slot: idx + 1, masked: maskKey(k) }))
+      };
+      const savedUrl = typeof storedUrlsMap[pid] === 'string' ? storedUrlsMap[pid].trim() : '';
+      providerBaseUrls[pid] =
+        savedUrl || (pid === activeProvider && row?.base_url ? String(row.base_url).trim() : '') || preset.baseUrl;
+    }
+
+    const keys = providerRawKeys[activeProvider] || [];
+    const activeBaseUrl = providerBaseUrls[activeProvider] || PROVIDER_PRESETS[activeProvider].baseUrl;
+
     const out = {
       id: 'default',
-      activeProvider: row?.active_provider || 'openrouter',
-      baseUrl: row?.base_url || PROVIDER_PRESETS.openrouter.baseUrl,
+      activeProvider,
+      baseUrl: activeBaseUrl,
       azureDeployment: row?.azure_deployment || '',
       azureApiVersion: row?.azure_api_version || '2024-08-01-preview',
-      fastModel: row?.fast_model || 'google/gemini-2.0-flash-001',
-      standardModel: row?.standard_model || 'openai/gpt-4o-mini',
-      reasoningModel: row?.reasoning_model || 'anthropic/claude-3.5-sonnet',
+      fastModel: row?.fast_model || PROVIDER_PRESETS[activeProvider].defaultModels.fast,
+      standardModel: row?.standard_model || PROVIDER_PRESETS[activeProvider].defaultModels.standard,
+      reasoningModel: row?.reasoning_model || PROVIDER_PRESETS[activeProvider].defaultModels.reasoning,
       enforceNoTraining: Boolean(row?.enforce_no_training ?? 1),
       zdrEnabled: Boolean(row?.zdr_enabled ?? 1),
       cacheEnabled: Boolean(row?.cache_enabled ?? 1),
       cacheTtlSeconds: Number(row?.cache_ttl_seconds ?? 3600),
       keyCount: keys.length,
       maskedKeys: keys.map((k, idx) => ({ slot: idx + 1, masked: maskKey(k) })),
+      providerKeyPools,
+      providerBaseUrls,
       updatedBy: row?.updated_by || 'system',
       updatedAt: row?.updated_at || '',
       presets: PROVIDER_PRESETS
     };
     if (includeRawKeys) {
       out._rawKeys = keys;
+      out._providerRawKeys = providerRawKeys;
     }
     return out;
   }
@@ -367,11 +666,38 @@ export function createAiGatewayEngine({
     const baseUrl =
       typeof body.baseUrl === 'string' && body.baseUrl.trim()
         ? body.baseUrl.trim()
-        : preset.baseUrl || current.baseUrl;
-    const apiKeysPool =
-      typeof body.apiKeysPool === 'string' && body.apiKeysPool.trim()
-        ? body.apiKeysPool.trim()
-        : current._rawKeys.join('\n');
+        : (current.providerBaseUrls?.[activeProvider] || preset.baseUrl);
+
+    const nextKeysMap = {};
+    const nextUrlsMap = {};
+    for (const pid of PROVIDER_IDS) {
+      nextKeysMap[pid] = (current._providerRawKeys?.[pid] || []).join('\n');
+      nextUrlsMap[pid] = current.providerBaseUrls?.[pid] || PROVIDER_PRESETS[pid].baseUrl;
+    }
+
+    if (body.providerKeysPools && typeof body.providerKeysPools === 'object') {
+      for (const pid of PROVIDER_IDS) {
+        const val = body.providerKeysPools[pid];
+        if (typeof val === 'string' && val.trim()) {
+          nextKeysMap[pid] = parseKeyPool(val).join('\n');
+        }
+      }
+    }
+    if (typeof body.apiKeysPool === 'string' && body.apiKeysPool.trim()) {
+      nextKeysMap[activeProvider] = parseKeyPool(body.apiKeysPool).join('\n');
+    }
+
+    if (body.providerBaseUrls && typeof body.providerBaseUrls === 'object') {
+      for (const pid of PROVIDER_IDS) {
+        const u = body.providerBaseUrls[pid];
+        if (typeof u === 'string' && u.trim()) {
+          nextUrlsMap[pid] = u.trim();
+        }
+      }
+    }
+    nextUrlsMap[activeProvider] = baseUrl;
+
+    const activePoolStr = nextKeysMap[activeProvider] || '';
     const fastModel = String(body.fastModel || current.fastModel).trim();
     const standardModel = String(body.standardModel || current.standardModel).trim();
     const reasoningModel = String(body.reasoningModel || current.reasoningModel).trim();
@@ -382,16 +708,22 @@ export function createAiGatewayEngine({
     const cacheEnabled = body.cacheEnabled !== undefined ? (body.cacheEnabled ? 1 : 0) : (current.cacheEnabled ? 1 : 0);
     const cacheTtlSeconds = Math.max(60, Math.min(86400 * 7, Number(body.cacheTtlSeconds ?? current.cacheTtlSeconds) || 3600));
 
+    const providerKeysJson = JSON.stringify(nextKeysMap);
+    const providerUrlsJson = JSON.stringify(nextUrlsMap);
+
     await dbExec(
       `INSERT INTO ai_provider_config
-        (id, active_provider, base_url, api_keys_pool, azure_deployment, azure_api_version,
+        (id, active_provider, base_url, api_keys_pool, provider_keys_json, provider_urls_json,
+         azure_deployment, azure_api_version,
          fast_model, standard_model, reasoning_model, enforce_no_training, zdr_enabled,
          cache_enabled, cache_ttl_seconds, updated_by, updated_at)
-       VALUES ('default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       VALUES ('default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        ON CONFLICT (id) DO UPDATE SET
          active_provider = EXCLUDED.active_provider,
          base_url = EXCLUDED.base_url,
          api_keys_pool = EXCLUDED.api_keys_pool,
+         provider_keys_json = EXCLUDED.provider_keys_json,
+         provider_urls_json = EXCLUDED.provider_urls_json,
          azure_deployment = EXCLUDED.azure_deployment,
          azure_api_version = EXCLUDED.azure_api_version,
          fast_model = EXCLUDED.fast_model,
@@ -404,19 +736,23 @@ export function createAiGatewayEngine({
          updated_by = EXCLUDED.updated_by,
          updated_at = EXCLUDED.updated_at`,
       [
-        activeProvider, baseUrl, apiKeysPool, azureDeployment, azureApiVersion,
+        activeProvider, baseUrl, activePoolStr, providerKeysJson, providerUrlsJson,
+        azureDeployment, azureApiVersion,
         fastModel, standardModel, reasoningModel, enforceNoTraining, zdrEnabled,
         cacheEnabled, cacheTtlSeconds, actorId, now
       ],
       `INSERT INTO ai_provider_config
-        (id, active_provider, base_url, api_keys_pool, azure_deployment, azure_api_version,
+        (id, active_provider, base_url, api_keys_pool, provider_keys_json, provider_urls_json,
+         azure_deployment, azure_api_version,
          fast_model, standard_model, reasoning_model, enforce_no_training, zdr_enabled,
          cache_enabled, cache_ttl_seconds, updated_by, updated_at)
-       VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          active_provider = excluded.active_provider,
          base_url = excluded.base_url,
          api_keys_pool = excluded.api_keys_pool,
+         provider_keys_json = excluded.provider_keys_json,
+         provider_urls_json = excluded.provider_urls_json,
          azure_deployment = excluded.azure_deployment,
          azure_api_version = excluded.azure_api_version,
          fast_model = excluded.fast_model,
@@ -429,26 +765,28 @@ export function createAiGatewayEngine({
          updated_by = excluded.updated_by,
          updated_at = excluded.updated_at`,
       [
-        activeProvider, baseUrl, apiKeysPool, azureDeployment, azureApiVersion,
+        activeProvider, baseUrl, activePoolStr, providerKeysJson, providerUrlsJson,
+        azureDeployment, azureApiVersion,
         fastModel, standardModel, reasoningModel, enforceNoTraining, zdrEnabled,
         cacheEnabled, cacheTtlSeconds, actorId, now
       ]
     );
 
+    const activeCount = parseKeyPool(activePoolStr).length;
     platformLogEngine?.enqueue({
       category: 'audit',
       level: 'INFO',
       action: 'AI_PROVIDER_CONFIG_UPDATED',
-      message: `อัปเดตการตั้งค่า AI Provider → ${activeProvider} (Fast: ${fastModel}, Std: ${standardModel}, Reasoning: ${reasoningModel}, No-Training: ${Boolean(enforceNoTraining)})`,
+      message: `อัปเดตการตั้งค่า AI Provider → ${activeProvider} (Pool: ${activeCount} keys, Fast: ${fastModel}, Std: ${standardModel}, Reasoning: ${reasoningModel}, No-Training: ${Boolean(enforceNoTraining)})`,
       actor_id: actorId,
       actor_role: 'admin',
-      metadata: { activeProvider, fastModel, standardModel, reasoningModel, enforceNoTraining: Boolean(enforceNoTraining), zdrEnabled: Boolean(zdrEnabled), cacheEnabled: Boolean(cacheEnabled) }
+      metadata: { activeProvider, activeKeyCount: activeCount, fastModel, standardModel, reasoningModel, enforceNoTraining: Boolean(enforceNoTraining), zdrEnabled: Boolean(zdrEnabled), cacheEnabled: Boolean(cacheEnabled) }
     });
 
     if (typeof onSyncLegacyAiConfig === 'function' && !body._skipLegacySync) {
       try {
         await onSyncLegacyAiConfig({
-          apiKey: apiKeysPool,
+          ...(activeProvider === 'openrouter' ? { apiKey: activePoolStr } : {}),
           model: standardModel,
           systemPrompt: typeof body.systemPrompt === 'string' ? body.systemPrompt : undefined,
           generatorPrompt: typeof body.generatorPrompt === 'string' ? body.generatorPrompt : undefined
@@ -965,7 +1303,8 @@ export function createAiGatewayEngine({
 
     // 3. Resolve keys & endpoint by provider (No Vendor Lock-in)
     const keys = overrideApiKey ? [overrideApiKey] : cfg._rawKeys;
-    if (cfg.activeProvider !== 'custom_openai_compatible' && keys.length === 0) {
+    const allowNoKey = cfg.activeProvider === 'custom_openai_compatible' || cfg.activeProvider === 'custom_api_gateway';
+    if (!allowNoKey && keys.length === 0) {
       return {
         ok: false,
         status: 400,
@@ -973,195 +1312,111 @@ export function createAiGatewayEngine({
       };
     }
 
-    let endpointUrl = cfg.baseUrl;
-    if (cfg.activeProvider === 'azure_openai') {
-      const cleanBase = cfg.baseUrl.replace(/\/+$/, '');
-      endpointUrl = `${cleanBase}/openai/deployments/${encodeURIComponent(cfg.azureDeployment || resolvedModel)}/chat/completions?api-version=${encodeURIComponent(cfg.azureApiVersion || '2024-08-01-preview')}`;
-    }
-
-    const attemptsMax = Math.max(1, Math.min(keys.length || 1, 3));
+    const endpointUrl = resolveChatEndpoint(cfg.activeProvider, cfg.baseUrl);
+    const attemptsMax = Math.max(1, Math.min(keys.length || 1, 6));
     let lastError = 'AI Provider call failed';
     let lastStatus = 502;
 
     for (let attempt = 1; attempt <= attemptsMax; attempt++) {
       const keyIdx = keys.length > 0 ? (keyRotationIdx++ % keys.length) : -1;
       const activeKey = keyIdx >= 0 ? keys[keyIdx] : '';
-      const keySlot = keyIdx >= 0 ? `Slot #${keyIdx + 1} (${maskKey(activeKey)})` : 'On-Premise (No Key)';
+      const keySlot = keyIdx >= 0 ? `Slot #${keyIdx + 1} (${maskKey(activeKey)})` : 'No Key (Gateway/Local)';
 
-      const headers = { 'Content-Type': 'application/json' };
-      if (cfg.activeProvider === 'azure_openai') {
-        headers['api-key'] = activeKey;
-      } else if (activeKey) {
-        headers['Authorization'] = `Bearer ${activeKey}`;
-      }
-      if (cfg.activeProvider === 'openrouter') {
-        headers['HTTP-Referer'] = 'https://synergy.addpay.in.th';
-        headers['X-Title'] = feature;
-      }
-
-      const payload = {
+      const callRes = await callProviderHttp({
+        providerId: cfg.activeProvider,
+        endpointUrl,
+        apiKey: activeKey,
         model: resolvedModel,
         messages,
         temperature,
-        max_tokens: maxTokens
-      };
-      if (responseFormat) payload.response_format = responseFormat;
-      if (Array.isArray(tools) && tools.length > 0) {
-        payload.tools = tools;
-        if (toolChoice) payload.tool_choice = toolChoice;
-      }
-      if (cfg.activeProvider === 'openrouter' && Array.isArray(plugins) && plugins.length > 0) {
-        payload.plugins = plugins;
-      }
-      // Enforce Zero-Data-Retention / No-Training on OpenRouter
-      if (cfg.activeProvider === 'openrouter' && cfg.enforceNoTraining) {
-        payload.provider = {
-          data_collection: 'deny',
-          ...(cfg.zdrEnabled ? { zdr: true } : {})
-        };
-      }
+        maxTokens,
+        timeoutMs,
+        plugins,
+        responseFormat,
+        tools,
+        toolChoice,
+        feature,
+        enforceNoTraining: cfg.enforceNoTraining,
+        zdrEnabled: cfg.zdrEnabled
+      });
+      const durationMs = Date.now() - startMs;
 
-      const safeTimeout = Math.max(10000, Math.min(120000, Number(timeoutMs) || 45000));
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), safeTimeout);
-      try {
-        const resp = await fetch(endpointUrl, {
-          method: 'POST',
-          signal: controller.signal,
-          headers,
-          body: JSON.stringify(payload)
-        });
-        clearTimeout(timeoutId);
-        const durationMs = Date.now() - startMs;
-
-        if (resp.status === 429) {
-          lastStatus = 429;
-          lastError = `HTTP 429 Rate Limit on ${keySlot}`;
-          platformLogEngine?.enqueue({
-            trace_id: traceId || undefined,
-            category: 'ai',
-            level: 'WARN',
-            action: 'AI_GATEWAY_429_FAILOVER',
-            message: `${cfg.activeProvider} ${keySlot} ชน Rate Limit (HTTP 429) — กำลังสลับคีย์ (Attempt ${attempt}/${attemptsMax})`,
-            actor_id: actorId,
-            actor_role: actorRole,
-            ai_model: resolvedModel,
-            ai_key_slot: keySlot,
-            ai_attempts: attempt,
-            ai_status: '429_rate_limit',
-            status_code: 429,
-            duration_ms: durationMs,
-            metadata: { provider: cfg.activeProvider, feature, agent_id: agentId, no_training_enforced: cfg.enforceNoTraining }
-          });
-          continue;
-        }
-
-        if (!resp.ok) {
-          const errText = await resp.text().catch(() => '');
-          lastStatus = resp.status;
-          lastError = errText.slice(0, 400) || `HTTP ${resp.status}`;
-          // If ZDR strict routing had no matching endpoint on OpenRouter, retry once without zdr=true while KEEPING data_collection='deny'
-          if (cfg.activeProvider === 'openrouter' && resp.status === 404 && payload.provider?.zdr) {
-            payload.provider = { data_collection: 'deny' };
-            const retryResp = await fetch(endpointUrl, {
-              method: 'POST',
-              headers,
-              body: JSON.stringify(payload)
-            });
-            if (retryResp.ok) {
-              const retryData = await retryResp.json();
-              const pt = Number(retryData?.usage?.prompt_tokens || 0);
-              const ct = Number(retryData?.usage?.completion_tokens || 0);
-              checkAndRecordUserRateLimit(actorId, budget, pt + ct);
-              if (canCache) await storeCache(cacheKey, cfg.activeProvider, resolvedModel, retryData, pt, ct, cfg.cacheTtlSeconds);
-              platformLogEngine?.enqueue({
-                trace_id: traceId || undefined,
-                category: 'ai',
-                level: 'INFO',
-                action: 'AI_GATEWAY_COMPLETION',
-                message: `${feature} สำเร็จผ่าน ${cfg.activeProvider} (${resolvedModel} • ${Date.now() - startMs}ms • ${pt}+${ct} tokens • No-Training: ON)`,
-                actor_id: actorId,
-                actor_role: actorRole,
-                ai_model: resolvedModel,
-                ai_key_slot: keySlot,
-                ai_attempts: attempt,
-                ai_prompt_tokens: pt,
-                ai_completion_tokens: ct,
-                ai_status: 'success',
-                status_code: 200,
-                duration_ms: Date.now() - startMs,
-                metadata: { provider: cfg.activeProvider, feature, agent_id: agentId, no_training_enforced: true, cache_hit: false }
-              });
-              void evaluateAndFireQuotaAlerts().catch(() => {});
-              return {
-                ok: true,
-                status: 200,
-                provider: cfg.activeProvider,
-                model: resolvedModel,
-                cacheHit: false,
-                noTrainingEnforced: true,
-                durationMs: Date.now() - startMs,
-                usage: { prompt_tokens: pt, completion_tokens: ct, total_tokens: pt + ct },
-                data: retryData
-              };
-            }
-          }
-          continue;
-        }
-
-        const data = await resp.json();
-        const pt = Number(data?.usage?.prompt_tokens || 0);
-        const ct = Number(data?.usage?.completion_tokens || 0);
-        checkAndRecordUserRateLimit(actorId, budget, pt + ct);
-
-        if (canCache) {
-          await storeCache(cacheKey, cfg.activeProvider, resolvedModel, data, pt, ct, cfg.cacheTtlSeconds);
-        }
-
+      if (callRes.status === 429) {
+        lastStatus = 429;
+        lastError = `HTTP 429 Rate Limit on ${keySlot}`;
         platformLogEngine?.enqueue({
           trace_id: traceId || undefined,
           category: 'ai',
-          level: 'INFO',
-          action: 'AI_GATEWAY_COMPLETION',
-          message: `${feature} สำเร็จผ่าน ${cfg.activeProvider} (${resolvedModel} • ${durationMs}ms • ${pt}+${ct} tokens • No-Training: ${cfg.enforceNoTraining ? 'ON' : 'OFF'})`,
+          level: 'WARN',
+          action: 'AI_GATEWAY_429_FAILOVER',
+          message: `${cfg.activeProvider} ${keySlot} ชน Rate Limit (HTTP 429) — กำลังสลับคีย์ (Attempt ${attempt}/${attemptsMax})`,
           actor_id: actorId,
           actor_role: actorRole,
           ai_model: resolvedModel,
           ai_key_slot: keySlot,
           ai_attempts: attempt,
-          ai_prompt_tokens: pt,
-          ai_completion_tokens: ct,
-          ai_status: 'success',
-          status_code: 200,
+          ai_status: '429_rate_limit',
+          status_code: 429,
           duration_ms: durationMs,
-          metadata: {
-            provider: cfg.activeProvider,
-            feature,
-            agent_id: agentId,
-            no_training_enforced: cfg.enforceNoTraining,
-            zdr_enabled: cfg.zdrEnabled,
-            cache_hit: false
-          }
+          metadata: { provider: cfg.activeProvider, feature, agent_id: agentId, no_training_enforced: cfg.enforceNoTraining }
         });
-
-        void evaluateAndFireQuotaAlerts().catch(() => {});
-
-        return {
-          ok: true,
-          status: 200,
-          provider: cfg.activeProvider,
-          model: resolvedModel,
-          cacheHit: false,
-          noTrainingEnforced: cfg.enforceNoTraining,
-          durationMs,
-          usage: { prompt_tokens: pt, completion_tokens: ct, total_tokens: pt + ct },
-          data
-        };
-      } catch (err) {
-        clearTimeout(timeoutId);
-        lastStatus = 504;
-        lastError = String(err?.message || err);
+        continue;
       }
+
+      if (!callRes.ok) {
+        lastStatus = callRes.status || 502;
+        lastError = callRes.error || `HTTP ${lastStatus}`;
+        continue;
+      }
+
+      const data = callRes.data;
+      const pt = Number(data?.usage?.prompt_tokens || 0);
+      const ct = Number(data?.usage?.completion_tokens || 0);
+      checkAndRecordUserRateLimit(actorId, budget, pt + ct);
+
+      if (canCache) {
+        await storeCache(cacheKey, cfg.activeProvider, resolvedModel, data, pt, ct, cfg.cacheTtlSeconds);
+      }
+
+      platformLogEngine?.enqueue({
+        trace_id: traceId || undefined,
+        category: 'ai',
+        level: 'INFO',
+        action: 'AI_GATEWAY_COMPLETION',
+        message: `${feature} สำเร็จผ่าน ${cfg.activeProvider} (${resolvedModel} • ${durationMs}ms • ${pt}+${ct} tokens • No-Training: ${cfg.enforceNoTraining ? 'ON' : 'OFF'})`,
+        actor_id: actorId,
+        actor_role: actorRole,
+        ai_model: resolvedModel,
+        ai_key_slot: keySlot,
+        ai_attempts: attempt,
+        ai_prompt_tokens: pt,
+        ai_completion_tokens: ct,
+        ai_status: 'success',
+        status_code: 200,
+        duration_ms: durationMs,
+        metadata: {
+          provider: cfg.activeProvider,
+          feature,
+          agent_id: agentId,
+          no_training_enforced: cfg.enforceNoTraining,
+          zdr_enabled: cfg.zdrEnabled,
+          cache_hit: false
+        }
+      });
+
+      void evaluateAndFireQuotaAlerts().catch(() => {});
+
+      return {
+        ok: true,
+        status: 200,
+        provider: cfg.activeProvider,
+        model: resolvedModel,
+        cacheHit: false,
+        noTrainingEnforced: cfg.enforceNoTraining,
+        durationMs,
+        usage: { prompt_tokens: pt, completion_tokens: ct, total_tokens: pt + ct },
+        data
+      };
     }
 
     platformLogEngine?.enqueue({
@@ -1237,6 +1492,107 @@ export function createAiGatewayEngine({
         `จากการติดตามอัตราการใช้งานจริง (Burn-Rate Monitoring) ณ วันที่ ${todayTh} พบว่ามีการใช้งานสะสมแล้วจำนวน ${summary.usage.usedTokens.toLocaleString()} โทเคน (คิดเป็นร้อยละ ${summary.usage.usagePct}) อัตราเฉลี่ย ${summary.usage.dailyBurnRate.toLocaleString()} โทเคน/วัน และพยากรณ์ปริมาณการใช้งานสิ้นเดือนที่ ${summary.usage.projectedMonthEndTokens.toLocaleString()} โทเคน`,
         `ผู้รับจ้างจึงขอเรียนชี้แจงล่วงหน้าไม่น้อยกว่า 15 วัน พร้อมเสนอแนวทางบริหารจัดการร่วมกัน ได้แก่ (1) ปรับจัดลำดับความสำคัญงานวิเคราะห์นโยบายเร่งด่วน (2) เพิ่มสัดส่วนการใช้ Fast Model และระบบ Caching สำหรับคำขอซ้ำ และ (3) พิจารณาปรับสมมติฐานโควตาให้สอดคล้องกับปริมาณผู้ใช้งานจริง`
       ]
+    };
+  }
+
+  async function testKeyPool({
+    provider = '',
+    baseUrl = '',
+    apiKeysPool = '',
+    model = '',
+    modelTier = 'standard',
+    actorId = 'admin',
+    actorRole = 'admin'
+  } = {}) {
+    const cfg = await getProviderConfig(true);
+    const providerId = PROVIDER_PRESETS[provider] ? provider : cfg.activeProvider;
+    const preset = PROVIDER_PRESETS[providerId];
+    const endpointUrl = resolveChatEndpoint(
+      providerId,
+      (typeof baseUrl === 'string' && baseUrl.trim()) || cfg.providerBaseUrls?.[providerId] || preset.baseUrl
+    );
+    const resolvedModel =
+      (typeof model === 'string' && model.trim()) ||
+      (providerId === cfg.activeProvider
+        ? resolveModelForTier(cfg, modelTier)
+        : preset.defaultModels[modelTier] || preset.defaultModels.standard);
+
+    const inputKeys = typeof apiKeysPool === 'string' && apiKeysPool.trim() ? parseKeyPool(apiKeysPool) : [];
+    const savedKeys = cfg._providerRawKeys?.[providerId] || [];
+    const keysToTest = inputKeys.length > 0 ? inputKeys : savedKeys;
+    const allowNoKey = providerId === 'custom_openai_compatible' || providerId === 'custom_api_gateway';
+
+    if (!allowNoKey && keysToTest.length === 0) {
+      return {
+        ok: false,
+        provider: providerId,
+        model: resolvedModel,
+        endpointUrl,
+        message: `กรุณากรอก API Key สำหรับ ${preset.label} อย่างน้อย 1 คีย์ก่อนกดทดสอบรายคีย์`,
+        poolResults: []
+      };
+    }
+
+    const targets = keysToTest.length > 0 ? keysToTest : [''];
+    const poolResults = await Promise.all(
+      targets.map(async (k, idx) => {
+        const t0 = Date.now();
+        const res = await callProviderHttp({
+          providerId,
+          endpointUrl,
+          apiKey: k,
+          model: resolvedModel,
+          messages: [{ role: 'user', content: 'ping (reply OK)' }],
+          temperature: 0,
+          maxTokens: 16,
+          timeoutMs: 25000,
+          feature: 'AI Key Pool Diagnostic',
+          enforceNoTraining: cfg.enforceNoTraining,
+          zdrEnabled: cfg.zdrEnabled
+        });
+        const latencyMs = Date.now() - t0;
+        let msg = res.ok ? 'เชื่อมต่อสำเร็จ' : `HTTP ${res.status}: ${(res.error || '').slice(0, 140)}`;
+        if (!res.ok && res.status === 401) msg = 'HTTP 401: API Key ไม่ถูกต้องหรือหมดอายุ';
+        else if (!res.ok && res.status === 429) msg = 'HTTP 429: ติด Rate Limit';
+        return {
+          slot: idx + 1,
+          maskedKey: k ? maskKey(k) : 'No Key (Gateway / Local)',
+          success: Boolean(res.ok),
+          status: res.status,
+          latencyMs,
+          message: msg
+        };
+      })
+    );
+
+    const passed = poolResults.filter((r) => r.success).length;
+    const allOk = passed === poolResults.length && passed > 0;
+    const someOk = passed > 0 && passed < poolResults.length;
+
+    platformLogEngine?.enqueue({
+      category: 'ai',
+      level: allOk ? 'INFO' : someOk ? 'WARN' : 'ERROR',
+      action: 'AI_KEY_POOL_TESTED',
+      message: `ทดสอบ Key Pool ของ ${providerId} (${resolvedModel}): ผ่าน ${passed}/${poolResults.length} คีย์`,
+      actor_id: actorId,
+      actor_role: actorRole,
+      ai_model: resolvedModel,
+      ai_status: allOk ? 'success' : someOk ? 'partial' : 'error',
+      metadata: { provider: providerId, endpointUrl, totalKeys: poolResults.length, passedKeys: passed }
+    });
+
+    return {
+      ok: passed > 0,
+      provider: providerId,
+      model: resolvedModel,
+      endpointUrl,
+      message:
+        passed === poolResults.length
+          ? `ทดสอบ ${preset.label} (${resolvedModel}) สำเร็จครบทั้ง ${passed}/${poolResults.length} คีย์!`
+          : passed > 0
+            ? `ทดสอบ ${preset.label} (${resolvedModel}) ใช้งานได้ ${passed}/${poolResults.length} คีย์ (มีคีย์ที่ต้องตรวจสอบ)`
+            : `ทดสอบ ${preset.label} (${resolvedModel}) ไม่สำเร็จทั้ง ${poolResults.length} คีย์`,
+      poolResults
     };
   }
 
@@ -1327,6 +1683,28 @@ export function createAiGatewayEngine({
       }
     }
 
+    if (req.method === 'POST' && pathname === '/api/admin/ai-providers/test-pool') {
+      try {
+        const body = await readJsonBody(req).catch(() => ({}));
+        const result = await testKeyPool({
+          provider: body?.provider || '',
+          baseUrl: body?.baseUrl || '',
+          apiKeysPool: body?.apiKeysPool || '',
+          model: body?.model || '',
+          modelTier: body?.modelTier || 'standard',
+          actorId: body?.actorId || actorId,
+          actorRole
+        });
+        res.statusCode = 200;
+        res.end(JSON.stringify(result));
+        return true;
+      } catch (err) {
+        res.statusCode = 500;
+        res.end(JSON.stringify({ ok: false, message: String(err?.message || err), poolResults: [] }));
+        return true;
+      }
+    }
+
     if (req.method === 'GET' && pathname === '/api/admin/ai-providers') {
       const cfg = await getProviderConfig(false);
       res.statusCode = 200;
@@ -1404,6 +1782,7 @@ export function createAiGatewayEngine({
     saveMonthlyBudget,
     evaluateAndFireQuotaAlerts,
     chatCompletion,
+    testKeyPool,
     buildQuarterlyReport,
     build15DayNoticeDraft,
     clearResponseCache,

@@ -6,8 +6,9 @@ import { getCurrentActorSnapshot } from './platformLogService';
 export type AiProviderId =
   | 'openrouter'
   | 'openai'
-  | 'azure_openai'
+  | 'anthropic'
   | 'google_gemini'
+  | 'custom_api_gateway'
   | 'custom_openai_compatible';
 
 export type ModelTier = 'fast' | 'standard' | 'reasoning';
@@ -18,14 +19,26 @@ export interface AiProviderPreset {
   baseUrl: string;
   supportsZdrHeader: boolean;
   noTrainingPolicyUrl: string;
+  apiKeyPortalUrl?: string;
+  keyPlaceholder?: string;
+  defaultModels?: {
+    fast: string;
+    standard: string;
+    reasoning: string;
+  };
+}
+
+export interface AiProviderKeyPoolSummary {
+  keyCount: number;
+  maskedKeys: Array<{ slot: number; masked: string }>;
 }
 
 export interface AiProviderConfig {
   id: string;
   activeProvider: AiProviderId;
   baseUrl: string;
-  azureDeployment: string;
-  azureApiVersion: string;
+  azureDeployment?: string;
+  azureApiVersion?: string;
   fastModel: string;
   standardModel: string;
   reasoningModel: string;
@@ -35,9 +48,29 @@ export interface AiProviderConfig {
   cacheTtlSeconds: number;
   keyCount: number;
   maskedKeys: Array<{ slot: number; masked: string }>;
+  providerKeyPools?: Partial<Record<AiProviderId, AiProviderKeyPoolSummary>>;
+  providerBaseUrls?: Partial<Record<AiProviderId, string>>;
   updatedBy: string;
   updatedAt: string;
   presets: Record<AiProviderId, AiProviderPreset>;
+}
+
+export interface AiKeyPoolTestItem {
+  slot: number;
+  maskedKey: string;
+  success: boolean;
+  status?: number;
+  latencyMs?: number;
+  message: string;
+}
+
+export interface AiKeyPoolTestResult {
+  ok: boolean;
+  provider: AiProviderId | string;
+  model: string;
+  endpointUrl: string;
+  message: string;
+  poolResults: AiKeyPoolTestItem[];
 }
 
 export interface AiAgentConfig {
@@ -244,6 +277,8 @@ export async function fetchAiProviderConfig(): Promise<AiProviderConfig> {
 export async function saveAiProviderConfig(
   payload: Partial<AiProviderConfig> & {
     apiKeysPool?: string;
+    providerKeysPools?: Partial<Record<AiProviderId, string>>;
+    providerBaseUrls?: Partial<Record<AiProviderId, string>>;
     systemPrompt?: string;
     generatorPrompt?: string;
   }
@@ -257,6 +292,22 @@ export async function saveAiProviderConfig(
   const j = await r.json();
   if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
   return j.config;
+}
+
+export async function testAiProviderKeyPool(payload: {
+  provider: AiProviderId;
+  baseUrl?: string;
+  apiKeysPool?: string;
+  model?: string;
+  modelTier?: ModelTier;
+}): Promise<AiKeyPoolTestResult> {
+  const actor = getCurrentActorSnapshot();
+  const r = await fetch('/api/admin/ai-providers/test-pool', {
+    method: 'POST',
+    headers: actorHeaders(),
+    body: JSON.stringify({ ...payload, actorId: actor.actor_id })
+  });
+  return r.json();
 }
 
 export async function testAiProviderConnection(

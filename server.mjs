@@ -547,6 +547,8 @@ async function initMdcTables(pool) {
     await pool.query("ALTER TABLE mdc_core_topics ADD COLUMN IF NOT EXISTS card_subtitle TEXT DEFAULT ''");
     await pool.query("ALTER TABLE analysis_landing_config ADD COLUMN IF NOT EXISTS grid_columns INTEGER DEFAULT 4");
     await pool.query("ALTER TABLE analysis_landing_config ADD COLUMN IF NOT EXISTS grid_align TEXT DEFAULT 'center'");
+    await pool.query("ALTER TABLE ai_provider_config ADD COLUMN IF NOT EXISTS provider_keys_json TEXT DEFAULT '{}'");
+    await pool.query("ALTER TABLE ai_provider_config ADD COLUMN IF NOT EXISTS provider_urls_json TEXT DEFAULT '{}'");
   } catch {}
   try {
     const seedCandidates = [
@@ -1186,6 +1188,8 @@ db.exec(`
   ${PLATFORM_LOGS_DDL_SQLITE}
   ${AI_GOVERNANCE_DDL_SQLITE}
 `);
+try { db.exec("ALTER TABLE ai_provider_config ADD COLUMN provider_keys_json TEXT DEFAULT '{}'"); } catch {}
+try { db.exec("ALTER TABLE ai_provider_config ADD COLUMN provider_urls_json TEXT DEFAULT '{}'"); } catch {}
 
 const platformLogEngine = createPlatformLogEngine({
   getPgPool: () => pgMdcPool,
