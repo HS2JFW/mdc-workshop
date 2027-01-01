@@ -296,19 +296,9 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
     }
   };
 
-  // Subtree State: Expanded domain & dimension nodes
-  const [expandedDomains, setExpandedDomains] = useState<Record<string, boolean>>({
-    'moral-index': true,
-    'life-capital': true,
-    'moral-credit': true,
-    'moral-lecturers': true
-  });
-  const [expandedDimensions, setExpandedDimensions] = useState<Record<string, boolean>>({
-    'overview': true,
-    'responsibility': true,
-    'sufficiency': true,
-    'identity': true
-  });
+  // Subtree State: Expanded domain & dimension nodes (strict 2-level Accordion: all collapsed by default)
+  const [expandedDomains, setExpandedDomains] = useState<Record<string, boolean>>({});
+  const [expandedDimensions, setExpandedDimensions] = useState<Record<string, boolean>>({});
 
   // Hierarchy configs
   const [domainConfigs, setDomainConfigs] = useState<HierarchicalDomainConfig[]>(() =>
@@ -823,13 +813,13 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
     setNavMode('synergy_initiative');
   };
 
-  // Toggle tree expansion
+  // Toggle tree expansion (strict single-open Accordion at each level)
   const toggleDomainExpand = (domId: string) => {
-    setExpandedDomains((prev) => ({ ...prev, [domId]: !prev[domId] }));
+    setExpandedDomains((prev) => (prev[domId] ? {} : { [domId]: true }));
   };
 
   const toggleDimensionExpand = (dimId: string) => {
-    setExpandedDimensions((prev) => ({ ...prev, [dimId]: !prev[dimId] }));
+    setExpandedDimensions((prev) => (prev[dimId] ? {} : { [dimId]: true }));
   };
 
   // Separate MDC Core imported datasets from External Agency datasets cleanly
@@ -1309,12 +1299,8 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
     await saveSynergyDimensionToApi(record);
     setDbSynergyDimensions((prev) => [record, ...prev.filter((x) => x.id !== record.id)]);
     setDomainConfigs(getHierarchicalDomainConfigs());
-    setExpandedDomains((prev) => ({ ...prev, [domainId]: true }));
-    setExpandedDimensions((prev) => ({
-      ...prev,
-      [newDim.id]: true,
-      [`${domainId}:${newDim.id}`]: true
-    }));
+    setExpandedDomains({ [domainId]: true });
+    setExpandedDimensions({ [`${domainId}:${newDim.id}`]: true });
     setActiveDomainId(domainId);
     setActiveDimensionId(newDim.id);
     setNavMode('dimension_overview');
@@ -1385,12 +1371,8 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
     await saveSynergyInitiativeToApi(newInit);
     setDbSynergyInitiatives((prev) => [newInit, ...prev.filter((x) => x.id !== newInit.id)]);
     setDomainConfigs(getHierarchicalDomainConfigs());
-    setExpandedDomains((prev) => ({ ...prev, [domainId]: true }));
-    setExpandedDimensions((prev) => ({
-      ...prev,
-      [dimensionId]: true,
-      [`${domainId}:${dimensionId}`]: true
-    }));
+    setExpandedDomains({ [domainId]: true });
+    setExpandedDimensions({ [`${domainId}:${dimensionId}`]: true });
     setActiveDomainId(domainId);
     setActiveDimensionId(dimensionId);
     setActiveInitiativeId(newInit.id);
@@ -3579,7 +3561,7 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
           {/* SUBTREE 4 DOMAINS */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {domainConfigs.map((dom) => {
-              const isDomainExpanded = expandedDomains[dom.domainId] ?? true;
+              const isDomainExpanded = Boolean(expandedDomains[dom.domainId]);
               const isDomainActive = activeDomainId === dom.domainId && navMode !== 'central_pool';
 
               return (
@@ -3596,8 +3578,13 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                   {/* Domain Header Row */}
                   <div
                     onClick={() => {
-                      handleSelectDomain(dom.domainId);
-                      toggleDomainExpand(dom.domainId);
+                      if (!isDomainExpanded) {
+                        handleSelectDomain(dom.domainId);
+                        setExpandedDomains({ [dom.domainId]: true });
+                        setExpandedDimensions({});
+                      } else {
+                        setExpandedDomains({});
+                      }
                     }}
                     style={{
                       padding: '12px 14px',
@@ -3688,10 +3675,7 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                       {dom.dimensions.map((dim) => {
                         const isOverviewNode = dim.id === 'overview';
                         const dimExpandKey = `${dom.domainId}:${dim.id}`;
-                        const isDimExpanded =
-                          expandedDimensions[dimExpandKey] ??
-                          expandedDimensions[dim.id] ??
-                          (dim.id === 'synergy_topics');
+                        const isDimExpanded = Boolean(expandedDimensions[dimExpandKey]);
                         const isDimActive = activeDimensionId === dim.id && isDomainActive;
 
                         // เมนู "ภาพรวม" เป็นรายการเดี่ยว ไม่มีหัวข้อย่อย Synergy และไม่มีปุ่มเพิ่มหัวข้อ
@@ -3934,18 +3918,19 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                             {/* Dimension Row */}
                             <div
                               onClick={() => {
-                                setActiveDomainId(dom.domainId);
-                                setActiveDimensionId(dim.id);
-                                if (dim.initiatives && dim.initiatives.length > 0) {
-                                  setActiveInitiativeId(dim.initiatives[0].id);
-                                  setNavMode('synergy_initiative');
+                                if (!isDimExpanded) {
+                                  setActiveDomainId(dom.domainId);
+                                  setActiveDimensionId(dim.id);
+                                  if (dim.initiatives && dim.initiatives.length > 0) {
+                                    setActiveInitiativeId(dim.initiatives[0].id);
+                                    setNavMode('synergy_initiative');
+                                  } else {
+                                    setNavMode('dimension_overview');
+                                  }
+                                  setExpandedDimensions({ [dimExpandKey]: true });
                                 } else {
-                                  setNavMode('dimension_overview');
+                                  setExpandedDimensions({});
                                 }
-                                setExpandedDimensions((prev) => ({
-                                  ...prev,
-                                  [dimExpandKey]: !isDimExpanded
-                                }));
                               }}
                               style={{
                                 display: 'flex',
@@ -8956,12 +8941,8 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                 <button
                   type="button"
                   onClick={() => {
-                    setExpandedDomains((prev) => ({ ...prev, [currentDomain.domainId]: true }));
-                    setExpandedDimensions((prev) => ({
-                      ...prev,
-                      [currentDimension.id]: true,
-                      [`${currentDomain.domainId}:${currentDimension.id}`]: true
-                    }));
+                    setExpandedDomains({ [currentDomain.domainId]: true });
+                    setExpandedDimensions({ [`${currentDomain.domainId}:${currentDimension.id}`]: true });
                     setAddingSubTopicTarget({
                       domainId: currentDomain.domainId,
                       dimensionId: currentDimension.id
