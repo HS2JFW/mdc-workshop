@@ -148,7 +148,7 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTabId | undefined>(() => {
     if (typeof window !== 'undefined') {
       const t = new URLSearchParams(window.location.search).get('settingsTab') as SettingsTabId | null;
-      if (t === 'ai-provider' || t === 'agents' || t === 'hitl' || t === 'quota' || t === 'system' || t === 'socialeye') {
+      if (t === 'ai-provider' || t === 'agents' || t === 'hitl' || t === 'quota' || t === 'socialeye') {
         return t;
       }
     }

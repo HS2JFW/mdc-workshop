@@ -1,52 +1,25 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  Save,
-  Key,
-  Database,
-  TableProperties,
-  RotateCcw,
-  LogOut,
-  ShieldCheck,
-  Lock,
-  CheckCircle2,
-  AlertTriangle,
-  ChevronDown,
-  Users,
-  UserX,
   Eye,
   RefreshCw,
   Settings
 } from 'lucide-react';
-import { useMoralTheme } from './moral-center/utils/moralThemeManager';
 import { MdcTopSearchBar, type MdcTopBarTabItem } from './moral-center/components/MdcTopSearchBar';
 import {
   useMoralLanguage,
   applyDomLanguageTranslation,
   applyDomLanguageTranslationToRoot
 } from './moral-center/utils/moralLanguageTranslator';
-import {
-  isAdminAuthenticated,
-  loginAdmin,
-  logoutAdmin,
-  onAdminAuthChange
-} from './moral-center/utils/adminAuthService';
-import {
-  type PilotProvinceName
-} from './moral-center/data/pilotActivitiesSqliteService';
-import {
-  resetHackathonDatabaseFromApi,
-  resetRegistrationsDatabaseFromApi
-} from './moral-center/data/pilotHackathonService';
-import { DatabaseTablesExplorer } from './moral-center/components/DatabaseTablesExplorer';
+import { onAdminAuthChange } from './moral-center/utils/adminAuthService';
 import { AdminAiProviderPanel } from './moral-center/views/AdminAiProviderPanel';
 import { AdminAgentManagementPanel } from './moral-center/views/AdminAgentManagementPanel';
 import { AdminHitlApprovalPanel } from './moral-center/views/AdminHitlApprovalPanel';
 import { AdminTokenQuotaPanel } from './moral-center/views/AdminTokenQuotaPanel';
 import { fetchHitlQueue } from '../services/aiGovernanceService';
 
-export type SettingsTabId = 'ai-provider' | 'agents' | 'hitl' | 'quota' | 'system' | 'socialeye';
+export type SettingsTabId = 'ai-provider' | 'agents' | 'hitl' | 'quota' | 'socialeye';
 
-const VALID_SETTINGS_TABS: SettingsTabId[] = ['ai-provider', 'agents', 'hitl', 'quota', 'system', 'socialeye'];
+const VALID_SETTINGS_TABS: SettingsTabId[] = ['ai-provider', 'agents', 'hitl', 'quota', 'socialeye'];
 
 export interface SettingsPageProps {
   onNavigateHome?: () => void;
@@ -57,20 +30,6 @@ export interface SettingsPageProps {
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   initialTab
 }) => {
-  const { isThaiModern } = useMoralTheme();
-
-  // Admin & Database Management States
-  const [isAdmin, setIsAdmin] = useState<boolean>(() => isAdminAuthenticated());
-  const [adminPasswordInput, setAdminPasswordInput] = useState<string>('');
-  const [adminAuthFeedback, setAdminAuthFeedback] = useState<string | null>(null);
-  const [isDbExplorerOpen, setIsDbExplorerOpen] = useState<boolean>(false);
-  const [provinceToReset, setProvinceToReset] = useState<PilotProvinceName | 'ALL'>('ALL');
-  const [isResettingDb, setIsResettingDb] = useState<boolean>(false);
-  const [dbResetFeedback, setDbResetFeedback] = useState<string | null>(null);
-  const [isResettingRegistrations, setIsResettingRegistrations] = useState<boolean>(false);
-  const [registrationResetFeedback, setRegistrationResetFeedback] = useState<string | null>(null);
-
-  // Collapsible Accordion States for the 3 main sections
   const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTabId>(() => {
     if (initialTab && VALID_SETTINGS_TABS.includes(initialTab)) return initialTab;
     if (typeof window !== 'undefined') {
@@ -83,7 +42,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [socialEyeSettingsHeight, setSocialEyeSettingsHeight] = useState<number>(920);
   const [socialEyeSettingsLoaded, setSocialEyeSettingsLoaded] = useState<boolean>(false);
   const [hitlPendingCount, setHitlPendingCount] = useState<number>(0);
-  const [isAdminDbExpanded, setIsAdminDbExpanded] = useState<boolean>(true);
 
   useEffect(() => {
     if (initialTab && VALID_SETTINGS_TABS.includes(initialTab)) {
@@ -180,106 +138,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       badgeTone: 'danger'
     },
     { id: 'quota', label: '4. โควตา Token & งบประมาณ', accentColor: '#059669' },
-    { id: 'system', label: '5. ฐานข้อมูล', accentColor: '#475569' },
-    { id: 'socialeye', label: '6. ตั้งค่า Social Eye', accentColor: '#0284c7', icon: <Eye size={15} /> }
+    { id: 'socialeye', label: '5. ตั้งค่า Social Eye', accentColor: '#0284c7', icon: <Eye size={15} /> }
   ];
 
   useEffect(() => {
-    return onAdminAuthChange((auth) => {
-      setIsAdmin(auth);
+    return onAdminAuthChange(() => {
       notifySocialEyeSettingsAuth();
     });
   }, [notifySocialEyeSettingsAuth]);
-
-  const handleAdminLogin = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!adminPasswordInput.trim()) {
-      setAdminAuthFeedback('กรุณากรอกรหัสผ่าน Admin');
-      return;
-    }
-    const res = loginAdmin('admin', adminPasswordInput.trim());
-    if (res.success) {
-      setIsAdmin(true);
-      setAdminPasswordInput('');
-      setAdminAuthFeedback(null);
-    } else {
-      setAdminAuthFeedback(res.message);
-    }
-  };
-
-  const handleAdminLogout = () => {
-    if (window.confirm('ต้องการออกจากระบบ Admin หรือไม่?')) {
-      logoutAdmin();
-      setIsAdmin(false);
-      setAdminAuthFeedback(null);
-    }
-  };
-
-  const handleResetDatabase = async () => {
-    if (!isAdmin) {
-      alert('คุณต้องเข้าสู่ระบบในสิทธิ์ Admin ก่อนจึงจะสามารถ Reset ฐานข้อมูลได้');
-      return;
-    }
-
-    const provinceLabel = provinceToReset === 'ALL' ? 'ทุกจังหวัด (4 จังหวัด)' : `จังหวัด ${provinceToReset}`;
-    const confirmed = window.confirm(
-      `⚠️ คำเตือนระบบผู้ดูแล (Admin):\n\nคุณต้องการ Reset ฐานข้อมูลโครงการ Hackathon สำหรับ ${provinceLabel} ในระบบ PostgreSQL (DB-MDC) หรือไม่?\n\n(ข้อมูลที่ส่งเข้ามาจะถูกลบและกู้คืนชุดโครงการมาตรฐาน 15 โครงการเริ่มต้น)`
-    );
-    if (!confirmed) return;
-
-    setIsResettingDb(true);
-    setDbResetFeedback(null);
-    try {
-      const res = await resetHackathonDatabaseFromApi(
-        provinceToReset === 'ALL' ? undefined : (provinceToReset as PilotProvinceName)
-      );
-      if (res && res.success) {
-        setDbResetFeedback(`✓ ${res.message} (ลบ ${res.deletedCount || 0} แถว)`);
-      } else {
-        setDbResetFeedback(`⚠️ ${res?.message || 'ไม่สามารถรีเซ็ตฐานข้อมูลได้'}`);
-      }
-    } catch (err: any) {
-      setDbResetFeedback(`❌ เกิดข้อผิดพลาด: ${err?.message || err}`);
-    } finally {
-      setIsResettingDb(false);
-      setTimeout(() => setDbResetFeedback(null), 6000);
-    }
-  };
-
-  const handleResetRegistrations = async () => {
-    if (!isAdmin) {
-      alert('คุณต้องเข้าสู่ระบบในสิทธิ์ Admin ก่อนจึงจะสามารถ Reset ข้อมูลลงทะเบียนได้');
-      return;
-    }
-
-    const provinceLabel = provinceToReset === 'ALL' ? 'ทุกจังหวัด (ทั้งหมดในตาราง)' : `จังหวัด ${provinceToReset}`;
-    const confirmed = window.confirm(
-      `⚠️ คำเตือนระบบผู้ดูแล (Admin):\n\nคุณต้องการลบข้อมูลผู้เข้าร่วมและหน่วยงานที่มาลงทะเบียนทั้งหมด (${provinceLabel}) จากตาราง pilot_agency_registrations ในระบบ PostgreSQL (DB-MDC) หรือไม่?\n\n(ข้อมูลการลงทะเบียนจะถูกลบออกจากระบบอย่างถาวร)`
-    );
-    if (!confirmed) return;
-
-    setIsResettingRegistrations(true);
-    setRegistrationResetFeedback(null);
-    try {
-      const res = await resetRegistrationsDatabaseFromApi(provinceToReset);
-      if (res && res.success) {
-        setRegistrationResetFeedback(`✓ ${res.message}`);
-      } else {
-        setRegistrationResetFeedback(`⚠️ ${res?.message || 'ไม่สามารถลบข้อมูลการลงทะเบียนได้'}`);
-      }
-    } catch (err: any) {
-      setRegistrationResetFeedback(`❌ เกิดข้อผิดพลาด: ${err?.message || err}`);
-    } finally {
-      setIsResettingRegistrations(false);
-      setTimeout(() => setRegistrationResetFeedback(null), 6000);
-    }
-  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
       <MdcTopSearchBar
         defaultTitle="ตั้งค่าระบบ (System Settings)"
-        defaultSubtitle="จัดการการเชื่อมต่อ AI, ตัวแทน AI, คิวอนุมัติ, โควตา, ฐานข้อมูล และการตั้งค่า Social Eye"
+        defaultSubtitle="จัดการการเชื่อมต่อ AI, ตัวแทน AI, คิวอนุมัติ, โควตา และการตั้งค่า Social Eye"
         style={{ borderBottom: '1px solid #e2e8f0' }}
         leftContent={
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
@@ -466,455 +338,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             }}
           />
         </div>
-      )}
-
-      {activeSettingsTab === 'system' && (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* =========================================================
-          ROW 3: การจัดการฐานข้อมูลและสิทธิ์ผู้ดูแลระบบ (Database & Admin Controls)
-      ========================================================= */}
-      <div
-        className="moral-card"
-        style={{
-          background: '#ffffff',
-          borderRadius: '16px',
-          padding: isAdminDbExpanded ? '24px' : '18px 24px',
-          border: isThaiModern ? '1.5px solid rgba(37, 99, 235, 0.3)' : '1px solid #e2e8f0',
-          boxShadow: isThaiModern ? '0 8px 24px rgba(37, 99, 235, 0.08)' : '0 4px 14px rgba(0,0,0,0.04)',
-          transition: 'all 0.25s ease'
-        }}
-      >
-        {/* Clickable Header Bar */}
-        <div
-          onClick={() => setIsAdminDbExpanded(!isAdminDbExpanded)}
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            cursor: 'pointer',
-            userSelect: 'none',
-            gap: '16px',
-            flexWrap: 'wrap'
-          }}
-          title={isAdminDbExpanded ? 'คลิกเพื่อยุบหัวข้อ' : 'คลิกเพื่อแสดงข้อมูลภายใน'}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: 1, minWidth: '260px' }}>
-            <div
-              style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '12px',
-                background: '#eff6ff',
-                border: '1.5px solid #bfdbfe',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#2563eb',
-                flexShrink: 0
-              }}
-            >
-              <Database size={20} />
-            </div>
-            <div>
-              <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', margin: 0, fontFamily: 'Kanit, sans-serif' }}>
-                การจัดการฐานข้อมูลและสิทธิ์ผู้ดูแลระบบ (Database & Admin Controls)
-              </h2>
-              <div style={{ fontSize: '13px', color: '#64748b', marginTop: '2px', fontFamily: 'Kanit, sans-serif' }}>
-                ตรวจสอบโครงสร้างตารางฐานข้อมูลทั้งหมดในระบบ, รีเซ็ตข้อมูล Hackathon 4 จังหวัด และจัดการสิทธิ์ Admin
-              </div>
-            </div>
-          </div>
-
-          {/* Right Status Badge & Down Arrow Button */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            {isAdmin ? (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '5px 12px',
-                  borderRadius: '20px',
-                  background: '#ecfdf5',
-                  color: '#047857',
-                  border: '1px solid #a7f3d0',
-                  fontSize: '12.5px',
-                  fontWeight: 700
-                }}
-              >
-                <ShieldCheck size={15} /> สิทธิ์ผู้ดูแลระบบ (Admin)
-              </span>
-            ) : (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '5px 12px',
-                  borderRadius: '20px',
-                  background: '#f1f5f9',
-                  color: '#475569',
-                  border: '1px solid #cbd5e1',
-                  fontSize: '12.5px',
-                  fontWeight: 600
-                }}
-              >
-                <Lock size={14} /> โหมดผู้ใช้ทั่วไป (Guest)
-              </span>
-            )}
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsAdminDbExpanded(!isAdminDbExpanded);
-              }}
-              style={{
-                width: '38px',
-                height: '38px',
-                borderRadius: '50%',
-                border: '1.5px solid #cbd5e1',
-                background: isAdminDbExpanded ? '#eff6ff' : '#f8fafc',
-                color: isAdminDbExpanded ? '#2563eb' : '#64748b',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                transition: 'all 0.25s ease'
-              }}
-              title={isAdminDbExpanded ? 'คลิกเพื่อยุบหัวข้อ' : 'คลิกเพื่อแสดงข้อมูลภายใน'}
-            >
-              <ChevronDown
-                size={20}
-                style={{
-                  transform: isAdminDbExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                  transition: 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
-                }}
-              />
-            </button>
-          </div>
-        </div>
-
-        {/* Inner Content - Displayed only when expanded */}
-        {isAdminDbExpanded && (
-          <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '20px', marginTop: '18px' }}>
-            {/* Top Toolbar in Row 3: Admin Status & Logout */}
-            {isAdmin && (
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
-                <button
-                  type="button"
-                  onClick={handleAdminLogout}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '7px 14px',
-                    borderRadius: '10px',
-                    background: '#fee2e2',
-                    color: '#b91c1c',
-                    border: '1.5px solid #fecaca',
-                    fontSize: '13px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease'
-                  }}
-                  title="คลิกเพื่อออกจากระบบ Admin"
-                >
-                  <LogOut size={15} />
-                  <span>Logout Admin</span>
-                </button>
-              </div>
-            )}
-
-            {/* Guest Login Section if not admin */}
-            {!isAdmin && (
-              <div
-                style={{
-                  padding: '16px',
-                  borderRadius: '12px',
-                  background: '#f8fafc',
-                  border: '1.5px dashed #cbd5e1',
-                  marginBottom: '20px'
-                }}
-              >
-                <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
-                  🔐 เข้าสู่ระบบ Admin เพื่อเปิดใช้งานเครื่องมือ Reset ฐานข้อมูล และตรวจสอบฐานข้อมูลระดับสูง:
-                </div>
-                <form onSubmit={handleAdminLogin} autoComplete="off" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                  <input
-                    type="password"
-                    name="settings_admin_pwd"
-                    autoComplete="new-password"
-                    placeholder="กรอกรหัสผ่าน (Password)"
-                    value={adminPasswordInput}
-                    onChange={(e) => setAdminPasswordInput(e.target.value)}
-                    style={{
-                      padding: '9px 12px',
-                      borderRadius: '8px',
-                      border: '1.5px solid #cbd5e1',
-                      fontSize: '13.5px',
-                      minWidth: '280px',
-                      boxSizing: 'border-box'
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      padding: '9px 18px',
-                      borderRadius: '8px',
-                      background: '#0f172a',
-                      color: '#ffffff',
-                      border: 'none',
-                      fontSize: '13.5px',
-                      fontWeight: 600,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <Key size={15} />
-                    <span>เข้าสู่ระบบ Admin</span>
-                  </button>
-                </form>
-                {adminAuthFeedback && (
-                  <div style={{ color: '#b91c1c', fontSize: '12.5px', marginTop: '8px', fontWeight: 600 }}>
-                    ⚠️ {adminAuthFeedback}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Action Buttons Row: ตารางฐานข้อมูล & Reset ฐานข้อมูล */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px', marginBottom: '20px' }}>
-              {/* Card: ตารางฐานข้อมูล */}
-              <div
-                style={{
-                  padding: '18px',
-                  borderRadius: '14px',
-                  border: isDbExplorerOpen ? '2px solid #2563eb' : '1.5px solid #e2e8f0',
-                  background: isDbExplorerOpen ? '#eff6ff' : '#f8fafc',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px',
-                  transition: 'all 0.2s ease'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#dbeafe', color: '#1e40af', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <TableProperties size={18} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '15px', color: '#0f172a' }}>ตารางฐานข้อมูล (Database Tables Explorer)</strong>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>ดูข้อมูลทั้งหมด 36 ตาราง พร้อมแยก 7 หมวดหมู่ระบบ</div>
-                  </div>
-                </div>
-
-                <p style={{ margin: 0, fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>
-                  เรียกดู schema, จำนวนแถว, คอลัมน์ และค้นหาข้อมูลในตารางระบบ PMS, กิจกรรม & โหวต Hackathon, ข้อมูลบูรณาการ Synergy, ดัชนีคุณธรรม, ทุนชีวิต, Moral Credit และวิทยากรคุณธรรม
-                </p>
-
-                {/* 2. ปุ่ม ตารางฐานข้อมูล */}
-                <button
-                  type="button"
-                  onClick={() => setIsDbExplorerOpen(!isDbExplorerOpen)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    padding: '10px 16px',
-                    borderRadius: '10px',
-                    background: isDbExplorerOpen ? '#1e40af' : '#2563eb',
-                    color: '#ffffff',
-                    border: 'none',
-                    fontWeight: 700,
-                    fontSize: '14px',
-                    cursor: 'pointer',
-                    boxShadow: '0 2px 8px rgba(37, 99, 235, 0.25)',
-                    marginTop: 'auto'
-                  }}
-                >
-                  <TableProperties size={17} />
-                  <span>{isDbExplorerOpen ? 'ซ่อนตารางฐานข้อมูล' : 'ตารางฐานข้อมูล'}</span>
-                </button>
-              </div>
-
-              {/* Card 2: Reset โครงการ Hackathon */}
-              <div
-                style={{
-                  padding: '18px',
-                  borderRadius: '14px',
-                  border: '1.5px solid #fed7aa',
-                  background: '#fffaf5',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#ffedd5', color: '#c2410c', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <RotateCcw size={18} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '15px', color: '#0f172a' }}>Reset โครงการ Hackathon</strong>
-                    <div style={{ fontSize: '12px', color: '#9a3412' }}>รีเซ็ตข้อมูลโครงการในระบบ PostgreSQL (DB-MDC) กลับสู่ชุดมาตรฐาน</div>
-                  </div>
-                </div>
-
-                <p style={{ margin: 0, fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>
-                  ล้างข้อเสนอโครงการและคะแนนที่ผู้ใช้ส่งทดสอบในตาราง <code>pilot_hackathon_projects</code> ของ PostgreSQL (DB-MDC) และคืนค่ากลับสู่ 15 โครงการมาตรฐาน
-                </p>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: 'auto', flexWrap: 'wrap' }}>
-                  <select
-                    value={provinceToReset}
-                    onChange={(e) => setProvinceToReset(e.target.value as any)}
-                    disabled={!isAdmin || isResettingDb}
-                    style={{
-                      padding: '9px 12px',
-                      borderRadius: '8px',
-                      border: '1.5px solid #cbd5e1',
-                      background: '#ffffff',
-                      fontSize: '13.5px',
-                      fontWeight: 600,
-                      color: '#1e293b',
-                      flex: 1
-                    }}
-                  >
-                    <option value="ALL">🌐 ทุกจังหวัด (4 จังหวัดนำร่อง)</option>
-                    <option value="อยุธยา">จ.อยุธยา</option>
-                    <option value="อุดรธานี">จ.อุดรธานี</option>
-                    <option value="ลำปาง">จ.ลำปาง</option>
-                    <option value="สุราษฎร์ธานี">จ.สุราษฎร์ธานี</option>
-                  </select>
-
-                  {/* 3. ปุ่ม Reset โครงการ Hackathon */}
-                  <button
-                    type="button"
-                    onClick={handleResetDatabase}
-                    disabled={!isAdmin || isResettingDb}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      padding: '9px 16px',
-                      borderRadius: '8px',
-                      background: !isAdmin ? '#cbd5e1' : isResettingDb ? '#94a3b8' : '#ea580c',
-                      color: '#ffffff',
-                      border: 'none',
-                      fontSize: '13.5px',
-                      fontWeight: 700,
-                      cursor: !isAdmin || isResettingDb ? 'not-allowed' : 'pointer',
-                      boxShadow: !isAdmin ? 'none' : '0 2px 8px rgba(234, 88, 12, 0.25)'
-                    }}
-                    title={!isAdmin ? 'ต้องเข้าสู่ระบบ Admin ก่อนจึงจะ Reset ได้' : 'รีเซ็ตข้อมูลโครงการในฐานข้อมูล'}
-                  >
-                    <RotateCcw size={16} className={isResettingDb ? 'spin-animation' : ''} />
-                    <span>{isResettingDb ? 'กำลังรีเซ็ต...' : 'Reset โครงการ Hackathon'}</span>
-                  </button>
-                </div>
-
-                {dbResetFeedback && (
-                  <div style={{ fontSize: '13px', fontWeight: 600, color: dbResetFeedback.startsWith('✓') ? '#047857' : '#b91c1c' }}>
-                    {dbResetFeedback}
-                  </div>
-                )}
-              </div>
-
-              {/* Card 3: Reset Registrations */}
-              <div
-                style={{
-                  padding: '18px',
-                  borderRadius: '14px',
-                  border: '1.5px solid #e9d5ff',
-                  background: '#faf5ff',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#f3e8ff', color: '#7e22ce', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Users size={18} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '15px', color: '#0f172a' }}>Reset Registrations (ลบข้อมูลการลงทะเบียน)</strong>
-                    <div style={{ fontSize: '12px', color: '#6b21a8' }}>ลบข้อมูลผู้เข้าร่วมและหน่วยงานที่ลงทะเบียนทั้งหมดออกจากตาราง</div>
-                  </div>
-                </div>
-
-                <p style={{ margin: 0, fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>
-                  ล้างข้อมูลในตาราง <code>pilot_agency_registrations</code> (Step 1 ข้อมูลลงทะเบียน) ของระบบ SQLite และ LocalStorage
-                </p>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: 'auto', flexWrap: 'wrap' }}>
-                  <select
-                    value={provinceToReset}
-                    onChange={(e) => setProvinceToReset(e.target.value as any)}
-                    disabled={!isAdmin || isResettingRegistrations}
-                    style={{
-                      padding: '9px 12px',
-                      borderRadius: '8px',
-                      border: '1.5px solid #cbd5e1',
-                      background: '#ffffff',
-                      fontSize: '13.5px',
-                      fontWeight: 600,
-                      color: '#1e293b',
-                      flex: 1
-                    }}
-                  >
-                    <option value="ALL">🌐 ทุกจังหวัด (ทั้งหมดในตาราง)</option>
-                    <option value="อยุธยา">จ.อยุธยา</option>
-                    <option value="อุดรธานี">จ.อุดรธานี</option>
-                    <option value="ลำปาง">จ.ลำปาง</option>
-                    <option value="สุราษฎร์ธานี">จ.สุราษฎร์ธานี</option>
-                  </select>
-
-                  {/* 4. ปุ่ม Reset Registrations */}
-                  <button
-                    type="button"
-                    onClick={handleResetRegistrations}
-                    disabled={!isAdmin || isResettingRegistrations}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      padding: '9px 16px',
-                      borderRadius: '8px',
-                      background: !isAdmin ? '#cbd5e1' : isResettingRegistrations ? '#94a3b8' : '#7c3aed',
-                      color: '#ffffff',
-                      border: 'none',
-                      fontSize: '13.5px',
-                      fontWeight: 700,
-                      cursor: !isAdmin || isResettingRegistrations ? 'not-allowed' : 'pointer',
-                      boxShadow: !isAdmin ? 'none' : '0 2px 8px rgba(124, 58, 237, 0.25)'
-                    }}
-                    title={!isAdmin ? 'ต้องเข้าสู่ระบบ Admin ก่อนจึงจะ Reset ได้' : 'ลบข้อมูลคนที่มาลงทะเบียนทั้งหมดจากตาราง'}
-                  >
-                    <RotateCcw size={16} className={isResettingRegistrations ? 'spin-animation' : ''} />
-                    <span>{isResettingRegistrations ? 'กำลังลบข้อมูล...' : 'Reset Registrations'}</span>
-                  </button>
-                </div>
-
-                {registrationResetFeedback && (
-                  <div style={{ fontSize: '13px', fontWeight: 600, color: registrationResetFeedback.startsWith('✓') ? '#047857' : '#b91c1c' }}>
-                    {registrationResetFeedback}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Interactive Database Tables Explorer (เมื่อกดเปิดปุ่มตารางฐานข้อมูล) */}
-            {isDbExplorerOpen && (
-              <div style={{ marginTop: '16px', borderTop: '1.5px solid #e2e8f0', paddingTop: '20px' }}>
-                <DatabaseTablesExplorer onClose={() => setIsDbExplorerOpen(false)} />
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-      </div>
       )}
       </div>
     </div>

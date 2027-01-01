@@ -37,11 +37,10 @@ export function setStoredMoralLanguage(lang: MoralLanguageCode): void {
 // Phrase dictionary ordered from longer/more specific phrases to shorter terms
 const PHRASE_DICTIONARY: Array<{ th: string; en: string; zh: string }> = [
   { th: '1. AI Provider, Model & Key Pool', en: '1. AI Provider, Model & Key Pool', zh: '1. AI 提供商、模型与密钥池' },
-  { th: '5. ฐานข้อมูล', en: '5. Database', zh: '5. 数据库' },
   {
-    th: 'จัดการการเชื่อมต่อ AI, ตัวแทน AI, คิวอนุมัติ, โควตา, ฐานข้อมูล และการตั้งค่า Social Eye',
-    en: 'Manage AI connections, AI agents, approval queues, token quotas, database, and Social Eye settings.',
-    zh: '管理 AI 连接、AI 智能体、审批队列、配额、数据库及 Social Eye 设置。'
+    th: 'จัดการการเชื่อมต่อ AI, ตัวแทน AI, คิวอนุมัติ, โควตา และการตั้งค่า Social Eye',
+    en: 'Manage AI connections, AI agents, approval queues, token quotas, and Social Eye settings.',
+    zh: '管理 AI 连接、AI 智能体、审批队列、配额及 Social Eye 设置。'
   },
   // SocialEye integrated platform labels & settings subtabs
   { th: 'สถิติและแนวโน้มดัชนีคุณธรรม 5 ด้าน', en: '5 Moral Index Statistics & Trends', zh: '五项道德指数统计与趋势' },
@@ -54,7 +53,7 @@ const PHRASE_DICTIONARY: Array<{ th: string; en: string; zh: string }> = [
   { th: 'รายงานเชิงนโยบายและส่งออกข้อมูล', en: 'Policy Reports & Data Export', zh: '政策报告与数据导出' },
   { th: 'บันทึกการตรวจสอบระบบ (Audit Log)', en: 'System Audit Log', zh: '系统审计日志 (Audit Log)' },
   { th: 'การจัดการผู้ใช้งานและสิทธิ์', en: 'User & Permission Management', zh: '用户与权限管理' },
-  { th: '6. ตั้งค่า Social Eye', en: '6. Social Eye Settings', zh: '6. Social Eye 设置' },
+  { th: '5. ตั้งค่า Social Eye', en: '5. Social Eye Settings', zh: '5. Social Eye 设置' },
   { th: 'แนวโน้ม Google Trends', en: 'Google Trends', zh: 'Google Trends 趋势' },
   { th: 'แนวโน้มความพึงพอใจ', en: 'Satisfaction Trends', zh: '满意度趋势' },
   { th: 'การดึงข้อมูลและงบ AI', en: 'Ingestion & AI Budget', zh: '数据采集与 AI 预算' },
