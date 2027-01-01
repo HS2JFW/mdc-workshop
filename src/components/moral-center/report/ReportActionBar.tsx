@@ -132,7 +132,7 @@ export const ReportActionBar: React.FC<ReportActionBarProps> = ({
         title="ส่งข้อมูลทั้งหมดไปเปิดจัดทำรายงานในเมนู รายงาน"
       >
         <Sparkles size={16} />
-        <span>Report</span>
+        <span>รายงาน</span>
         <ArrowRight size={15} />
       </button>
     </div>

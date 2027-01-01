@@ -9545,29 +9545,13 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                                 Step 1
                               </span>
                               <span style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
-                                การจับคู่ชุดข้อมูลสำหรับการ Synergy (ข้อมูลเชิงพื้นที่ของศูนย์คุณธรรม × ข้อมูลภายนอก)
+                                การจับคู่ชุดข้อมูลสำหรับการ Synergy
                               </span>
                             </div>
                           </div>
                         </div>
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
-                          <span
-                            style={{
-                              fontSize: '13px',
-                              fontWeight: 800,
-                              color: compatibilityResult.hasMissingSide ? '#b45309' : '#047857',
-                              background: compatibilityResult.hasMissingSide ? '#fef3c7' : '#d1fae5',
-                              border: compatibilityResult.hasMissingSide ? '1px solid #fde68a' : '1px solid #a7f3d0',
-                              padding: '5px 12px',
-                              borderRadius: '999px',
-                              whiteSpace: 'nowrap'
-                            }}
-                          >
-                            {compatibilityResult.hasMissingSide
-                              ? `รอเลือกครบ 2 ฝั่ง (${internalDatasets.length} × ${externalDatasets.length})`
-                              : `✓ จับคู่ครบ 2 ฝั่งแล้ว (${internalDatasets.length} × ${externalDatasets.length} ชุด)`}
-                          </span>
                           <span
                             style={{
                               width: '38px',
