@@ -21,10 +21,8 @@ import {
   Activity,
   Award,
   FolderKanban,
-  CheckCircle2,
   RefreshCw,
   Eye,
-  Sparkles,
   Server,
   HardDrive,
   FileText,
@@ -44,6 +42,11 @@ import {
   type LiveDatabaseTableInfo
 } from '../data/centralDatasetPoolService';
 import { downloadStructuredJson } from '../utils/jsonExportUtils';
+import { MdcTopSearchBar } from './MdcTopSearchBar';
+import {
+  useMoralLanguage,
+  applyDomLanguageTranslation
+} from '../utils/moralLanguageTranslator';
 
 interface AdminDatabaseModalProps {
   isOpen: boolean;
@@ -60,6 +63,7 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
   initialTable,
   initialPageId
 }) => {
+  const { language } = useMoralLanguage();
   const [activeDomainTab, setActiveDomainTab] = useState<'live_db' | 'platform' | 'synergy' | 'activity' | 'all'>(
     initialPageId || initialTable ? 'platform' : 'live_db'
   );
@@ -84,6 +88,14 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
   const [sortAsc, setSortAsc] = useState<boolean>(true);
   const [selectedProvinceFilter, setSelectedProvinceFilter] = useState<string>('all');
 
+  useEffect(() => {
+    if (language === 'th') return;
+    const timer = setTimeout(() => {
+      applyDomLanguageTranslation(language);
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [language, activeDomainTab, selectedTableName]);
+
   const loadLiveInventory = async () => {
     setIsLoadingInventory(true);
     try {
@@ -96,7 +108,7 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
     }
   };
 
-  // Fetch live database table list whenever the modal opens
+  // Fetch live database table list whenever the view opens
   useEffect(() => {
     if (isOpen) {
       loadLiveInventory();
@@ -290,8 +302,8 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
     });
   };
 
-  const renderPageIcon = (iconName: string) => {
-    const props = { size: 18, color: '#38bdf8' };
+  const renderPageIcon = (iconName: string, color = '#0284c7') => {
+    const props = { size: 18, color };
     switch (iconName) {
       case 'Database': return <Database {...props} />;
       case 'FileText': return <FileText {...props} />;
@@ -327,22 +339,22 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
     const isDuckDb = engine === 'DuckDB' || engine.includes('DuckDB');
     const isSqlite = engine === 'SQLite' || engine.includes('SQLite');
 
-    let bg = 'rgba(99, 102, 241, 0.2)';
-    let border = '1px solid rgba(129, 140, 248, 0.45)';
-    let color = '#a5b4fc';
+    let bg = '#eef2ff';
+    let border = '1px solid #c7d2fe';
+    let color = '#4338ca';
     let label = 'PostgreSQL 16 (DB-MDC)';
     let icon = '🐘';
 
     if (isDuckDb) {
-      bg = 'rgba(245, 158, 11, 0.18)';
-      border = '1px solid rgba(245, 158, 11, 0.45)';
-      color = '#fbbf24';
+      bg = '#fffbeb';
+      border = '1px solid #fde68a';
+      color = '#b45309';
       label = 'DuckDB (Analytical)';
       icon = '🦆';
     } else if (isSqlite) {
-      bg = 'rgba(16, 185, 129, 0.18)';
-      border = '1px solid rgba(16, 185, 129, 0.45)';
-      color = '#34d399';
+      bg = '#ecfdf5';
+      border = '1px solid #a7f3d0';
+      color = '#047857';
       label = 'SQLite (Local Edge)';
       icon = '🗄️';
     }
@@ -357,11 +369,11 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
             backgroundColor: bg,
             color,
             border,
-            borderRadius: '5px',
-            padding: '1px 5px',
+            borderRadius: '6px',
+            padding: '1px 6px',
             fontSize: '9.5px',
             fontWeight: 700,
-            lineHeight: 1.2
+            lineHeight: 1.3
           }}
           title={label}
         >
@@ -396,91 +408,102 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
 
   return (
     <div
-      className="admin-db-modal-overlay"
-      onClick={onClose}
+      className="admin-db-page-view"
       style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(15, 23, 42, 0.78)',
-        backdropFilter: 'blur(8px)',
-        zIndex: 99999,
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-        animation: 'fadeIn 0.2s ease-out'
+        flexDirection: 'column',
+        width: '100%',
+        minHeight: '100%',
+        backgroundColor: '#f8fafc',
+        color: '#0f172a',
+        fontFamily: "'Kanit', sans-serif"
       }}
     >
-      <div
-        className="admin-db-modal-container"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: '96%',
-          maxWidth: '1380px',
-          height: '92vh',
-          backgroundColor: '#0f172a',
-          color: '#f8fafc',
-          borderRadius: '24px',
-          border: '1.5px solid rgba(56, 189, 248, 0.35)',
-          boxShadow: '0 25px 60px -15px rgba(0,0,0,0.85), 0 0 50px rgba(56, 189, 248, 0.2)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          fontFamily: "'Kanit', sans-serif"
-        }}
-      >
-        {/* ===================================================================
-            HEADER: Title & Meta Info
-        =================================================================== */}
-        <div
-          style={{
-            padding: '18px 26px',
-            borderBottom: '1px solid rgba(148, 163, 184, 0.15)',
-            background: 'linear-gradient(90deg, #1e293b 0%, #0f172a 100%)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '16px'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+      {/* TOP SEARCH BAR (Language Switcher, User Account, Fullscreen Expand Toggle) */}
+      <MdcTopSearchBar
+        defaultTitle="ฐานข้อมูลและตารางประจำหน้า (Database)"
+        defaultSubtitle="PostgreSQL 16 • DuckDB Analytical • SQLite PMS"
+        showExpandToggle={true}
+        style={{ borderBottom: '1px solid #e2e8f0' }}
+        leftContent={
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <div
               style={{
-                width: '44px',
-                height: '44px',
-                borderRadius: '14px',
-                background: 'linear-gradient(135deg, #0284c7, #38bdf8)',
+                width: '32px',
+                height: '32px',
+                borderRadius: '9px',
+                background: 'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)',
+                color: '#ffffff',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 4px 16px rgba(56, 189, 248, 0.3)'
+                flexShrink: 0,
+                boxShadow: '0 2px 8px rgba(2, 132, 199, 0.25)'
               }}
             >
-              <Database size={24} color="#ffffff" />
+              <Database size={17} />
             </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#f8fafc' }}>
-                  ฐานข้อมูลและตารางประจำหน้า (Database & Page Tables)
-                </h2>
-                <span
-                  style={{
-                    backgroundColor: 'rgba(56, 189, 248, 0.15)',
-                    color: '#38bdf8',
-                    border: '1px solid rgba(56, 189, 248, 0.35)',
-                    borderRadius: '20px',
-                    padding: '2px 10px',
-                    fontSize: '11px',
-                    fontWeight: 700
-                  }}
-                >
-                  Admin Master View
-                </span>
-              </div>
-              <p style={{ margin: '3px 0 0', fontSize: '13px', color: '#94a3b8' }}>
-                คลิกเลือก Card ของแต่ละหน้าเพื่อดูรายชื่อ Table ที่เกี่ยวข้อง และเรียกดูชุดข้อมูล (Data Records) ด้านล่าง
-              </p>
+            <span
+              style={{
+                fontSize: '15.5px',
+                fontWeight: 800,
+                color: '#0f172a',
+                fontFamily: "'Kanit', sans-serif"
+              }}
+            >
+              ฐานข้อมูลและตารางประจำหน้า (Database)
+            </span>
+            <span
+              style={{
+                backgroundColor: '#eff6ff',
+                color: '#1d4ed8',
+                border: '1px solid #bfdbfe',
+                borderRadius: '999px',
+                padding: '2px 10px',
+                fontSize: '11px',
+                fontWeight: 700
+              }}
+            >
+              Admin Master View
+            </span>
+          </div>
+        }
+      />
+
+      {/* PAGE CONTENT */}
+      <div
+        style={{
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          padding: '20px clamp(16px, 3vw, 36px) 56px',
+          gap: '18px',
+          width: '100%',
+          boxSizing: 'border-box'
+        }}
+      >
+        {/* SUB-HEADER & QUICK ACTIONS */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '12px',
+            backgroundColor: '#ffffff',
+            borderRadius: '16px',
+            border: '1px solid #e2e8f0',
+            padding: '14px 20px',
+            boxShadow: '0 2px 10px rgba(15, 23, 42, 0.03)'
+          }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            <div style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>
+              ตรวจสอบโครงสร้างฐานข้อมูลและชุดข้อมูลสด (PostgreSQL 16 • SQLite PMS • DuckDB)
             </div>
+            <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
+              คลิกเลือกการ์ดฐานข้อมูลหรือหน้าในระบบเพื่อดูรายชื่อ Table ที่เกี่ยวข้อง และเรียกดูข้อมูล (Data Records) ด้านล่าง
+            </p>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -492,15 +515,16 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
-                backgroundColor: 'rgba(16, 185, 129, 0.14)',
-                color: '#34d399',
-                border: '1px solid rgba(16, 185, 129, 0.4)',
+                backgroundColor: '#ecfdf5',
+                color: '#047857',
+                border: '1px solid #a7f3d0',
                 borderRadius: '10px',
-                padding: '8px 13px',
+                padding: '8px 14px',
                 fontSize: '12.5px',
                 fontWeight: 700,
                 cursor: isLoadingInventory ? 'wait' : 'pointer',
-                transition: 'all 0.2s'
+                transition: 'all 0.2s',
+                fontFamily: "'Kanit', sans-serif"
               }}
               title="ดึงรายชื่อตารางและจำนวนแถวสดจากฐานข้อมูลทั้งหมด"
             >
@@ -513,21 +537,21 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
                 type="button"
                 onClick={() => {
                   onNavigatePage(activePageMeta.pageId);
-                  onClose();
                 }}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
-                  backgroundColor: 'rgba(56, 189, 248, 0.15)',
-                  color: '#38bdf8',
-                  border: '1px solid rgba(56, 189, 248, 0.4)',
+                  backgroundColor: '#eff6ff',
+                  color: '#1d4ed8',
+                  border: '1px solid #bfdbfe',
                   borderRadius: '10px',
                   padding: '8px 14px',
-                  fontSize: '13px',
-                  fontWeight: 600,
+                  fontSize: '12.5px',
+                  fontWeight: 700,
                   cursor: 'pointer',
-                  transition: 'all 0.2s'
+                  transition: 'all 0.2s',
+                  fontFamily: "'Kanit', sans-serif"
                 }}
                 title={`ข้ามไปยังหน้า ${activePageMeta.pageTitle}`}
               >
@@ -535,528 +559,541 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
                 <span>เปิดหน้านี้ในระบบ</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={onClose}
-              style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '10px',
-                border: '1px solid rgba(255,255,255,0.1)',
-                backgroundColor: 'rgba(255,255,255,0.06)',
-                color: '#cbd5e1',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                transition: 'all 0.15s'
-              }}
-              title="ปิดหน้าต่าง"
-            >
-              <X size={20} />
-            </button>
           </div>
         </div>
 
-        {/* ===================================================================
-            CONTENT BODY: Scrollable Split View
-        =================================================================== */}
+        {/* LIVE DATABASE ENGINE SUMMARY STRIP */}
         <div
           style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            overflowY: 'auto',
-            padding: '20px 24px',
-            gap: '20px'
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))',
+            gap: '12px'
           }}
         >
-          {/* LIVE DATABASE ENGINE SUMMARY STRIP */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
-              gap: '10px'
-            }}
-          >
-            {[
-              {
-                key: 'all' as const,
-                icon: '🗄️',
-                label: 'ตารางทั้งหมดในระบบ (Live)',
-                count: liveInventory?.counts.total ?? 0,
-                sub: 'สแกนสดทุกฐานข้อมูล',
-                accent: '#38bdf8',
-                bg: 'rgba(56, 189, 248, 0.1)',
-                border: 'rgba(56, 189, 248, 0.35)'
-              },
-              {
-                key: 'postgres_core' as const,
-                icon: '🐘',
-                label: 'PostgreSQL 16 (DB-MDC)',
-                count: liveInventory?.counts.postgresCore ?? 0,
-                sub:
-                  (liveInventory?.counts.postgresDynamicApi ?? 0) > 0
-                    ? `+ ${liveInventory?.counts.postgresDynamicApi} ตาราง API Dynamic`
-                    : 'Core + Synergy + Workshop',
-                accent: '#a5b4fc',
-                bg: 'rgba(99, 102, 241, 0.12)',
-                border: 'rgba(129, 140, 248, 0.35)'
-              },
-              {
-                key: 'sqlite_pms' as const,
-                icon: '📋',
-                label: 'SQLite (PMS Exclusive)',
-                count: liveInventory?.counts.sqlitePms ?? 0,
-                sub: 'แผนยุทธศาสตร์ / โครงการ / KPI',
-                accent: '#34d399',
-                bg: 'rgba(16, 185, 129, 0.12)',
-                border: 'rgba(52, 211, 153, 0.35)'
-              },
-              {
-                key: 'duckdb' as const,
-                icon: '🦆',
-                label: 'DuckDB Analytical',
-                count: liveInventory?.counts.duckdb ?? 0,
-                sub: 'ดัชนีคุณธรรม + ทุนชีวิต + ภายนอก',
-                accent: '#fbbf24',
-                bg: 'rgba(245, 158, 11, 0.12)',
-                border: 'rgba(251, 191, 36, 0.35)'
-              },
-              {
-                key: 'master_dataset' as const,
-                icon: '📚',
-                label: 'Master Datasets (MDC)',
-                count: liveInventory?.counts.masterDataset ?? 0,
-                sub: 'Moral Credit + วิทยากรคุณธรรม',
-                accent: '#f472b6',
-                bg: 'rgba(244, 114, 182, 0.12)',
-                border: 'rgba(244, 114, 182, 0.35)'
-              }
-            ].map((card) => {
-              const isCardSelected = activeDomainTab === 'live_db' && liveDbEngineFilter === card.key;
-              return (
-                <button
-                  key={card.key}
-                  type="button"
-                  onClick={() => {
-                    setActiveDomainTab('live_db');
-                    setLiveDbEngineFilter(card.key);
-                  }}
-                  style={{
-                    textAlign: 'left',
-                    padding: '11px 14px',
-                    borderRadius: '14px',
-                    backgroundColor: isCardSelected ? card.bg : 'rgba(30, 41, 59, 0.7)',
-                    border: isCardSelected ? `1.5px solid ${card.accent}` : `1px solid ${card.border}`,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '3px',
-                    transition: 'all 0.16s ease'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                    <span style={{ fontSize: '11.5px', fontWeight: 700, color: card.accent }}>
-                      {card.icon} {card.label}
-                    </span>
-                    <span style={{ fontSize: '18px', fontWeight: 800, color: '#f8fafc' }}>
-                      {isLoadingInventory && !liveInventory ? '...' : card.count}
-                    </span>
-                  </div>
-                  <span style={{ fontSize: '10.5px', color: '#94a3b8' }}>{card.sub}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* DOMAIN NAVIGATION TABS */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '6px',
-              backgroundColor: 'rgba(15, 23, 42, 0.85)',
-              borderRadius: '16px',
-              border: '1.5px solid rgba(148, 163, 184, 0.25)',
-              width: 'fit-content',
-              flexWrap: 'wrap'
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setActiveDomainTab('live_db')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '7px',
-                padding: '9px 16px',
-                borderRadius: '12px',
-                border: 'none',
-                backgroundColor: activeDomainTab === 'live_db' ? '#059669' : 'transparent',
-                color: activeDomainTab === 'live_db' ? '#ffffff' : '#94a3b8',
-                fontSize: '13px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                transition: 'all 0.18s ease',
-                boxShadow: activeDomainTab === 'live_db' ? '0 4px 14px rgba(5, 150, 105, 0.4)' : 'none'
-              }}
-            >
-              <Server size={14} />
-              <span>ตารางจริงทั้งหมดในฐานข้อมูล</span>
-              <span style={{ fontSize: '11px', padding: '1px 7px', borderRadius: '10px', backgroundColor: activeDomainTab === 'live_db' ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.08)' }}>
-                {liveInventory?.counts.total ?? 0}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveDomainTab('platform');
-                const firstPlat = enrichedPagesRegistry.find((p) => p.sectionGroup === 'platform');
-                if (firstPlat && (!activePageMeta || activePageMeta.sectionGroup !== 'platform')) {
-                  setSelectedPageId(firstPlat.pageId);
-                  setSelectedTableName(firstPlat.relatedTableNames[0]);
-                }
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '7px',
-                padding: '9px 16px',
-                borderRadius: '12px',
-                border: 'none',
-                backgroundColor: activeDomainTab === 'platform' ? '#4f46e5' : 'transparent',
-                color: activeDomainTab === 'platform' ? '#ffffff' : '#94a3b8',
-                fontSize: '13px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                transition: 'all 0.18s ease',
-                boxShadow: activeDomainTab === 'platform' ? '0 4px 14px rgba(79, 70, 229, 0.4)' : 'none'
-              }}
-            >
-              <span>⚙️</span>
-              <span>คลังข้อมูล, รายงาน & Open API</span>
-              <span style={{ fontSize: '11px', padding: '1px 7px', borderRadius: '10px', backgroundColor: activeDomainTab === 'platform' ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.08)' }}>
-                🐘 Postgres
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveDomainTab('synergy');
-                const firstSynergy = enrichedPagesRegistry.find((p) => p.sectionGroup === 'synergy');
-                if (firstSynergy && (!activePageMeta || activePageMeta.sectionGroup !== 'synergy')) {
-                  setSelectedPageId(firstSynergy.pageId);
-                  setSelectedTableName(firstSynergy.relatedTableNames[0]);
-                }
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '7px',
-                padding: '9px 16px',
-                borderRadius: '12px',
-                border: 'none',
-                backgroundColor: activeDomainTab === 'synergy' ? '#0284c7' : 'transparent',
-                color: activeDomainTab === 'synergy' ? '#ffffff' : '#94a3b8',
-                fontSize: '13px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                transition: 'all 0.18s ease',
-                boxShadow: activeDomainTab === 'synergy' ? '0 4px 14px rgba(2, 132, 199, 0.4)' : 'none'
-              }}
-            >
-              <span>🌐</span>
-              <span>Moral Synergy & ดัชนีคุณธรรม</span>
-              <span style={{ fontSize: '11px', padding: '1px 7px', borderRadius: '10px', backgroundColor: activeDomainTab === 'synergy' ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.08)' }}>
-                🦆 DuckDB
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveDomainTab('activity');
-                const firstAct = enrichedPagesRegistry.find((p) => p.sectionGroup === 'activity');
-                if (firstAct && (!activePageMeta || activePageMeta.sectionGroup !== 'activity')) {
-                  setSelectedPageId(firstAct.pageId);
-                  setSelectedTableName(firstAct.relatedTableNames[0]);
-                }
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '7px',
-                padding: '9px 16px',
-                borderRadius: '12px',
-                border: 'none',
-                backgroundColor: activeDomainTab === 'activity' ? '#7c3aed' : 'transparent',
-                color: activeDomainTab === 'activity' ? '#ffffff' : '#94a3b8',
-                fontSize: '13px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                transition: 'all 0.18s ease',
-                boxShadow: activeDomainTab === 'activity' ? '0 4px 14px rgba(124, 58, 237, 0.4)' : 'none'
-              }}
-            >
-              <span>🏆</span>
-              <span>กิจกรรม 4 ภูมิภาค & PMS</span>
-              <span style={{ fontSize: '11px', padding: '1px 7px', borderRadius: '10px', backgroundColor: activeDomainTab === 'activity' ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.08)' }}>
-                🐘 + 🗄️
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveDomainTab('all')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '9px 14px',
-                borderRadius: '12px',
-                border: 'none',
-                backgroundColor: activeDomainTab === 'all' ? 'rgba(255, 255, 255, 0.15)' : 'transparent',
-                color: activeDomainTab === 'all' ? '#ffffff' : '#64748b',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                cursor: 'pointer'
-              }}
-            >
-              <span>📑 ทุกหน้าระบบ ({enrichedPagesRegistry.length})</span>
-            </button>
-          </div>
-
-          {/* SECTION 1A: LIVE DATABASE INVENTORY TABLE LIST */}
-          {activeDomainTab === 'live_db' ? (
-            <div
-              style={{
-                backgroundColor: '#1e293b',
-                borderRadius: '18px',
-                border: '1px solid rgba(56, 189, 248, 0.25)',
-                padding: '16px 18px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '12px'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <HardDrive size={17} color="#34d399" />
-                  <span style={{ fontSize: '15px', fontWeight: 800, color: '#f8fafc' }}>
-                    รายชื่อตารางทั้งหมดในฐานข้อมูลปัจจุบัน ({filteredLiveTables.length} / {liveInventory?.counts.total ?? 0} ตาราง)
+          {[
+            {
+              key: 'all' as const,
+              icon: '🗄️',
+              label: 'ตารางทั้งหมดในระบบ (Live)',
+              count: liveInventory?.counts.total ?? 0,
+              sub: 'สแกนสดทุกฐานข้อมูล',
+              accent: '#0284c7',
+              bg: '#f0f9ff',
+              border: '#bae6fd'
+            },
+            {
+              key: 'postgres_core' as const,
+              icon: '🐘',
+              label: 'PostgreSQL 16 (DB-MDC)',
+              count: liveInventory?.counts.postgresCore ?? 0,
+              sub:
+                (liveInventory?.counts.postgresDynamicApi ?? 0) > 0
+                  ? `+ ${liveInventory?.counts.postgresDynamicApi} ตาราง API Dynamic`
+                  : 'Core + Synergy + Workshop',
+              accent: '#4338ca',
+              bg: '#eef2ff',
+              border: '#c7d2fe'
+            },
+            {
+              key: 'sqlite_pms' as const,
+              icon: '📋',
+              label: 'SQLite (PMS Exclusive)',
+              count: liveInventory?.counts.sqlitePms ?? 0,
+              sub: 'แผนยุทธศาสตร์ / โครงการ / KPI',
+              accent: '#047857',
+              bg: '#ecfdf5',
+              border: '#a7f3d0'
+            },
+            {
+              key: 'duckdb' as const,
+              icon: '🦆',
+              label: 'DuckDB Analytical',
+              count: liveInventory?.counts.duckdb ?? 0,
+              sub: 'ดัชนีคุณธรรม + ทุนชีวิต + ภายนอก',
+              accent: '#b45309',
+              bg: '#fffbeb',
+              border: '#fde68a'
+            },
+            {
+              key: 'master_dataset' as const,
+              icon: '📚',
+              label: 'Master Datasets (MDC)',
+              count: liveInventory?.counts.masterDataset ?? 0,
+              sub: 'Moral Credit + วิทยากรคุณธรรม',
+              accent: '#be185d',
+              bg: '#fdf2f8',
+              border: '#fbcfe8'
+            }
+          ].map((card) => {
+            const isCardSelected = activeDomainTab === 'live_db' && liveDbEngineFilter === card.key;
+            return (
+              <button
+                key={card.key}
+                type="button"
+                onClick={() => {
+                  setActiveDomainTab('live_db');
+                  setLiveDbEngineFilter(card.key);
+                }}
+                style={{
+                  textAlign: 'left',
+                  padding: '14px 16px',
+                  borderRadius: '14px',
+                  backgroundColor: isCardSelected ? card.bg : '#ffffff',
+                  border: isCardSelected ? `1.5px solid ${card.accent}` : '1px solid #e2e8f0',
+                  boxShadow: isCardSelected
+                    ? `0 4px 14px ${card.border}99`
+                    : '0 2px 6px rgba(15, 23, 42, 0.03)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                  transition: 'all 0.16s ease',
+                  fontFamily: "'Kanit', sans-serif"
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: card.accent }}>
+                    {card.icon} {card.label}
                   </span>
-                  {liveInventory?.fetchedAt && (
-                    <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                      • อัปเดตล่าสุด {new Date(liveInventory.fetchedAt).toLocaleTimeString('th-TH')}
-                    </span>
-                  )}
+                  <span style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>
+                    {isLoadingInventory && !liveInventory ? '...' : card.count}
+                  </span>
                 </div>
+                <span style={{ fontSize: '11px', color: '#64748b' }}>{card.sub}</span>
+              </button>
+            );
+          })}
+        </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  {(liveInventory?.counts.postgresDynamicApi ?? 0) > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setLiveDbEngineFilter(
-                          liveDbEngineFilter === 'postgres_api_dynamic' ? 'all' : 'postgres_api_dynamic'
-                        )
-                      }
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: '8px',
-                        border:
-                          liveDbEngineFilter === 'postgres_api_dynamic'
-                            ? '1.5px solid #38bdf8'
-                            : '1px solid rgba(56, 189, 248, 0.35)',
-                        backgroundColor:
-                          liveDbEngineFilter === 'postgres_api_dynamic'
-                            ? 'rgba(2, 132, 199, 0.35)'
-                            : 'rgba(15, 23, 42, 0.6)',
-                        color: '#38bdf8',
-                        fontSize: '11.5px',
-                        fontWeight: 700,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      🔌 ตาราง API Dynamic ({liveInventory?.counts.postgresDynamicApi})
-                    </button>
-                  )}
+        {/* DOMAIN NAVIGATION TABS */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '6px',
+            backgroundColor: '#ffffff',
+            borderRadius: '14px',
+            border: '1px solid #e2e8f0',
+            boxShadow: '0 2px 6px rgba(15, 23, 42, 0.03)',
+            width: 'fit-content',
+            maxWidth: '100%',
+            flexWrap: 'wrap'
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setActiveDomainTab('live_db')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '9px 15px',
+              borderRadius: '10px',
+              border: 'none',
+              backgroundColor: activeDomainTab === 'live_db' ? '#059669' : 'transparent',
+              color: activeDomainTab === 'live_db' ? '#ffffff' : '#475569',
+              fontSize: '13px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              transition: 'all 0.18s ease',
+              boxShadow: activeDomainTab === 'live_db' ? '0 3px 10px rgba(5, 150, 105, 0.28)' : 'none',
+              fontFamily: "'Kanit', sans-serif"
+            }}
+          >
+            <Server size={14} />
+            <span>ตารางจริงทั้งหมดในฐานข้อมูล</span>
+            <span
+              style={{
+                fontSize: '11px',
+                padding: '1px 7px',
+                borderRadius: '999px',
+                backgroundColor: activeDomainTab === 'live_db' ? 'rgba(255,255,255,0.25)' : '#f1f5f9',
+                color: activeDomainTab === 'live_db' ? '#ffffff' : '#475569'
+              }}
+            >
+              {liveInventory?.counts.total ?? 0}
+            </span>
+          </button>
 
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      backgroundColor: 'rgba(15, 23, 42, 0.75)',
-                      border: '1px solid rgba(148, 163, 184, 0.25)',
-                      borderRadius: '10px',
-                      padding: '5px 10px'
-                    }}
-                  >
-                    <Search size={13} color="#94a3b8" />
-                    <input
-                      type="text"
-                      value={liveDbSearch}
-                      onChange={(e) => setLiveDbSearch(e.target.value)}
-                      placeholder="ค้นหาชื่อตาราง หรือคำอธิบาย..."
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        outline: 'none',
-                        color: '#f8fafc',
-                        fontSize: '12px',
-                        width: '210px',
-                        fontFamily: 'inherit'
-                      }}
-                    />
-                    {liveDbSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setLiveDbSearch('')}
-                        style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 0 }}
-                      >
-                        <X size={12} />
-                      </button>
-                    )}
-                  </div>
-                </div>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveDomainTab('platform');
+              const firstPlat = enrichedPagesRegistry.find((p) => p.sectionGroup === 'platform');
+              if (firstPlat && (!activePageMeta || activePageMeta.sectionGroup !== 'platform')) {
+                setSelectedPageId(firstPlat.pageId);
+                setSelectedTableName(firstPlat.relatedTableNames[0]);
+              }
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '9px 15px',
+              borderRadius: '10px',
+              border: 'none',
+              backgroundColor: activeDomainTab === 'platform' ? '#4f46e5' : 'transparent',
+              color: activeDomainTab === 'platform' ? '#ffffff' : '#475569',
+              fontSize: '13px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              transition: 'all 0.18s ease',
+              boxShadow: activeDomainTab === 'platform' ? '0 3px 10px rgba(79, 70, 229, 0.28)' : 'none',
+              fontFamily: "'Kanit', sans-serif"
+            }}
+          >
+            <span>⚙️</span>
+            <span>คลังข้อมูล, รายงาน & Open API</span>
+            <span
+              style={{
+                fontSize: '11px',
+                padding: '1px 7px',
+                borderRadius: '999px',
+                backgroundColor: activeDomainTab === 'platform' ? 'rgba(255,255,255,0.25)' : '#f1f5f9',
+                color: activeDomainTab === 'platform' ? '#ffffff' : '#475569'
+              }}
+            >
+              🐘 Postgres
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveDomainTab('synergy');
+              const firstSynergy = enrichedPagesRegistry.find((p) => p.sectionGroup === 'synergy');
+              if (firstSynergy && (!activePageMeta || activePageMeta.sectionGroup !== 'synergy')) {
+                setSelectedPageId(firstSynergy.pageId);
+                setSelectedTableName(firstSynergy.relatedTableNames[0]);
+              }
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '9px 15px',
+              borderRadius: '10px',
+              border: 'none',
+              backgroundColor: activeDomainTab === 'synergy' ? '#0284c7' : 'transparent',
+              color: activeDomainTab === 'synergy' ? '#ffffff' : '#475569',
+              fontSize: '13px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              transition: 'all 0.18s ease',
+              boxShadow: activeDomainTab === 'synergy' ? '0 3px 10px rgba(2, 132, 199, 0.28)' : 'none',
+              fontFamily: "'Kanit', sans-serif"
+            }}
+          >
+            <span>🌐</span>
+            <span>Moral Synergy & ดัชนีคุณธรรม</span>
+            <span
+              style={{
+                fontSize: '11px',
+                padding: '1px 7px',
+                borderRadius: '999px',
+                backgroundColor: activeDomainTab === 'synergy' ? 'rgba(255,255,255,0.25)' : '#f1f5f9',
+                color: activeDomainTab === 'synergy' ? '#ffffff' : '#475569'
+              }}
+            >
+              🦆 DuckDB
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveDomainTab('activity');
+              const firstAct = enrichedPagesRegistry.find((p) => p.sectionGroup === 'activity');
+              if (firstAct && (!activePageMeta || activePageMeta.sectionGroup !== 'activity')) {
+                setSelectedPageId(firstAct.pageId);
+                setSelectedTableName(firstAct.relatedTableNames[0]);
+              }
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '9px 15px',
+              borderRadius: '10px',
+              border: 'none',
+              backgroundColor: activeDomainTab === 'activity' ? '#7c3aed' : 'transparent',
+              color: activeDomainTab === 'activity' ? '#ffffff' : '#475569',
+              fontSize: '13px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              transition: 'all 0.18s ease',
+              boxShadow: activeDomainTab === 'activity' ? '0 3px 10px rgba(124, 58, 237, 0.28)' : 'none',
+              fontFamily: "'Kanit', sans-serif"
+            }}
+          >
+            <span>🏆</span>
+            <span>กิจกรรม 4 ภูมิภาค & PMS</span>
+            <span
+              style={{
+                fontSize: '11px',
+                padding: '1px 7px',
+                borderRadius: '999px',
+                backgroundColor: activeDomainTab === 'activity' ? 'rgba(255,255,255,0.25)' : '#f1f5f9',
+                color: activeDomainTab === 'activity' ? '#ffffff' : '#475569'
+              }}
+            >
+              🐘 + 🗄️
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveDomainTab('all')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '9px 14px',
+              borderRadius: '10px',
+              border: 'none',
+              backgroundColor: activeDomainTab === 'all' ? '#334155' : 'transparent',
+              color: activeDomainTab === 'all' ? '#ffffff' : '#475569',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              fontFamily: "'Kanit', sans-serif"
+            }}
+          >
+            <span>📑 ทุกหน้าระบบ ({enrichedPagesRegistry.length})</span>
+          </button>
+        </div>
+
+        {/* SECTION 1A: LIVE DATABASE INVENTORY TABLE LIST */}
+        {activeDomainTab === 'live_db' ? (
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              border: '1px solid #e2e8f0',
+              boxShadow: '0 4px 14px rgba(15, 23, 42, 0.04)',
+              padding: '18px 20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <HardDrive size={18} color="#059669" />
+                <span style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
+                  รายชื่อตารางทั้งหมดในฐานข้อมูลปัจจุบัน ({filteredLiveTables.length} / {liveInventory?.counts.total ?? 0} ตาราง)
+                </span>
+                {liveInventory?.fetchedAt && (
+                  <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+                    • อัปเดตล่าสุด {new Date(liveInventory.fetchedAt).toLocaleTimeString('th-TH')}
+                  </span>
+                )}
               </div>
 
-              {isLoadingInventory && !liveInventory ? (
-                <div style={{ padding: '28px', textAlign: 'center', color: '#94a3b8', fontSize: '13px' }}>
-                  <Loader2 size={22} className="animate-spin" style={{ marginBottom: '6px' }} />
-                  <div>กำลังตรวจสอบรายชื่อตารางทั้งหมดจาก PostgreSQL, SQLite และ DuckDB...</div>
-                </div>
-              ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {(liveInventory?.counts.postgresDynamicApi ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLiveDbEngineFilter(
+                        liveDbEngineFilter === 'postgres_api_dynamic' ? 'all' : 'postgres_api_dynamic'
+                      )
+                    }
+                    style={{
+                      padding: '6px 11px',
+                      borderRadius: '8px',
+                      border:
+                        liveDbEngineFilter === 'postgres_api_dynamic'
+                          ? '1.5px solid #0284c7'
+                          : '1px solid #bae6fd',
+                      backgroundColor:
+                        liveDbEngineFilter === 'postgres_api_dynamic'
+                          ? '#e0f2fe'
+                          : '#f0f9ff',
+                      color: '#0369a1',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      fontFamily: "'Kanit', sans-serif"
+                    }}
+                  >
+                    🔌 ตาราง API Dynamic ({liveInventory?.counts.postgresDynamicApi})
+                  </button>
+                )}
+
                 <div
                   style={{
-                    maxHeight: '320px',
-                    overflowY: 'auto',
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
-                    gap: '9px',
-                    paddingRight: '4px'
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '10px',
+                    padding: '6px 12px'
                   }}
                 >
-                  {filteredLiveTables.map((tbl) => {
-                    const isSelected = tbl.name === selectedTableName;
-                    const primaryPageId = tbl.linkedPageIds[0] || 'datasets';
-                    return (
-                      <button
-                        key={tbl.name}
-                        type="button"
-                        onClick={() => handleSelectTable(primaryPageId, tbl.name)}
+                  <Search size={14} color="#64748b" />
+                  <input
+                    type="text"
+                    value={liveDbSearch}
+                    onChange={(e) => setLiveDbSearch(e.target.value)}
+                    placeholder="ค้นหาชื่อตาราง หรือคำอธิบาย..."
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      outline: 'none',
+                      color: '#0f172a',
+                      fontSize: '12.5px',
+                      width: '220px',
+                      fontFamily: 'inherit'
+                    }}
+                  />
+                  {liveDbSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setLiveDbSearch('')}
+                      style={{ background: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer', padding: 0 }}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {isLoadingInventory && !liveInventory ? (
+              <div style={{ padding: '32px', textAlign: 'center', color: '#64748b', fontSize: '13.5px' }}>
+                <Loader2 size={24} className="animate-spin" color="#0284c7" style={{ marginBottom: '8px' }} />
+                <div>กำลังตรวจสอบรายชื่อตารางทั้งหมดจาก PostgreSQL, SQLite และ DuckDB...</div>
+              </div>
+            ) : (
+              <div
+                style={{
+                  maxHeight: '340px',
+                  overflowY: 'auto',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
+                  gap: '10px',
+                  paddingRight: '4px'
+                }}
+              >
+                {filteredLiveTables.map((tbl) => {
+                  const isSelected = tbl.name === selectedTableName;
+                  const primaryPageId = tbl.linkedPageIds[0] || 'datasets';
+                  return (
+                    <button
+                      key={tbl.name}
+                      type="button"
+                      onClick={() => handleSelectTable(primaryPageId, tbl.name)}
+                      style={{
+                        textAlign: 'left',
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        backgroundColor: isSelected ? '#f0f9ff' : '#f8fafc',
+                        border: isSelected ? '1.5px solid #0284c7' : '1px solid #e2e8f0',
+                        boxShadow: isSelected ? '0 4px 12px rgba(2, 132, 199, 0.12)' : 'none',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '5px',
+                        transition: 'all 0.14s ease',
+                        fontFamily: "'Kanit', sans-serif"
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                        <span
+                          style={{
+                            fontSize: '12.5px',
+                            fontWeight: 800,
+                            fontFamily: 'monospace',
+                            color: isSelected ? '#0369a1' : '#0f172a',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap'
+                          }}
+                          title={tbl.name}
+                        >
+                          {tbl.name}
+                        </span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                          {tbl.subCategory === 'postgres_api_dynamic' && (
+                            <span
+                              style={{
+                                fontSize: '9.5px',
+                                fontWeight: 800,
+                                padding: '1px 6px',
+                                borderRadius: '6px',
+                                backgroundColor: '#e0f2fe',
+                                color: '#0369a1',
+                                border: '1px solid #bae6fd'
+                              }}
+                            >
+                              API Dynamic
+                            </span>
+                          )}
+                          {renderEngineBadge(tbl.engine, true)}
+                        </div>
+                      </div>
+
+                      <div style={{ fontSize: '12px', fontWeight: 600, color: '#334155', lineHeight: 1.3 }}>
+                        {tbl.displayName}
+                      </div>
+                      <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.35 }}>
+                        {tbl.description}
+                      </div>
+
+                      <div
                         style={{
-                          textAlign: 'left',
-                          padding: '10px 12px',
-                          borderRadius: '12px',
-                          backgroundColor: isSelected ? 'rgba(2, 132, 199, 0.25)' : 'rgba(15, 23, 42, 0.65)',
-                          border: isSelected ? '1.5px solid #38bdf8' : '1px solid rgba(148, 163, 184, 0.16)',
-                          cursor: 'pointer',
                           display: 'flex',
-                          flexDirection: 'column',
-                          gap: '5px',
-                          transition: 'all 0.14s ease'
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                          marginTop: '3px',
+                          paddingTop: '6px',
+                          borderTop: '1px solid #e2e8f0',
+                          fontSize: '11px',
+                          color: '#64748b'
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                          <span
-                            style={{
-                              fontSize: '12px',
-                              fontWeight: 800,
-                              fontFamily: 'monospace',
-                              color: isSelected ? '#38bdf8' : '#f8fafc',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap'
-                            }}
-                            title={tbl.name}
-                          >
-                            {tbl.name}
-                          </span>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                            {tbl.subCategory === 'postgres_api_dynamic' && (
-                              <span
-                                style={{
-                                  fontSize: '9.5px',
-                                  fontWeight: 800,
-                                  padding: '1px 5px',
-                                  borderRadius: '5px',
-                                  backgroundColor: 'rgba(14, 165, 233, 0.22)',
-                                  color: '#38bdf8',
-                                  border: '1px solid rgba(56, 189, 248, 0.45)'
-                                }}
-                              >
-                                API Dynamic
-                              </span>
-                            )}
-                            {renderEngineBadge(tbl.engine, true)}
-                          </div>
-                        </div>
-
-                        <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#cbd5e1', lineHeight: 1.3 }}>
-                          {tbl.displayName}
-                        </div>
-                        <div style={{ fontSize: '10.5px', color: '#94a3b8', lineHeight: 1.35 }}>
-                          {tbl.description}
-                        </div>
-
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: '8px',
-                            marginTop: '2px',
-                            paddingTop: '5px',
-                            borderTop: '1px solid rgba(148, 163, 184, 0.1)',
-                            fontSize: '10.5px',
-                            color: '#94a3b8'
-                          }}
-                        >
-                          <span>
-                            <strong style={{ color: '#f8fafc' }}>{tbl.rowCount.toLocaleString()}</strong> แถว •{' '}
-                            <strong style={{ color: '#f8fafc' }}>{tbl.columnCount}</strong> คอลัมน์
-                          </span>
-                          <span style={{ color: '#38bdf8', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                            <Eye size={11} />
-                            <span>ดูข้อมูล</span>
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          ) : (
+                        <span>
+                          <strong style={{ color: '#0f172a' }}>{tbl.rowCount.toLocaleString()}</strong> แถว •{' '}
+                          <strong style={{ color: '#0f172a' }}>{tbl.columnCount}</strong> คอลัมน์
+                        </span>
+                        <span style={{ color: '#0284c7', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                          <Eye size={12} />
+                          <span>ดูข้อมูล</span>
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
           /* SECTION 1B: PAGE CARDS GRID */
-          <div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                marginBottom: '12px',
                 flexWrap: 'wrap',
                 gap: '10px'
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Layers size={17} color="#38bdf8" />
-                <span style={{ fontSize: '15px', fontWeight: 700, color: '#f1f5f9' }}>
+                <Layers size={18} color="#0284c7" />
+                <span style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>
                   {activeDomainTab === 'platform'
                     ? 'หมวดหมู่ คลังข้อมูล, Synergy Hub, รายงาน & Agency Open API (PostgreSQL 16 DB-MDC)'
                     : activeDomainTab === 'synergy'
                     ? 'หมวดหมู่ Moral Synergy (ยุทธศาสตร์ 20 ปี, ดัชนีคุณธรรม, ทุนชีวิต & Master Datasets)'
                     : activeDomainTab === 'activity'
                     ? 'หมวดหมู่ กิจกรรมเชิงพื้นที่ 4 ภูมิภาค & PMS (PostgreSQL 16 + SQLite PMS)'
-                    : `หน้าระบบทั้งหมด (${enrichedPagesRegistry.length} Pages)`} ({filteredPages.length} Pages แสดงผล)
+                    : `หน้าระบบทั้งหมด (${enrichedPagesRegistry.length} Pages)`}{' '}
+                  ({filteredPages.length} Pages แสดงผล)
                 </span>
               </div>
               <span style={{ fontSize: '12px', color: '#64748b' }}>
@@ -1067,7 +1104,7 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(285px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(295px, 1fr))',
                 gap: '14px'
               }}
             >
@@ -1077,17 +1114,17 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
                   <div
                     key={page.pageId}
                     style={{
-                      backgroundColor: isPageActive ? 'rgba(14, 116, 144, 0.25)' : '#1e293b',
+                      backgroundColor: isPageActive ? '#f0f9ff' : '#ffffff',
                       borderRadius: '16px',
-                      border: isPageActive
-                        ? '1.5px solid #06b6d4'
-                        : '1px solid rgba(148, 163, 184, 0.15)',
-                      padding: '14px 16px',
+                      border: isPageActive ? '1.5px solid #0284c7' : '1px solid #e2e8f0',
+                      padding: '16px',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '10px',
                       transition: 'all 0.2s',
-                      boxShadow: isPageActive ? '0 8px 24px rgba(6, 182, 212, 0.2)' : 'none'
+                      boxShadow: isPageActive
+                        ? '0 6px 18px rgba(2, 132, 199, 0.14)'
+                        : '0 2px 8px rgba(15, 23, 42, 0.03)'
                     }}
                   >
                     {/* Card Top: Icon & Title */}
@@ -1095,38 +1132,45 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <div
                           style={{
-                            width: '34px',
-                            height: '34px',
+                            width: '36px',
+                            height: '36px',
                             borderRadius: '10px',
-                            backgroundColor: isPageActive ? 'rgba(6, 182, 212, 0.2)' : 'rgba(255, 255, 255, 0.05)',
+                            backgroundColor: isPageActive ? '#e0f2fe' : '#f1f5f9',
                             display: 'flex',
                             alignItems: 'center',
-                            justifyContent: 'center'
+                            justifyContent: 'center',
+                            flexShrink: 0
                           }}
                         >
-                          {renderPageIcon(page.iconName)}
+                          {renderPageIcon(page.iconName, isPageActive ? '#0284c7' : '#334155')}
                         </div>
                         <div>
-                          <div style={{ fontSize: '14px', fontWeight: 700, color: isPageActive ? '#38bdf8' : '#f8fafc' }}>
+                          <div style={{ fontSize: '14px', fontWeight: 700, color: isPageActive ? '#0369a1' : '#0f172a' }}>
                             {page.pageTitle}
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', flexWrap: 'wrap' }}>
                             <span
                               style={{
                                 fontSize: '11px',
                                 color:
                                   page.sectionGroup === 'platform'
-                                    ? '#a5b4fc'
+                                    ? '#4338ca'
                                     : page.sectionGroup === 'synergy'
-                                      ? '#38bdf8'
-                                      : '#c084fc',
+                                    ? '#0369a1'
+                                    : '#6d28d9',
                                 backgroundColor:
                                   page.sectionGroup === 'platform'
-                                    ? 'rgba(99, 102, 241, 0.18)'
+                                    ? '#eef2ff'
                                     : page.sectionGroup === 'synergy'
-                                      ? 'rgba(56, 189, 248, 0.15)'
-                                      : 'rgba(168, 85, 247, 0.15)',
-                                padding: '1px 6px',
+                                    ? '#e0f2fe'
+                                    : '#f5f3ff',
+                                border:
+                                  page.sectionGroup === 'platform'
+                                    ? '1px solid #c7d2fe'
+                                    : page.sectionGroup === 'synergy'
+                                    ? '1px solid #bae6fd'
+                                    : '1px solid #ddd6fe',
+                                padding: '1px 7px',
                                 borderRadius: '6px',
                                 fontWeight: 600
                               }}
@@ -1134,15 +1178,15 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
                               {page.sectionGroup === 'platform'
                                 ? 'ระบบกลาง'
                                 : page.sectionGroup === 'synergy'
-                                  ? 'Synergy'
-                                  : 'กิจกรรม/PMS'}
+                                ? 'Synergy'
+                                : 'กิจกรรม/PMS'}
                             </span>
                             <span
                               style={{
                                 fontSize: '11px',
-                                color: '#94a3b8',
-                                backgroundColor: 'rgba(255, 255, 255, 0.05)',
-                                padding: '1px 6px',
+                                color: '#475569',
+                                backgroundColor: '#f1f5f9',
+                                padding: '1px 7px',
                                 borderRadius: '6px'
                               }}
                             >
@@ -1157,32 +1201,31 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
                           type="button"
                           onClick={() => {
                             onNavigatePage(page.pageId);
-                            onClose();
                           }}
                           style={{
                             background: 'transparent',
                             border: 'none',
-                            color: '#94a3b8',
+                            color: '#64748b',
                             cursor: 'pointer',
                             padding: '4px'
                           }}
                           title={`เปิดหน้า ${page.pageTitle}`}
                         >
-                          <ExternalLink size={14} />
+                          <ExternalLink size={15} />
                         </button>
                       )}
                     </div>
 
-                    <div style={{ fontSize: '11.5px', color: '#94a3b8', lineHeight: 1.4, minHeight: '32px' }}>
+                    <div style={{ fontSize: '12px', color: '#64748b', lineHeight: 1.4, minHeight: '32px' }}>
                       {page.description}
                     </div>
 
                     {/* Table Pills inside Card */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <div style={{ fontSize: '11px', fontWeight: 600, color: '#cbd5e1' }}>
+                      <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155' }}>
                         ตารางที่ผูกไว้ ({page.relatedTableNames.length}):
                       </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                         {page.relatedTableNames.map((tbl) => {
                           const isTableActive = tbl === selectedTableName;
                           const liveInfo = liveTableMap.get(tbl);
@@ -1196,13 +1239,11 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '5px',
-                                backgroundColor: isTableActive ? '#0284c7' : 'rgba(255, 255, 255, 0.07)',
-                                color: isTableActive ? '#ffffff' : '#94a3b8',
-                                border: isTableActive
-                                  ? '1px solid #38bdf8'
-                                  : '1px solid rgba(255, 255, 255, 0.1)',
+                                backgroundColor: isTableActive ? '#0284c7' : '#f1f5f9',
+                                color: isTableActive ? '#ffffff' : '#334155',
+                                border: isTableActive ? '1px solid #0284c7' : '1px solid #cbd5e1',
                                 borderRadius: '8px',
-                                padding: '3px 8px',
+                                padding: '4px 8px',
                                 fontSize: '11px',
                                 fontFamily: 'monospace',
                                 cursor: 'pointer',
@@ -1213,7 +1254,7 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
                               <TableIcon size={11} />
                               <span>{tbl}</span>
                               {liveInfo !== undefined && (
-                                <span style={{ fontSize: '10px', opacity: 0.85, fontFamily: "'Kanit', sans-serif" }}>
+                                <span style={{ fontSize: '10px', opacity: 0.88, fontFamily: "'Kanit', sans-serif" }}>
                                   ({liveInfo.rowCount.toLocaleString()})
                                 </span>
                               )}
@@ -1228,766 +1269,812 @@ export const AdminDatabaseModal: React.FC<AdminDatabaseModalProps> = ({
               })}
             </div>
           </div>
-          )}
+        )}
 
-          {/* ===================================================================
-              SECTION 2: SUMMARY DASHBOARD CARD & DATA RECORDS VIEWER
-          =================================================================== */}
+        {/* ===================================================================
+            SECTION 2: SUMMARY DASHBOARD CARD & DATA RECORDS VIEWER
+        =================================================================== */}
+        <div
+          style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '18px',
+            border: '1px solid #e2e8f0',
+            boxShadow: '0 4px 16px rgba(15, 23, 42, 0.04)',
+            padding: '20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '18px'
+          }}
+        >
+          {/* SUMMARY DASHBOARD CARD */}
           <div
             style={{
-              backgroundColor: '#1e293b',
-              borderRadius: '20px',
-              border: '1px solid rgba(148, 163, 184, 0.2)',
-              padding: '20px',
+              background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
+              borderRadius: '14px',
+              border: '1px solid #bfdbfe',
+              padding: '18px 20px',
               display: 'flex',
               flexDirection: 'column',
-              gap: '20px'
+              gap: '16px'
             }}
           >
-            {/* SUMMARY DASHBOARD CARD */}
-            <div
-              style={{
-                background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.95) 0%, rgba(15, 23, 42, 0.98) 100%)',
-                borderRadius: '16px',
-                border: '1.5px solid rgba(56, 189, 248, 0.3)',
-                padding: '18px 20px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '16px',
-                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)'
-              }}
-            >
-              {/* Header Row: Domain badge, Table Name, Engine Badge & Action Buttons */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '14px',
-                  borderBottom: '1px solid rgba(148, 163, 184, 0.15)',
-                  paddingBottom: '14px'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                  <div
-                    style={{
-                      width: '42px',
-                      height: '42px',
-                      borderRadius: '12px',
-                      background:
-                        activePageMeta?.sectionGroup === 'platform'
-                          ? 'linear-gradient(135deg, #4f46e5, #6366f1)'
-                          : activePageMeta?.sectionGroup === 'synergy'
-                            ? 'linear-gradient(135deg, #0284c7, #38bdf8)'
-                            : 'linear-gradient(135deg, #7c3aed, #a855f7)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#ffffff',
-                      boxShadow: '0 4px 12px rgba(0,0,0,0.3)'
-                    }}
-                  >
-                    {activePageMeta ? renderPageIcon(activePageMeta.iconName) : <TableIcon size={20} />}
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <span
-                        style={{
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          padding: '2px 8px',
-                          borderRadius: '6px',
-                          backgroundColor:
-                            activePageMeta?.sectionGroup === 'platform'
-                              ? 'rgba(99, 102, 241, 0.22)'
-                              : activePageMeta?.sectionGroup === 'synergy'
-                                ? 'rgba(56, 189, 248, 0.2)'
-                                : 'rgba(168, 85, 247, 0.2)',
-                          color:
-                            activePageMeta?.sectionGroup === 'platform'
-                              ? '#a5b4fc'
-                              : activePageMeta?.sectionGroup === 'synergy'
-                                ? '#38bdf8'
-                                : '#c084fc',
-                          border: `1px solid ${
-                            activePageMeta?.sectionGroup === 'platform'
-                              ? 'rgba(129, 140, 248, 0.45)'
-                              : activePageMeta?.sectionGroup === 'synergy'
-                                ? 'rgba(56, 189, 248, 0.4)'
-                                : 'rgba(168, 85, 247, 0.4)'
-                          }`
-                        }}
-                      >
-                        {activePageMeta?.sectionGroup === 'platform'
-                          ? '⚙️ ระบบกลาง & Synergy Hub'
-                          : activePageMeta?.sectionGroup === 'synergy'
-                            ? '🌐 Moral Synergy'
-                            : '🏆 กิจกรรม & PMS'}
-                      </span>
-                      <span style={{ fontSize: '13px', color: '#94a3b8' }}>
-                        • {activeLiveTableMeta?.displayName || DATABASE_TABLE_DESCRIPTIONS[selectedTableName]?.displayName || activePageMeta?.pageTitle}
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '4px', flexWrap: 'wrap' }}>
-                      <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#f8fafc', fontFamily: 'monospace' }}>
-                        {selectedTableName}
-                      </h3>
-                      {renderEngineBadge(currentTableEngine)}
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={handleExportCsv}
-                    disabled={!tableDataResult || !tableDataResult.rows || tableDataResult.rows.length === 0}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      backgroundColor: 'rgba(34, 197, 94, 0.15)',
-                      color: '#4ade80',
-                      border: '1px solid rgba(34, 197, 94, 0.4)',
-                      borderRadius: '10px',
-                      padding: '8px 14px',
-                      fontSize: '12.5px',
-                      fontWeight: 600,
-                      cursor: tableDataResult?.rows?.length ? 'pointer' : 'not-allowed',
-                      opacity: tableDataResult?.rows?.length ? 1 : 0.5,
-                      transition: 'all 0.15s'
-                    }}
-                    title="ดาวน์โหลดข้อมูลตารางนี้เป็นไฟล์ CSV"
-                  >
-                    <Download size={14} />
-                    <span>ดาวน์โหลด CSV ({processedRows.length})</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleExportJson}
-                    disabled={!tableDataResult || !tableDataResult.rows || tableDataResult.rows.length === 0}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      backgroundColor: 'rgba(139, 92, 246, 0.16)',
-                      color: '#c4b5fd',
-                      border: '1px solid rgba(167, 139, 250, 0.45)',
-                      borderRadius: '10px',
-                      padding: '8px 14px',
-                      fontSize: '12.5px',
-                      fontWeight: 600,
-                      cursor: tableDataResult?.rows?.length ? 'pointer' : 'not-allowed',
-                      opacity: tableDataResult?.rows?.length ? 1 : 0.5,
-                      transition: 'all 0.15s'
-                    }}
-                    title="ดาวน์โหลดข้อมูลตารางนี้เป็นไฟล์ JSON (UTF-8)"
-                  >
-                    <Download size={14} />
-                    <span>ดาวน์โหลด JSON ({processedRows.length})</span>
-                  </button>
-
-                  {activePageMeta && onNavigatePage && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onNavigatePage(activePageMeta.pageId);
-                        onClose();
-                      }}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        backgroundColor: 'rgba(56, 189, 248, 0.15)',
-                        color: '#38bdf8',
-                        border: '1px solid rgba(56, 189, 248, 0.4)',
-                        borderRadius: '10px',
-                        padding: '8px 14px',
-                        fontSize: '12.5px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s'
-                      }}
-                      title={`เปิดไปยังหน้า ${activePageMeta.pageTitle}`}
-                    >
-                      <ExternalLink size={14} />
-                      <span>ไปยังหน้านี้ในระบบ</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Metrics Summary Grid */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-                  gap: '12px'
-                }}
-              >
-                {/* Metric 1: Total Records */}
-                <div style={{ backgroundColor: 'rgba(255, 255, 255, 0.04)', borderRadius: '12px', padding: '12px 14px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                  <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600 }}>📊 จำนวนแถวข้อมูล (Total Records)</div>
-                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#f8fafc', marginTop: '4px' }}>
-                    {tableDataResult ? `${tableDataResult.totalRows.toLocaleString()} แถว` : 'กำลังโหลด...'}
-                  </div>
-                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                    {searchQuery ? `กรองพบ ${processedRows.length} แถว` : 'ข้อมูลพร้อมใช้งาน'}
-                  </div>
-                </div>
-
-                {/* Metric 2: Column Fields */}
-                <div style={{ backgroundColor: 'rgba(255, 255, 255, 0.04)', borderRadius: '12px', padding: '12px 14px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                  <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600 }}>📋 โครงสร้างคอลัมน์ (Schema Fields)</div>
-                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#f8fafc', marginTop: '4px' }}>
-                    {tableDataResult ? `${tableDataResult.columns.length} คอลัมน์` : '-'}
-                  </div>
-                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {tableDataResult?.columns.slice(0, 3).map(c => c.name).join(', ')}{tableDataResult && tableDataResult.columns.length > 3 ? '...' : ''}
-                  </div>
-                </div>
-
-                {/* Metric 3: Storage Engine */}
-                <div style={{ backgroundColor: 'rgba(255, 255, 255, 0.04)', borderRadius: '12px', padding: '12px 14px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                  <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600 }}>🗄️ ฐานข้อมูลจัดเก็บ (Engine)</div>
-                  <div style={{ fontSize: '15px', fontWeight: 700, color: currentTableEngine === 'PostgreSQL' ? '#a78bfa' : currentTableEngine === 'DuckDB' ? '#fde047' : '#6ee7b7', marginTop: '6px' }}>
-                    {currentTableEngine === 'PostgreSQL' ? '🐘 PostgreSQL 16 (DB-MDC)' : currentTableEngine === 'DuckDB' ? '🦆 DuckDB In-Memory' : '🗄️ SQLite Local Edge'}
-                  </div>
-                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-                    {currentTableEngine === 'PostgreSQL' ? 'Dual-Engine Server Database' : currentTableEngine === 'DuckDB' ? 'High-Speed Analytic DB' : 'Embedded Local Database'}
-                  </div>
-                </div>
-
-                {/* Metric 4: Connection & Sync Status */}
-                <div style={{ backgroundColor: 'rgba(255, 255, 255, 0.04)', borderRadius: '12px', padding: '12px 14px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                  <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600 }}>⚡ สถานะการเชื่อมต่อ (Sync Status)</div>
-                  {tableDataResult?.error ? (
-                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#f87171', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <AlertTriangle size={14} color="#f87171" />
-                      <span>ไม่พบตาราง / เชื่อมต่อไม่ได้</span>
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: '15px', fontWeight: 700, color: '#22c55e', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#22c55e', boxShadow: '0 0 8px #22c55e' }} />
-                      <span>เชื่อมต่อสมบูรณ์ (Online)</span>
-                    </div>
-                  )}
-                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {tableDataResult?.error ||
-                      activeLiveTableMeta?.description ||
-                      DATABASE_TABLE_DESCRIPTIONS[selectedTableName]?.description ||
-                      activePageMeta?.description}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Table Viewer Header: Search & Record Filter Controls */}
+            {/* Header Row: Domain badge, Table Name, Engine Badge & Action Buttons */}
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 flexWrap: 'wrap',
-                gap: '12px',
-                borderBottom: '1px solid rgba(148, 163, 184, 0.15)',
+                gap: '14px',
+                borderBottom: '1px solid #dbeafe',
                 paddingBottom: '14px'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span style={{ fontSize: '14px', fontWeight: 700, color: '#f1f5f9' }}>
-                  รายการข้อมูลในตาราง <code style={{ color: '#38bdf8' }}>{selectedTableName}</code>
-                </span>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>
-                  ({processedRows.length} รายการที่กำลังแสดงผล)
-                </span>
-              </div>
-
-              {/* Action Controls: Province Filter, Search & CSV Export */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                {hasProvinceColumn && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      backgroundColor: 'rgba(15, 23, 42, 0.7)',
-                      border: '1px solid rgba(148, 163, 184, 0.25)',
-                      borderRadius: '10px',
-                      padding: '4px 10px'
-                    }}
-                  >
-                    <MapPin size={13} color="#38bdf8" />
-                    <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 600 }}>จังหวัด:</span>
-                    <select
-                      value={selectedProvinceFilter}
-                      onChange={(e) => {
-                        setSelectedProvinceFilter(e.target.value);
-                        setCurrentPage(1);
-                      }}
-                      style={{
-                        backgroundColor: '#1e293b',
-                        color: '#f8fafc',
-                        border: '1px solid rgba(148, 163, 184, 0.3)',
-                        borderRadius: '6px',
-                        padding: '3px 8px',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        outline: 'none',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <option value="all">📍 ทุกจังหวัด (ทั้งหมด)</option>
-                      <option value="พระนครศรีอยุธยา">🏛️ พระนครศรีอยุธยา</option>
-                      <option value="เชียงราย">🏔️ เชียงราย</option>
-                      <option value="อุดรธานี">🌸 อุดรธานี</option>
-                      <option value="สุราษฎร์ธานี">🌊 สุราษฎร์ธานี</option>
-                    </select>
-                  </div>
-                )}
-
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                 <div
                   style={{
+                    width: '42px',
+                    height: '42px',
+                    borderRadius: '12px',
+                    background:
+                      activePageMeta?.sectionGroup === 'platform'
+                        ? 'linear-gradient(135deg, #4f46e5, #6366f1)'
+                        : activePageMeta?.sectionGroup === 'synergy'
+                        ? 'linear-gradient(135deg, #0284c7, #2563eb)'
+                        : 'linear-gradient(135deg, #7c3aed, #9333ea)',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '8px',
-                    backgroundColor: 'rgba(15, 23, 42, 0.7)',
-                    border: '1px solid rgba(148, 163, 184, 0.2)',
-                    borderRadius: '10px',
-                    padding: '6px 12px'
+                    justifyContent: 'center',
+                    color: '#ffffff',
+                    boxShadow: '0 4px 12px rgba(2, 132, 199, 0.22)'
                   }}
                 >
-                  <Search size={14} color="#94a3b8" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setCurrentPage(1);
-                    }}
-                    placeholder="ค้นหาข้อมูลในตาราง..."
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      outline: 'none',
-                      color: '#ffffff',
-                      fontSize: '12.5px',
-                      width: '180px',
-                      fontFamily: 'inherit'
-                    }}
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 0 }}
-                    >
-                      <X size={13} />
-                    </button>
-                  )}
+                  {activePageMeta ? renderPageIcon(activePageMeta.iconName, '#ffffff') : <TableIcon size={20} color="#ffffff" />}
                 </div>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        padding: '2px 9px',
+                        borderRadius: '6px',
+                        backgroundColor:
+                          activePageMeta?.sectionGroup === 'platform'
+                            ? '#eef2ff'
+                            : activePageMeta?.sectionGroup === 'synergy'
+                            ? '#e0f2fe'
+                            : '#f5f3ff',
+                        color:
+                          activePageMeta?.sectionGroup === 'platform'
+                            ? '#4338ca'
+                            : activePageMeta?.sectionGroup === 'synergy'
+                            ? '#0369a1'
+                            : '#6d28d9',
+                        border: `1px solid ${
+                          activePageMeta?.sectionGroup === 'platform'
+                            ? '#c7d2fe'
+                            : activePageMeta?.sectionGroup === 'synergy'
+                            ? '#bae6fd'
+                            : '#ddd6fe'
+                        }`
+                      }}
+                    >
+                      {activePageMeta?.sectionGroup === 'platform'
+                        ? '⚙️ ระบบกลาง & Synergy Hub'
+                        : activePageMeta?.sectionGroup === 'synergy'
+                        ? '🌐 Moral Synergy'
+                        : '🏆 กิจกรรม & PMS'}
+                    </span>
+                    <span style={{ fontSize: '13px', color: '#475569', fontWeight: 500 }}>
+                      • {activeLiveTableMeta?.displayName || DATABASE_TABLE_DESCRIPTIONS[selectedTableName]?.displayName || activePageMeta?.pageTitle}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '4px', flexWrap: 'wrap' }}>
+                    <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#0f172a', fontFamily: 'monospace' }}>
+                      {selectedTableName}
+                    </h3>
+                    {renderEngineBadge(currentTableEngine)}
+                  </div>
+                </div>
+              </div>
 
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   onClick={handleExportCsv}
-                  disabled={!tableDataResult || tableDataResult.rows.length === 0}
+                  disabled={!tableDataResult || !tableDataResult.rows || tableDataResult.rows.length === 0}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
-                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                    color: '#ffffff',
-                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                    backgroundColor: '#ecfdf5',
+                    color: '#047857',
+                    border: '1px solid #a7f3d0',
                     borderRadius: '10px',
-                    padding: '7px 14px',
+                    padding: '8px 14px',
                     fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: !tableDataResult || tableDataResult.rows.length === 0 ? 'not-allowed' : 'pointer',
-                    transition: 'all 0.15s'
+                    fontWeight: 700,
+                    cursor: tableDataResult?.rows?.length ? 'pointer' : 'not-allowed',
+                    opacity: tableDataResult?.rows?.length ? 1 : 0.5,
+                    transition: 'all 0.15s',
+                    fontFamily: "'Kanit', sans-serif"
                   }}
-                  title="ดาวน์โหลดชุดข้อมูลเป็น CSV"
+                  title="ดาวน์โหลดข้อมูลตารางนี้เป็นไฟล์ CSV"
                 >
                   <Download size={14} />
-                  <span>Export CSV</span>
+                  <span>ดาวน์โหลด CSV ({processedRows.length})</span>
                 </button>
+
                 <button
                   type="button"
                   onClick={handleExportJson}
-                  disabled={!tableDataResult || tableDataResult.rows.length === 0}
+                  disabled={!tableDataResult || !tableDataResult.rows || tableDataResult.rows.length === 0}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
-                    backgroundColor: 'rgba(139, 92, 246, 0.18)',
-                    color: '#ddd6fe',
-                    border: '1px solid rgba(139, 92, 246, 0.38)',
+                    backgroundColor: '#f5f3ff',
+                    color: '#6d28d9',
+                    border: '1px solid #ddd6fe',
                     borderRadius: '10px',
-                    padding: '7px 14px',
+                    padding: '8px 14px',
                     fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: !tableDataResult || tableDataResult.rows.length === 0 ? 'not-allowed' : 'pointer',
-                    transition: 'all 0.15s'
+                    fontWeight: 700,
+                    cursor: tableDataResult?.rows?.length ? 'pointer' : 'not-allowed',
+                    opacity: tableDataResult?.rows?.length ? 1 : 0.5,
+                    transition: 'all 0.15s',
+                    fontFamily: "'Kanit', sans-serif"
                   }}
-                  title="ดาวน์โหลดชุดข้อมูลเป็น JSON (UTF-8)"
+                  title="ดาวน์โหลดข้อมูลตารางนี้เป็นไฟล์ JSON (UTF-8)"
                 >
                   <Download size={14} />
-                  <span>Export JSON</span>
+                  <span>ดาวน์โหลด JSON ({processedRows.length})</span>
                 </button>
+
+                {activePageMeta && onNavigatePage && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNavigatePage(activePageMeta.pageId);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      backgroundColor: '#eff6ff',
+                      color: '#1d4ed8',
+                      border: '1px solid #bfdbfe',
+                      borderRadius: '10px',
+                      padding: '8px 14px',
+                      fontSize: '12.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      transition: 'all 0.15s',
+                      fontFamily: "'Kanit', sans-serif"
+                    }}
+                    title={`เปิดไปยังหน้า ${activePageMeta.pageTitle}`}
+                  >
+                    <ExternalLink size={14} />
+                    <span>ไปยังหน้านี้ในระบบ</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Table Content Grid */}
+            {/* Metrics Summary Grid */}
             <div
               style={{
-                position: 'relative',
-                maxHeight: '380px',
-                overflowX: 'auto',
-                overflowY: 'auto',
-                borderRadius: '12px',
-                border: '1px solid rgba(148, 163, 184, 0.15)',
-                backgroundColor: 'rgba(15, 23, 42, 0.6)'
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))',
+                gap: '12px'
               }}
             >
-              {isLoadingData ? (
+              {/* Metric 1: Total Records */}
+              <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', padding: '12px 14px', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '11.5px', color: '#64748b', fontWeight: 600 }}>📊 จำนวนแถวข้อมูล (Total Records)</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>
+                  {tableDataResult ? `${tableDataResult.totalRows.toLocaleString()} แถว` : 'กำลังโหลด...'}
+                </div>
+                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                  {searchQuery ? `กรองพบ ${processedRows.length} แถว` : 'ข้อมูลพร้อมใช้งาน'}
+                </div>
+              </div>
+
+              {/* Metric 2: Column Fields */}
+              <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', padding: '12px 14px', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '11.5px', color: '#64748b', fontWeight: 600 }}>📋 โครงสร้างคอลัมน์ (Schema Fields)</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>
+                  {tableDataResult ? `${tableDataResult.columns.length} คอลัมน์` : '-'}
+                </div>
+                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {tableDataResult?.columns.slice(0, 3).map((c) => c.name).join(', ')}
+                  {tableDataResult && tableDataResult.columns.length > 3 ? '...' : ''}
+                </div>
+              </div>
+
+              {/* Metric 3: Storage Engine */}
+              <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', padding: '12px 14px', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '11.5px', color: '#64748b', fontWeight: 600 }}>🗄️ ฐานข้อมูลจัดเก็บ (Engine)</div>
                 <div
                   style={{
-                    padding: '60px 20px',
+                    fontSize: '15px',
+                    fontWeight: 700,
+                    color:
+                      currentTableEngine === 'PostgreSQL'
+                        ? '#4338ca'
+                        : currentTableEngine === 'DuckDB'
+                        ? '#b45309'
+                        : '#047857',
+                    marginTop: '6px'
+                  }}
+                >
+                  {currentTableEngine === 'PostgreSQL'
+                    ? '🐘 PostgreSQL 16 (DB-MDC)'
+                    : currentTableEngine === 'DuckDB'
+                    ? '🦆 DuckDB In-Memory'
+                    : '🗄️ SQLite Local Edge'}
+                </div>
+                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+                  {currentTableEngine === 'PostgreSQL'
+                    ? 'Dual-Engine Server Database'
+                    : currentTableEngine === 'DuckDB'
+                    ? 'High-Speed Analytic DB'
+                    : 'Embedded Local Database'}
+                </div>
+              </div>
+
+              {/* Metric 4: Connection & Sync Status */}
+              <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', padding: '12px 14px', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '11.5px', color: '#64748b', fontWeight: 600 }}>⚡ สถานะการเชื่อมต่อ (Sync Status)</div>
+                {tableDataResult?.error ? (
+                  <div style={{ fontSize: '14px', fontWeight: 700, color: '#dc2626', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <AlertTriangle size={14} color="#dc2626" />
+                    <span>ไม่พบตาราง / เชื่อมต่อไม่ได้</span>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '15px', fontWeight: 700, color: '#059669', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981', boxShadow: '0 0 0 3px #d1fae5' }} />
+                    <span>เชื่อมต่อสมบูรณ์ (Online)</span>
+                  </div>
+                )}
+                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {tableDataResult?.error ||
+                    activeLiveTableMeta?.description ||
+                    DATABASE_TABLE_DESCRIPTIONS[selectedTableName]?.description ||
+                    activePageMeta?.description}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Table Viewer Header: Search & Record Filter Controls */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px',
+              borderBottom: '1px solid #e2e8f0',
+              paddingBottom: '14px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '14.5px', fontWeight: 700, color: '#0f172a' }}>
+                รายการข้อมูลในตาราง{' '}
+                <code
+                  style={{
+                    color: '#0369a1',
+                    backgroundColor: '#f0f9ff',
+                    padding: '2px 7px',
+                    borderRadius: '6px',
+                    border: '1px solid #bae6fd'
+                  }}
+                >
+                  {selectedTableName}
+                </code>
+              </span>
+              <span style={{ fontSize: '12.5px', color: '#64748b' }}>
+                ({processedRows.length} รายการที่กำลังแสดงผล)
+              </span>
+            </div>
+
+            {/* Action Controls: Province Filter, Search & CSV/JSON Export */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {hasProvinceColumn && (
+                <div
+                  style={{
                     display: 'flex',
-                    flexDirection: 'column',
                     alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '10px',
-                    color: '#94a3b8'
+                    gap: '6px',
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '10px',
+                    padding: '4px 10px'
                   }}
                 >
-                  <Loader2 size={30} className="animate-spin" color="#38bdf8" />
-                  <span style={{ fontSize: '13.5px' }}>กำลังดึงชุดข้อมูลจากฐานข้อมูล...</span>
-                </div>
-              ) : !tableDataResult || paginatedRows.length === 0 ? (
-                <div
-                  style={{
-                    padding: '60px 20px',
-                    textAlign: 'center',
-                    color: '#94a3b8',
-                    fontSize: '14px'
-                  }}
-                >
-                  {searchQuery ? 'ไม่พบข้อมูลที่ตรงกับคำค้นหา' : 'ไม่มีข้อมูลในตารางนี้'}
-                </div>
-              ) : (
-                <table
-                  style={{
-                    width: '100%',
-                    borderCollapse: 'collapse',
-                    fontSize: '12.5px',
-                    fontFamily: "'Kanit', sans-serif"
-                  }}
-                >
-                  <thead
+                  <MapPin size={13} color="#0284c7" />
+                  <span style={{ fontSize: '12px', color: '#475569', fontWeight: 600 }}>จังหวัด:</span>
+                  <select
+                    value={selectedProvinceFilter}
+                    onChange={(e) => {
+                      setSelectedProvinceFilter(e.target.value);
+                      setCurrentPage(1);
+                    }}
                     style={{
-                      position: 'sticky',
-                      top: 0,
-                      backgroundColor: '#1e293b',
-                      zIndex: 10,
-                      boxShadow: '0 2px 8px rgba(0,0,0,0.3)'
+                      backgroundColor: '#ffffff',
+                      color: '#0f172a',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '6px',
+                      padding: '3px 8px',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      outline: 'none',
+                      cursor: 'pointer',
+                      fontFamily: "'Kanit', sans-serif"
                     }}
                   >
-                    <tr>
+                    <option value="all">📍 ทุกจังหวัด (ทั้งหมด)</option>
+                    <option value="พระนครศรีอยุธยา">🏛️ พระนครศรีอยุธยา</option>
+                    <option value="เชียงราย">🏔️ เชียงราย</option>
+                    <option value="อุดรธานี">🌸 อุดรธานี</option>
+                    <option value="สุราษฎร์ธานี">🌊 สุราษฎร์ธานี</option>
+                  </select>
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '10px',
+                  padding: '6px 12px'
+                }}
+              >
+                <Search size={14} color="#64748b" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="ค้นหาข้อมูลในตาราง..."
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    outline: 'none',
+                    color: '#0f172a',
+                    fontSize: '12.5px',
+                    width: '190px',
+                    fontFamily: 'inherit'
+                  }}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    style={{ background: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer', padding: 0 }}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                disabled={!tableDataResult || tableDataResult.rows.length === 0}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  backgroundColor: '#ffffff',
+                  color: '#334155',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '10px',
+                  padding: '7px 13px',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  cursor: !tableDataResult || tableDataResult.rows.length === 0 ? 'not-allowed' : 'pointer',
+                  transition: 'all 0.15s',
+                  fontFamily: "'Kanit', sans-serif"
+                }}
+                title="ดาวน์โหลดชุดข้อมูลเป็น CSV"
+              >
+                <Download size={14} />
+                <span>Export CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportJson}
+                disabled={!tableDataResult || tableDataResult.rows.length === 0}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  backgroundColor: '#f5f3ff',
+                  color: '#6d28d9',
+                  border: '1px solid #ddd6fe',
+                  borderRadius: '10px',
+                  padding: '7px 13px',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  cursor: !tableDataResult || tableDataResult.rows.length === 0 ? 'not-allowed' : 'pointer',
+                  transition: 'all 0.15s',
+                  fontFamily: "'Kanit', sans-serif"
+                }}
+                title="ดาวน์โหลดชุดข้อมูลเป็น JSON (UTF-8)"
+              >
+                <Download size={14} />
+                <span>Export JSON</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Table Content Grid */}
+          <div
+            style={{
+              position: 'relative',
+              maxHeight: '460px',
+              overflowX: 'auto',
+              overflowY: 'auto',
+              borderRadius: '12px',
+              border: '1px solid #e2e8f0',
+              backgroundColor: '#ffffff'
+            }}
+          >
+            {isLoadingData ? (
+              <div
+                style={{
+                  padding: '60px 20px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '10px',
+                  color: '#64748b'
+                }}
+              >
+                <Loader2 size={30} className="animate-spin" color="#0284c7" />
+                <span style={{ fontSize: '13.5px' }}>กำลังดึงชุดข้อมูลจากฐานข้อมูล...</span>
+              </div>
+            ) : !tableDataResult || paginatedRows.length === 0 ? (
+              <div
+                style={{
+                  padding: '60px 20px',
+                  textAlign: 'center',
+                  color: '#64748b',
+                  fontSize: '14px'
+                }}
+              >
+                {searchQuery ? 'ไม่พบข้อมูลที่ตรงกับคำค้นหา' : 'ไม่มีข้อมูลในตารางนี้'}
+              </div>
+            ) : (
+              <table
+                style={{
+                  width: '100%',
+                  borderCollapse: 'collapse',
+                  fontSize: '12.5px',
+                  fontFamily: "'Kanit', sans-serif"
+                }}
+              >
+                <thead
+                  style={{
+                    position: 'sticky',
+                    top: 0,
+                    backgroundColor: '#f8fafc',
+                    zIndex: 10,
+                    boxShadow: '0 1px 0 #e2e8f0'
+                  }}
+                >
+                  <tr>
+                    <th
+                      style={{
+                        padding: '11px 14px',
+                        textAlign: 'left',
+                        color: '#475569',
+                        fontWeight: 700,
+                        borderBottom: '1px solid #e2e8f0',
+                        width: '45px'
+                      }}
+                    >
+                      #
+                    </th>
+                    {tableDataResult.columns.map((col) => (
                       <th
+                        key={col.name}
+                        onClick={() => {
+                          if (sortCol === col.name) {
+                            setSortAsc(!sortAsc);
+                          } else {
+                            setSortCol(col.name);
+                            setSortAsc(true);
+                          }
+                        }}
                         style={{
-                          padding: '10px 14px',
+                          padding: '11px 14px',
                           textAlign: 'left',
-                          color: '#94a3b8',
+                          color: sortCol === col.name ? '#0284c7' : '#334155',
                           fontWeight: 700,
-                          borderBottom: '1px solid rgba(148, 163, 184, 0.2)',
-                          width: '45px'
+                          borderBottom: '1px solid #e2e8f0',
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap'
                         }}
                       >
-                        #
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                          <span>{col.name}</span>
+                          <span style={{ fontSize: '10px', color: '#64748b', fontWeight: 500 }}>({col.type})</span>
+                          {sortCol === col.name && (
+                            <span style={{ fontSize: '11px' }}>{sortAsc ? '▲' : '▼'}</span>
+                          )}
+                        </div>
                       </th>
-                      {tableDataResult.columns.map((col) => (
-                        <th
-                          key={col.name}
-                          onClick={() => {
-                            if (sortCol === col.name) {
-                              setSortAsc(!sortAsc);
-                            } else {
-                              setSortCol(col.name);
-                              setSortAsc(true);
-                            }
-                          }}
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedRows.map((row, rowIdx) => {
+                    const absoluteIndex = (currentPage - 1) * rowsPerPage + rowIdx + 1;
+                    const baseRowBg = rowIdx % 2 === 0 ? '#ffffff' : '#f8fafc';
+                    return (
+                      <tr
+                        key={rowIdx}
+                        style={{
+                          backgroundColor: baseRowBg,
+                          transition: 'background-color 0.1s'
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.backgroundColor = '#f0f9ff';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.backgroundColor = baseRowBg;
+                        }}
+                      >
+                        <td
                           style={{
                             padding: '10px 14px',
-                            textAlign: 'left',
-                            color: sortCol === col.name ? '#38bdf8' : '#e2e8f0',
-                            fontWeight: 700,
-                            borderBottom: '1px solid rgba(148, 163, 184, 0.2)',
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap'
+                            color: '#64748b',
+                            fontSize: '11.5px',
+                            borderBottom: '1px solid #f1f5f9'
                           }}
                         >
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                            <span>{col.name}</span>
-                            <span style={{ fontSize: '10px', color: '#64748b' }}>({col.type})</span>
-                            {sortCol === col.name && (
-                              <span style={{ fontSize: '11px' }}>{sortAsc ? '▲' : '▼'}</span>
-                            )}
-                          </div>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {paginatedRows.map((row, rowIdx) => {
-                      const absoluteIndex = (currentPage - 1) * rowsPerPage + rowIdx + 1;
-                      return (
-                        <tr
-                          key={rowIdx}
-                          style={{
-                            backgroundColor: rowIdx % 2 === 0 ? 'transparent' : 'rgba(255, 255, 255, 0.02)',
-                            transition: 'background-color 0.1s'
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.backgroundColor = 'rgba(56, 189, 248, 0.08)';
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor =
-                              rowIdx % 2 === 0 ? 'transparent' : 'rgba(255, 255, 255, 0.02)';
-                          }}
-                        >
-                          <td
-                            style={{
-                              padding: '9px 14px',
-                              color: '#64748b',
-                              fontSize: '11px',
-                              borderBottom: '1px solid rgba(148, 163, 184, 0.08)'
-                            }}
-                          >
-                            {absoluteIndex}
-                          </td>
-                          {tableDataResult.columns.map((col) => {
-                            const val = row[col.name];
-                            const isProvinceCol = col.name.toLowerCase() === 'province' || col.name.toLowerCase() === 'จังหวัด';
+                          {absoluteIndex}
+                        </td>
+                        {tableDataResult.columns.map((col) => {
+                          const val = row[col.name];
+                          const isProvinceCol = col.name.toLowerCase() === 'province' || col.name.toLowerCase() === 'จังหวัด';
 
-                            if (isProvinceCol && val) {
-                              const pStr = String(val).trim();
-                              let bg = 'rgba(148, 163, 184, 0.15)';
-                              let textCol = '#cbd5e1';
-                              let border = '1px solid rgba(148, 163, 184, 0.3)';
-                              let pIcon = '📍';
+                          if (isProvinceCol && val) {
+                            const pStr = String(val).trim();
+                            let bg = '#f1f5f9';
+                            let textCol = '#334155';
+                            let border = '1px solid #cbd5e1';
+                            let pIcon = '📍';
 
-                              if (pStr.includes('อยุธยา')) {
-                                bg = 'rgba(245, 158, 11, 0.2)';
-                                textCol = '#fbbf24';
-                                border = '1px solid rgba(245, 158, 11, 0.5)';
-                                pIcon = '🏛️';
-                              } else if (pStr.includes('เชียงราย')) {
-                                bg = 'rgba(16, 185, 129, 0.2)';
-                                textCol = '#34d399';
-                                border = '1px solid rgba(16, 185, 129, 0.5)';
-                                pIcon = '🏔️';
-                              } else if (pStr.includes('อุดร')) {
-                                bg = 'rgba(168, 85, 247, 0.2)';
-                                textCol = '#c084fc';
-                                border = '1px solid rgba(168, 85, 247, 0.5)';
-                                pIcon = '🌸';
-                              } else if (pStr.includes('สุราษฎร์')) {
-                                bg = 'rgba(56, 189, 248, 0.2)';
-                                textCol = '#38bdf8';
-                                border = '1px solid rgba(56, 189, 248, 0.5)';
-                                pIcon = '🌊';
-                              }
-
-                              return (
-                                <td
-                                  key={col.name}
-                                  style={{
-                                    padding: '9px 14px',
-                                    borderBottom: '1px solid rgba(148, 163, 184, 0.08)',
-                                    whiteSpace: 'nowrap'
-                                  }}
-                                >
-                                  <span
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: '5px',
-                                      backgroundColor: bg,
-                                      color: textCol,
-                                      border,
-                                      borderRadius: '6px',
-                                      padding: '2px 8px',
-                                      fontSize: '11.5px',
-                                      fontWeight: 700
-                                    }}
-                                  >
-                                    <span>{pIcon}</span>
-                                    <span>{pStr}</span>
-                                  </span>
-                                </td>
-                              );
+                            if (pStr.includes('อยุธยา')) {
+                              bg = '#fffbeb';
+                              textCol = '#b45309';
+                              border = '1px solid #fde68a';
+                              pIcon = '🏛️';
+                            } else if (pStr.includes('เชียงราย')) {
+                              bg = '#ecfdf5';
+                              textCol = '#047857';
+                              border = '1px solid #a7f3d0';
+                              pIcon = '🏔️';
+                            } else if (pStr.includes('อุดร')) {
+                              bg = '#f5f3ff';
+                              textCol = '#6d28d9';
+                              border = '1px solid #ddd6fe';
+                              pIcon = '🌸';
+                            } else if (pStr.includes('สุราษฎร์')) {
+                              bg = '#f0f9ff';
+                              textCol = '#0369a1';
+                              border = '1px solid #bae6fd';
+                              pIcon = '🌊';
                             }
 
                             return (
                               <td
                                 key={col.name}
                                 style={{
-                                  padding: '9px 14px',
-                                  color: '#cbd5e1',
-                                  borderBottom: '1px solid rgba(148, 163, 184, 0.08)',
-                                  whiteSpace: 'nowrap',
-                                  maxWidth: '320px',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis'
+                                  padding: '10px 14px',
+                                  borderBottom: '1px solid #f1f5f9',
+                                  whiteSpace: 'nowrap'
                                 }}
-                                title={String(val ?? '')}
                               >
-                                {val !== null && val !== undefined ? String(val) : '-'}
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    backgroundColor: bg,
+                                    color: textCol,
+                                    border,
+                                    borderRadius: '6px',
+                                    padding: '2px 8px',
+                                    fontSize: '11.5px',
+                                    fontWeight: 700
+                                  }}
+                                >
+                                  <span>{pIcon}</span>
+                                  <span>{pStr}</span>
+                                </span>
                               </td>
                             );
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
+                          }
+
+                          return (
+                            <td
+                              key={col.name}
+                              style={{
+                                padding: '10px 14px',
+                                color: '#1e293b',
+                                borderBottom: '1px solid #f1f5f9',
+                                whiteSpace: 'nowrap',
+                                maxWidth: '320px',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis'
+                              }}
+                              title={String(val ?? '')}
+                            >
+                              {val !== null && val !== undefined ? String(val) : '-'}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          {/* ===================================================================
+              PAGINATION & NAVIGATOR TOOLBAR
+          =================================================================== */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px',
+              paddingTop: '4px'
+            }}
+          >
+            {/* Left: Rows Per Page & Record Range */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', fontSize: '13px', color: '#475569' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span>แสดงแถว:</span>
+                <select
+                  value={rowsPerPage}
+                  onChange={(e) => {
+                    setRowsPerPage(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
+                  style={{
+                    backgroundColor: '#ffffff',
+                    color: '#0f172a',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '8px',
+                    padding: '4px 8px',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    outline: 'none',
+                    cursor: 'pointer',
+                    fontFamily: "'Kanit', sans-serif"
+                  }}
+                >
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </div>
+
+              <span>
+                แสดง {totalRowsCount === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1} -{' '}
+                {Math.min(currentPage * rowsPerPage, totalRowsCount)} จากทั้งหมด{' '}
+                <strong style={{ color: '#0f172a' }}>{totalRowsCount}</strong> รายการ
+              </span>
             </div>
 
-            {/* ===================================================================
-                PAGINATION & NAVIGATOR TOOLBAR (Navigator ของหน้าต่างๆ)
-            =================================================================== */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '12px',
-                paddingTop: '6px'
-              }}
-            >
-              {/* Left: Rows Per Page & Record Range */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', fontSize: '13px', color: '#94a3b8' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span>แสดงแถว:</span>
-                  <select
-                    value={rowsPerPage}
-                    onChange={(e) => {
-                      setRowsPerPage(Number(e.target.value));
-                      setCurrentPage(1);
-                    }}
-                    style={{
-                      backgroundColor: 'rgba(15, 23, 42, 0.8)',
-                      color: '#ffffff',
-                      border: '1px solid rgba(148, 163, 184, 0.3)',
-                      borderRadius: '8px',
-                      padding: '4px 8px',
-                      fontSize: '12px',
-                      outline: 'none',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <option value={5}>5</option>
-                    <option value={10}>10</option>
-                    <option value={25}>25</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                  </select>
-                </div>
+            {/* Right: Page Navigation Buttons */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <button
+                type="button"
+                onClick={() => setCurrentPage(1)}
+                disabled={currentPage <= 1}
+                style={{
+                  backgroundColor: '#ffffff',
+                  color: currentPage <= 1 ? '#cbd5e1' : '#334155',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '8px',
+                  padding: '6px 9px',
+                  cursor: currentPage <= 1 ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center'
+                }}
+                title="หน้าแรก"
+              >
+                <ChevronsLeft size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage <= 1}
+                style={{
+                  backgroundColor: '#ffffff',
+                  color: currentPage <= 1 ? '#cbd5e1' : '#334155',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '8px',
+                  padding: '6px 9px',
+                  cursor: currentPage <= 1 ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center'
+                }}
+                title="หน้าก่อนหน้า"
+              >
+                <ChevronLeft size={16} />
+              </button>
 
-                <span>
-                  แสดง {totalRowsCount === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1} -{' '}
-                  {Math.min(currentPage * rowsPerPage, totalRowsCount)} จากทั้งหมด{' '}
-                  <strong style={{ color: '#f8fafc' }}>{totalRowsCount}</strong> รายการ
-                </span>
-              </div>
+              {/* Page Number indicator */}
+              <span
+                style={{
+                  backgroundColor: '#eff6ff',
+                  color: '#1d4ed8',
+                  border: '1px solid #bfdbfe',
+                  borderRadius: '8px',
+                  padding: '5px 12px',
+                  fontSize: '12.5px',
+                  fontWeight: 700
+                }}
+              >
+                หน้า {currentPage} / {totalPages}
+              </span>
 
-              {/* Right: Page Navigation Buttons */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(1)}
-                  disabled={currentPage <= 1}
-                  style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-                    color: currentPage <= 1 ? '#475569' : '#cbd5e1',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                    borderRadius: '8px',
-                    padding: '6px 9px',
-                    cursor: currentPage <= 1 ? 'not-allowed' : 'pointer'
-                  }}
-                  title="หน้าแรก"
-                >
-                  <ChevronsLeft size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage <= 1}
-                  style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-                    color: currentPage <= 1 ? '#475569' : '#cbd5e1',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                    borderRadius: '8px',
-                    padding: '6px 9px',
-                    cursor: currentPage <= 1 ? 'not-allowed' : 'pointer'
-                  }}
-                  title="หน้าก่อนหน้า"
-                >
-                  <ChevronLeft size={16} />
-                </button>
-
-                {/* Page Number indicator */}
-                <span
-                  style={{
-                    backgroundColor: 'rgba(2, 132, 199, 0.15)',
-                    color: '#38bdf8',
-                    border: '1px solid rgba(56, 189, 248, 0.3)',
-                    borderRadius: '8px',
-                    padding: '5px 12px',
-                    fontSize: '12.5px',
-                    fontWeight: 700
-                  }}
-                >
-                  หน้า {currentPage} / {totalPages}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={currentPage >= totalPages}
-                  style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-                    color: currentPage >= totalPages ? '#475569' : '#cbd5e1',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                    borderRadius: '8px',
-                    padding: '6px 9px',
-                    cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer'
-                  }}
-                  title="หน้าถัดไป"
-                >
-                  <ChevronRight size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(totalPages)}
-                  disabled={currentPage >= totalPages}
-                  style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-                    color: currentPage >= totalPages ? '#475569' : '#cbd5e1',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                    borderRadius: '8px',
-                    padding: '6px 9px',
-                    cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer'
-                  }}
-                  title="หน้าสุดท้าย"
-                >
-                  <ChevronsRight size={16} />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage >= totalPages}
+                style={{
+                  backgroundColor: '#ffffff',
+                  color: currentPage >= totalPages ? '#cbd5e1' : '#334155',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '8px',
+                  padding: '6px 9px',
+                  cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center'
+                }}
+                title="หน้าถัดไป"
+              >
+                <ChevronRight size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrentPage(totalPages)}
+                disabled={currentPage >= totalPages}
+                style={{
+                  backgroundColor: '#ffffff',
+                  color: currentPage >= totalPages ? '#cbd5e1' : '#334155',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '8px',
+                  padding: '6px 9px',
+                  cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center'
+                }}
+                title="หน้าสุดท้าย"
+              >
+                <ChevronsRight size={16} />
+              </button>
             </div>
           </div>
         </div>

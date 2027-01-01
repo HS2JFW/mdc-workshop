@@ -162,7 +162,6 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
     return Boolean(p.isAdmin && p.role === 'admin' && isAdminAuthenticated());
   });
   const [currentUserProfile, setCurrentUserProfile] = useState<UserProfile>(() => getCurrentUserProfile());
-  const [isAdminDatabaseModalOpen, setIsAdminDatabaseModalOpen] = useState<boolean>(false);
   const [isAdminDatasetPoolModalOpen, setIsAdminDatasetPoolModalOpen] = useState<boolean>(false);
   const [dbModalInitialTable, setDbModalInitialTable] = useState<string | undefined>(undefined);
   const [dbModalInitialPageId, setDbModalInitialPageId] = useState<string | undefined>(undefined);
@@ -201,7 +200,12 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
     const handleOpenDb = (e: any) => {
       if (e.detail?.table) setDbModalInitialTable(e.detail.table);
       if (e.detail?.pageId) setDbModalInitialPageId(e.detail.pageId);
-      setIsAdminDatabaseModalOpen(true);
+      setSelectedSubItem('database');
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.set('page', 'database');
+        window.history.pushState({}, '', url.toString());
+      }
     };
     const handleOpenDataset = () => {
       setSelectedSubItem('datasets');
@@ -799,8 +803,31 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
                 onOpenDatabaseTable={(table, pageId) => {
                   setDbModalInitialTable(table);
                   setDbModalInitialPageId(pageId);
-                  setIsAdminDatabaseModalOpen(true);
+                  setSelectedSubItem('database');
+                  if (typeof window !== 'undefined') {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('page', 'database');
+                    window.history.pushState({}, '', url.toString());
+                  }
                 }}
+              />
+            )}
+
+            {/* 8b. Database Explorer Full Page (Light Clean MDC Theme) */}
+            {selectedSubItem === 'database' && (
+              <AdminDatabaseModal
+                isOpen={true}
+                onClose={() => setSelectedSubItem('moral-analysis')}
+                onNavigatePage={(pageId) => {
+                  setSelectedSubItem(pageId);
+                  if (typeof window !== 'undefined') {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('page', pageId);
+                    window.history.pushState({}, '', url.toString());
+                  }
+                }}
+                initialTable={dbModalInitialTable}
+                initialPageId={dbModalInitialPageId}
               />
             )}
 
@@ -1359,16 +1386,8 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
         </div>
       )}
       {/* =========================================
-          ADMIN MODALS: Database & Dataset Pool
+          ADMIN MODALS: Dataset Pool
       ========================================= */}
-      <AdminDatabaseModal
-        isOpen={isAdminDatabaseModalOpen}
-        onClose={() => setIsAdminDatabaseModalOpen(false)}
-        onNavigatePage={(pid) => setSelectedSubItem(pid)}
-        initialTable={dbModalInitialTable}
-        initialPageId={dbModalInitialPageId}
-      />
-
       <AdminDatasetPoolModal
         isOpen={isAdminDatasetPoolModalOpen}
         onClose={() => setIsAdminDatasetPoolModalOpen(false)}
@@ -1377,7 +1396,12 @@ export const MoralCenterDashboard: React.FC<MoralCenterDashboardProps> = ({ onLo
           setIsAdminDatasetPoolModalOpen(false);
           setDbModalInitialTable(tbl);
           setDbModalInitialPageId(pid);
-          setIsAdminDatabaseModalOpen(true);
+          setSelectedSubItem('database');
+          if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            url.searchParams.set('page', 'database');
+            window.history.pushState({}, '', url.toString());
+          }
         }}
       />
     </div>
