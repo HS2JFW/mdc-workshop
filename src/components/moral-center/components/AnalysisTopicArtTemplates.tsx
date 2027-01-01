@@ -41,33 +41,18 @@ export interface SystemCardPreset {
 }
 
 /**
- * 4 การ์ดหลักเรียงตามลำดับในแบบรูป:
- * 1. บ้าน / ทุนชีวิต
- * 2. วัด / ดัชนีคุณธรรม
- * 3. โรงเรียน / วิทยากรคุณธรรม
- * 4. ชุมชน / Moral Credit
+ * 4 การ์ดหลักเรียงตามลำดับใน SYNERGY (5 โดเมน):
+ * 1. ดัชนีคุณธรรม (วัด • ศรัทธา)
+ * 2. ทุนชีวิต (บ้าน • ครอบครัว)
+ * 3. Moral Credit (เครดิตความดี)
+ * 4. วิทยากรคุณธรรม (โรงเรียน • ปัญญา)
  */
 export const DEFAULT_SYSTEM_CARD_PRESETS: SystemCardPreset[] = [
   {
-    domainId: 'life-capital',
-    pageId: 'policy-1-2',
-    cardTitle: 'บ้าน',
-    cardSubtitle: '(ครอบครัว)',
-    buttonLabel: 'ทุนชีวิต',
-    accentColor: '#f27024',
-    rimColor: '#fb8c3c',
-    rimDark: '#c2410c',
-    cardBg: 'linear-gradient(180deg, #fffaf6 0%, #fff1e6 100%)',
-    cardBorderOuter: '#fbd3b6',
-    cardBorderInner: '#fde7d6',
-    imageUrl: '/theme/baworn_card_ban.png',
-    tooltip: 'บ้านบ่มเพาะภูมิคุ้มกันทางใจสู่ทุนชีวิต'
-  },
-  {
     domainId: 'moral-index',
     pageId: 'policy-1-1',
-    cardTitle: 'วัด',
-    cardSubtitle: '(ศรัทธา)',
+    cardTitle: 'ดัชนีคุณธรรม',
+    cardSubtitle: '(วัด • ศรัทธา)',
     buttonLabel: 'ดัชนีคุณธรรม',
     accentColor: '#e5a00d',
     rimColor: '#f5be35',
@@ -79,25 +64,25 @@ export const DEFAULT_SYSTEM_CARD_PRESETS: SystemCardPreset[] = [
     tooltip: 'วัดเผยแผ่ธรรมะนำพาสู่ดัชนีคุณธรรม'
   },
   {
-    domainId: 'moral-lecturers',
-    pageId: 'policy-moral-lecturers',
-    cardTitle: 'โรงเรียน',
-    cardSubtitle: '(ปัญญา)',
-    buttonLabel: 'วิทยากรคุณธรรม',
-    accentColor: '#2563eb',
-    rimColor: '#3b82f6',
-    rimDark: '#1d4ed8',
-    cardBg: 'linear-gradient(180deg, #f7fbff 0%, #eaf3ff 100%)',
-    cardBorderOuter: '#bed8fa',
-    cardBorderInner: '#dceafe',
-    imageUrl: '/theme/baworn_card_sch.png',
-    tooltip: 'โรงเรียนเป็นจุดเริ่มต้นของการสร้างวิทยากรคุณธรรม'
+    domainId: 'life-capital',
+    pageId: 'policy-1-2',
+    cardTitle: 'ทุนชีวิต',
+    cardSubtitle: '(บ้าน • ครอบครัว)',
+    buttonLabel: 'ทุนชีวิต',
+    accentColor: '#f27024',
+    rimColor: '#fb8c3c',
+    rimDark: '#c2410c',
+    cardBg: 'linear-gradient(180deg, #fffaf6 0%, #fff1e6 100%)',
+    cardBorderOuter: '#fbd3b6',
+    cardBorderInner: '#fde7d6',
+    imageUrl: '/theme/baworn_card_ban.png',
+    tooltip: 'บ้านบ่มเพาะภูมิคุ้มกันทางใจสู่ทุนชีวิต'
   },
   {
     domainId: 'moral-credit',
     pageId: 'policy-moral-credit',
-    cardTitle: 'ชุมชน',
-    cardSubtitle: '(Community)',
+    cardTitle: 'Moral Credit',
+    cardSubtitle: '(เครดิตความดี)',
     buttonLabel: 'Moral Credit',
     accentColor: '#38a14c',
     rimColor: '#52b862',
@@ -107,6 +92,21 @@ export const DEFAULT_SYSTEM_CARD_PRESETS: SystemCardPreset[] = [
     cardBorderInner: '#dbf2df',
     imageUrl: '/theme/baworn_card_com.png',
     tooltip: 'ชุมชนส่งเสริมความดีเปลี่ยนเป็นคะแนนกับ Moral Credit'
+  },
+  {
+    domainId: 'moral-lecturers',
+    pageId: 'policy-moral-lecturers',
+    cardTitle: 'วิทยากรคุณธรรม',
+    cardSubtitle: '(โรงเรียน • ปัญญา)',
+    buttonLabel: 'วิทยากรคุณธรรม',
+    accentColor: '#2563eb',
+    rimColor: '#3b82f6',
+    rimDark: '#1d4ed8',
+    cardBg: 'linear-gradient(180deg, #f7fbff 0%, #eaf3ff 100%)',
+    cardBorderOuter: '#bed8fa',
+    cardBorderInner: '#dceafe',
+    imageUrl: '/theme/baworn_card_sch.png',
+    tooltip: 'โรงเรียนเป็นจุดเริ่มต้นของการสร้างวิทยากรคุณธรรม'
   }
 ];
 

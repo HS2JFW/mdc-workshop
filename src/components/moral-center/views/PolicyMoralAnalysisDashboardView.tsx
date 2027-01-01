@@ -171,14 +171,14 @@ export const PolicyMoralAnalysisDashboardView: React.FC<PolicyMoralAnalysisDashb
       if (t?.id) topicById.set(t.id, t);
     }
 
-    // 1. 4 core cards in exact mockup order: บ้าน -> วัด -> โรงเรียน -> ชุมชน
+    // 1. 4 core cards in exact SYNERGY domain order: ดัชนีคุณธรรม -> ทุนชีวิต -> Moral Credit -> วิทยากรคุณธรรม
     const systemIds = new Set<string>(DEFAULT_SYSTEM_CARD_PRESETS.map((p) => p.domainId));
     const coreCards: LandingCardItem[] = DEFAULT_SYSTEM_CARD_PRESETS.map((preset) => {
       const override = topicById.get(preset.domainId);
       return {
         id: preset.domainId,
         pageId: preset.pageId,
-        cardTitle: override?.cardTitle || preset.cardTitle,
+        cardTitle: override?.cardTitle || override?.title || preset.cardTitle,
         cardSubtitle: override?.cardSubtitle || preset.cardSubtitle,
         buttonLabel: override?.title || preset.buttonLabel,
         accentColor: preset.accentColor,

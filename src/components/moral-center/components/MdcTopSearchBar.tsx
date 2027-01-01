@@ -56,10 +56,10 @@ export interface MdcTopSearchBarProps {
 }
 
 const PILLAR_NAV_ITEMS = [
-  { id: 'policy-1-2', label: 'ทุนชีวิต' },
   { id: 'policy-1-1', label: 'ดัชนีคุณธรรม' },
-  { id: 'policy-moral-lecturers', label: 'วิทยากรคุณธรรม' },
-  { id: 'policy-moral-credit', label: 'Moral Credit' }
+  { id: 'policy-1-2', label: 'ทุนชีวิต' },
+  { id: 'policy-moral-credit', label: 'Moral Credit' },
+  { id: 'policy-moral-lecturers', label: 'วิทยากรคุณธรรม' }
 ];
 
 export const MdcTopSearchBar: React.FC<MdcTopSearchBarProps> = ({
