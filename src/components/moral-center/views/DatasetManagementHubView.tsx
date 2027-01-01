@@ -327,8 +327,7 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
 
   // Stage 2 (Synergy Analysis) & Stage 3 (Generate Dashboard) Persistent State (PostgreSQL DB-MDC)
   const [generatedSynergyByInit, setGeneratedSynergyByInit] = useState<Record<string, GeneratedSynergyDashboardRecord>>({});
-  const [isSynergyZoneOpenByInit, setIsSynergyZoneOpenByInit] = useState<Record<string, boolean>>({});
-  const [isDashboardZoneOpenByInit, setIsDashboardZoneOpenByInit] = useState<Record<string, boolean>>({});
+  const [activeSynergyStepByInit, setActiveSynergyStepByInit] = useState<Record<string, 1 | 2 | 3 | 4 | null>>({});
   const [synergyAnalysisPromptByInit, setSynergyAnalysisPromptByInit] = useState<Record<string, string>>({});
   const [synergyPromptByInit, setSynergyPromptByInit] = useState<Record<string, string>>({});
   const [runningSynergyAnalysisInitId, setRunningSynergyAnalysisInitId] = useState<string | null>(null);
@@ -340,11 +339,25 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
   const [previewSynergyInitId, setPreviewSynergyInitId] = useState<string | null>(null);
   const [isPublishingSynergy, setIsPublishingSynergy] = useState<boolean>(false);
 
+  const openSynergyStep = (initId: string, step: 1 | 2 | 3 | 4) => {
+    setActiveSynergyStepByInit((prev) => ({ ...prev, [initId]: step }));
+  };
+
+  const toggleSynergyStep = (initId: string, step: 1 | 2 | 3 | 4) => {
+    setActiveSynergyStepByInit((prev) => {
+      const current = prev[initId] === undefined ? 1 : prev[initId];
+      return { ...prev, [initId]: current === step ? null : step };
+    });
+  };
+
   useEffect(() => {
     setPendingInternalTableId('');
     setPendingExternalAgency('');
     setPendingExternalTableId('');
     setCompatRunTriggerKey(0);
+    if (activeInitiativeId) {
+      setActiveSynergyStepByInit((prev) => ({ ...prev, [activeInitiativeId]: 1 }));
+    }
   }, [activeInitiativeId]);
 
   // Central Pool Datasets & API Schedules State
@@ -1382,10 +1395,11 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
     showToast(`✨ สร้างหัวข้อย่อย Synergy "${cleanTitle}" และบันทึกลงฐานข้อมูลเรียบร้อยแล้ว`);
   };
 
-  // Trigger 5-step animated compatibility check below Dataset Pairing
+  // Trigger 5-step animated compatibility check inside Step 2
   const handleRunCompatibilityCheck = () => {
     if (!currentInitiative) return;
     setCompatPanelOverrideByInit((prev) => ({ ...prev, [currentInitiative.id]: true }));
+    openSynergyStep(currentInitiative.id, 2);
     setCompatRunTriggerKey((k) => k + 1);
   };
 
@@ -1434,8 +1448,7 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
       });
       setGeneratedSynergyByInit((prev) => ({ ...prev, [saved.initiativeId]: saved }));
       setSynergyAnalysisPromptByInit((prev) => ({ ...prev, [currentInitiative.id]: effectiveSynergyPrompt }));
-      setIsSynergyZoneOpenByInit((prev) => ({ ...prev, [currentInitiative.id]: true }));
-      setIsDashboardZoneOpenByInit((prev) => ({ ...prev, [currentInitiative.id]: true }));
+      openSynergyStep(currentInitiative.id, 3);
       showToast(`⚡ วิเคราะห์และสรุปผลลัพธ์การ Synergy "${currentInitiative.title}" สำเร็จแล้ว!`);
     } catch (err: any) {
       const msg = String(err?.message || err || 'เกิดข้อผิดพลาดในการวิเคราะห์ Synergy');
@@ -1499,7 +1512,7 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
       });
       setGeneratedSynergyByInit((prev) => ({ ...prev, [saved.initiativeId]: saved }));
       setSynergyPromptByInit((prev) => ({ ...prev, [currentInitiative.id]: effectiveDashPrompt }));
-      setIsDashboardZoneOpenByInit((prev) => ({ ...prev, [currentInitiative.id]: true }));
+      openSynergyStep(currentInitiative.id, 4);
       if (openPreviewAfter) {
         setPreviewSynergyInitId(saved.initiativeId);
       }
@@ -9238,71 +9251,183 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                 );
               })()}
 
-              {/* SECTION 0: DATASET PAIRING (VERTICAL TOP-BOTTOM LAYOUT WITH GIANT × CONNECTOR & READABLE FONTS) */}
-              <div
-                style={{
-                  background: '#ffffff',
-                  borderRadius: '20px',
-                  border: '1px solid #e2e8f0',
-                  padding: '26px 28px',
-                  boxShadow: '0 4px 18px rgba(0,0,0,0.04)'
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: '19px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '9px' }}>
-                      <Compass size={21} color="#0284c7" />
-                      การจับคู่ชุดข้อมูลสำหรับการ Synergy (ข้อมูลเชิงพื้นที่ของศูนย์คุณธรรม × ข้อมูลภายนอก)
-                    </h3>
-                    <p style={{ margin: '5px 0 0 0', fontSize: '14.5px', color: '#475569' }}>
-                      เลือกข้อมูลเชิงพื้นที่ของศูนย์คุณธรรม (ระดับ 77 จังหวัด / ภูมิภาค) เป็นตัวตั้งหลักด้านบน เพื่อจับคู่ Synergy กับชุดข้อมูลภายนอกที่ผ่านเกณฑ์ด้านล่าง
-                    </p>
-                  </div>
+              {/* 4-STEP SEQUENTIAL ACCORDION SYNERGY PIPELINE (Only 1 Step Open at a Time) */}
+              {(() => {
+                const draftRecord = generatedSynergyByInit[currentInitiative.id] || null;
+                const isAlreadySynergized = Boolean(
+                  draftRecord?.synergySummary ||
+                  draftRecord?.dashboardSpec ||
+                  currentInitiative.isPublishedToMain ||
+                  (currentInitiative.internalTableIds.length > 0 &&
+                    currentInitiative.externalTableIds.length > 0 &&
+                    currentInitiative.compatibilityScore > 0)
+                );
+                const activeStep =
+                  activeSynergyStepByInit[currentInitiative.id] === undefined
+                    ? 1
+                    : activeSynergyStepByInit[currentInitiative.id];
+                const isStep1Open = activeStep === 1;
+                const isStep2Open = activeStep === 2;
+                const isStep3Open = activeStep === 3;
+                const isStep4Open = activeStep === 4;
+                const isCompatChecked = Boolean(compatPanelOverrideByInit[currentInitiative.id] ?? isAlreadySynergized);
 
-                  {rawCount > 0 && (
+                const isRunningAnalysis = runningSynergyAnalysisInitId === currentInitiative.id;
+                const analysisError = synergyAnalysisErrorByInit[currentInitiative.id] || '';
+                const isGeneratingThis = generatingSynergyInitId === currentInitiative.id;
+                const genError = synergyGenErrorByInit[currentInitiative.id] || '';
+                const hasGeneratedDashboardSpec = Boolean(draftRecord?.dashboardSpec);
+                const isLivePublished = Boolean(draftRecord?.isPublished && hasGeneratedDashboardSpec);
+
+                const defaultAnalysisPrompt = buildDefaultSynergyAnalysisPrompt({
+                  topicTitle: currentInitiative.title,
+                  domainTitle: currentDomain.domainTitle,
+                  dimensionTitle: currentDimension.title,
+                  internalNames: internalDatasets.map((d) => d.name),
+                  externalNames: externalDatasets.map((d) => d.name)
+                });
+                const activeSynergyPromptValue =
+                  synergyAnalysisPromptByInit[currentInitiative.id] ??
+                  draftRecord?.synergyPrompt ??
+                  defaultAnalysisPrompt;
+
+                const defaultDashboardPrompt = buildDefaultSynergyDashboardPrompt({
+                  topicTitle: currentInitiative.title,
+                  domainTitle: currentDomain.domainTitle,
+                  dimensionTitle: currentDimension.title,
+                  internalNames: internalDatasets.map((d) => d.name),
+                  externalNames: externalDatasets.map((d) => d.name)
+                });
+                const activeDashboardPromptValue =
+                  synergyPromptByInit[currentInitiative.id] ??
+                  draftRecord?.prompt ??
+                  defaultDashboardPrompt;
+
+                const effectiveSynergySummary =
+                  draftRecord?.synergySummary ||
+                  (isAlreadySynergized
+                    ? buildBuiltInSynergySummaryFallback({
+                        topicTitle: currentInitiative.title,
+                        domainTitle: currentDomain.domainTitle,
+                        dimensionTitle: currentDimension.title,
+                        summaryHeadline: currentInitiative.summaryHeadline || '',
+                        description: currentInitiative.description || '',
+                        compatibilityScore: compatibilityResult.overallScore || currentInitiative.compatibilityScore || 92,
+                        internalNames: internalDatasets.map((d) => d.name),
+                        externalNames: externalDatasets.map((d) => d.name),
+                        externalAgencies: externalDatasets.map((d) => d.sourceAgency || '')
+                      })
+                    : null);
+
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    {/* STEP 1: การจับคู่ชุดข้อมูลสำหรับการ Synergy (ข้อมูลเชิงพื้นที่ของศูนย์คุณธรรม × ข้อมูลภายนอก) */}
                     <div
                       style={{
-                        fontSize: '13.5px',
-                        color: '#b45309',
-                        background: '#fef3c7',
-                        border: '1px solid #fde68a',
-                        padding: '8px 14px',
-                        borderRadius: '10px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px',
-                        flexWrap: 'wrap'
+                        background: '#ffffff',
+                        borderRadius: '20px',
+                        border: isStep1Open ? '1.5px solid #38bdf8' : '1.5px solid #cbd5e1',
+                        boxShadow: '0 4px 18px rgba(0,0,0,0.04)',
+                        overflow: 'hidden'
                       }}
                     >
-                      <AlertTriangle size={16} color="#d97706" />
-                      <span>
-                        มีชุดข้อมูลดิบ <strong>{rawCount}</strong> รายการยังไม่ผ่านการ Cleansing (ไม่สามารถนำมา Synergy ได้)
-                      </span>
                       <button
                         type="button"
-                        onClick={() => {
-                          setNavMode('central_pool');
-                          setMainViewTab('repository');
-                        }}
+                        onClick={() => toggleSynergyStep(currentInitiative.id, 1)}
                         style={{
-                          background: '#d97706',
-                          color: '#ffffff',
+                          width: '100%',
+                          padding: '18px 26px',
+                          background: isStep1Open
+                            ? 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)'
+                            : '#f8fafc',
                           border: 'none',
-                          padding: '5px 12px',
-                          borderRadius: '8px',
-                          fontSize: '13px',
-                          fontWeight: 700,
-                          cursor: 'pointer'
+                          borderBottom: isStep1Open ? '1px solid #bae6fd' : 'none',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '14px',
+                          textAlign: 'left',
+                          fontFamily: "'Kanit', sans-serif"
                         }}
                       >
-                        ไปที่คลังข้อมูล
-                      </button>
-                    </div>
-                  )}
-                </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                          <div
+                            style={{
+                              width: '42px',
+                              height: '42px',
+                              borderRadius: '12px',
+                              background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                              color: '#ffffff',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                              boxShadow: '0 3px 10px rgba(2, 132, 199, 0.25)'
+                            }}
+                          >
+                            <Compass size={20} />
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span
+                                style={{
+                                  fontSize: '11.5px',
+                                  fontWeight: 800,
+                                  color: '#0369a1',
+                                  background: '#bae6fd',
+                                  padding: '2px 9px',
+                                  borderRadius: '999px'
+                                }}
+                              >
+                                Step 1
+                              </span>
+                              <span style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
+                                การจับคู่ชุดข้อมูลสำหรับการ Synergy (ข้อมูลเชิงพื้นที่ของศูนย์คุณธรรม × ข้อมูลภายนอก)
+                              </span>
+                            </div>
+                          </div>
+                        </div>
 
-                {/* Vertical Stack: Top (MDC Blue) -> Center Giant × -> Bottom (External Green) */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
+                          <span
+                            style={{
+                              fontSize: '13px',
+                              fontWeight: 800,
+                              color: compatibilityResult.hasMissingSide ? '#b45309' : '#047857',
+                              background: compatibilityResult.hasMissingSide ? '#fef3c7' : '#d1fae5',
+                              border: compatibilityResult.hasMissingSide ? '1px solid #fde68a' : '1px solid #a7f3d0',
+                              padding: '5px 12px',
+                              borderRadius: '999px',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            {compatibilityResult.hasMissingSide
+                              ? `รอเลือกครบ 2 ฝั่ง (${internalDatasets.length} × ${externalDatasets.length})`
+                              : `✓ จับคู่ครบ 2 ฝั่งแล้ว (${internalDatasets.length} × ${externalDatasets.length} ชุด)`}
+                          </span>
+                          <span
+                            style={{
+                              width: '38px',
+                              height: '38px',
+                              borderRadius: '10px',
+                              background: '#ffffff',
+                              border: '1.5px solid #7dd3fc',
+                              color: '#0284c7',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center'
+                            }}
+                          >
+                            {isStep1Open ? <ChevronUp size={22} /> : <ChevronDown size={22} />}
+                          </span>
+                        </div>
+                      </button>
+
+                      {isStep1Open && (
+                        <div style={{ padding: '24px 26px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                          {/* Vertical Stack: Top (MDC Blue) -> Center Giant × -> Bottom (External Green) */}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                   {/* TOP BOX: ข้อมูลของศูนย์คุณธรรม ในเชิงพื้นที่ (ตัวตั้งหลัก - Full Width) */}
                   <div
                     style={{
@@ -9847,226 +9972,239 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                       </span>
                     </div>
                   </div>
+                </div>
 
-                  {/* Spatial Synergy Connection Banner */}
-                  <div
+                <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompatPanelOverrideByInit((prev) => ({ ...prev, [currentInitiative.id]: true }));
+                      openSynergyStep(currentInitiative.id, 2);
+                    }}
                     style={{
-                      background: compatibilityResult.hasMissingSide
-                        ? 'linear-gradient(135deg, #d97706 0%, #dc2626 100%)'
-                        : 'linear-gradient(135deg, #0284c7 0%, #059669 100%)',
+                      padding: '10px 20px',
+                      borderRadius: '11px',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #4338ca 0%, #4f46e5 100%)',
                       color: '#ffffff',
-                      padding: '11px 18px',
-                      borderRadius: '12px',
-                      fontSize: '14px',
+                      fontSize: '14.5px',
                       fontWeight: 800,
-                      display: 'flex',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
                       alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '9px',
-                      boxShadow: '0 2px 10px rgba(2, 132, 199, 0.2)',
-                      textAlign: 'center'
+                      gap: '8px',
+                      boxShadow: '0 4px 12px rgba(79, 70, 229, 0.25)'
                     }}
                   >
-                    <Repeat size={16} style={{ flexShrink: 0 }} />
-                    <span>
-                      {compatibilityResult.hasMissingSide
-                        ? `⚠️ รอจับคู่ชุดข้อมูลให้ครบทั้ง 2 ฝั่ง (ปัจจุบัน: ศูนย์คุณธรรม ${internalDatasets.length} ชุด • ข้อมูลภายนอก ${externalDatasets.length} ชุด)`
-                        : `⚡ มิติการจับคู่ SYNERGY: ข้อมูลศูนย์คุณธรรม ${internalDatasets.length} ชุด (ตัวตั้งหลัก 77 จังหวัด) × ข้อมูลสถิติภายนอก ${externalDatasets.length} ชุด (รวม ${compatibilityResult.totalPairCount} คู่ความสัมพันธ์)`}
-                    </span>
-                  </div>
+                    <span>ไปขั้นตอนถัดไป: Step 2 ตรวจสอบความเข้ากันได้ของข้อมูล</span>
+                    <ArrowRight size={17} />
+                  </button>
                 </div>
-              </div>
-
-              {/* 3-STAGE PERSISTENT COLLAPSIBLE SYNERGY PIPELINE */}
-              {(() => {
-                const draftRecord = generatedSynergyByInit[currentInitiative.id] || null;
-                const isAlreadySynergized = Boolean(
-                  draftRecord?.synergySummary ||
-                  draftRecord?.dashboardSpec ||
-                  currentInitiative.isPublishedToMain ||
-                  (currentInitiative.internalTableIds.length > 0 &&
-                    currentInitiative.externalTableIds.length > 0 &&
-                    currentInitiative.compatibilityScore > 0)
-                );
-                const isCompatVisible = compatPanelOverrideByInit[currentInitiative.id] ?? isAlreadySynergized;
-                const isSynergyZoneOpen = isSynergyZoneOpenByInit[currentInitiative.id] ?? isAlreadySynergized;
-                const isDashboardZoneOpen = isDashboardZoneOpenByInit[currentInitiative.id] ?? isAlreadySynergized;
-
-                const isRunningAnalysis = runningSynergyAnalysisInitId === currentInitiative.id;
-                const analysisError = synergyAnalysisErrorByInit[currentInitiative.id] || '';
-                const isGeneratingThis = generatingSynergyInitId === currentInitiative.id;
-                const genError = synergyGenErrorByInit[currentInitiative.id] || '';
-                const hasGeneratedDashboardSpec = Boolean(draftRecord?.dashboardSpec);
-                const isLivePublished = Boolean(draftRecord?.isPublished && hasGeneratedDashboardSpec);
-
-                const defaultAnalysisPrompt = buildDefaultSynergyAnalysisPrompt({
-                  topicTitle: currentInitiative.title,
-                  domainTitle: currentDomain.domainTitle,
-                  dimensionTitle: currentDimension.title,
-                  internalNames: internalDatasets.map((d) => d.name),
-                  externalNames: externalDatasets.map((d) => d.name)
-                });
-                const activeSynergyPromptValue =
-                  synergyAnalysisPromptByInit[currentInitiative.id] ??
-                  draftRecord?.synergyPrompt ??
-                  defaultAnalysisPrompt;
-
-                const defaultDashboardPrompt = buildDefaultSynergyDashboardPrompt({
-                  topicTitle: currentInitiative.title,
-                  domainTitle: currentDomain.domainTitle,
-                  dimensionTitle: currentDimension.title,
-                  internalNames: internalDatasets.map((d) => d.name),
-                  externalNames: externalDatasets.map((d) => d.name)
-                });
-                const activeDashboardPromptValue =
-                  synergyPromptByInit[currentInitiative.id] ??
-                  draftRecord?.prompt ??
-                  defaultDashboardPrompt;
-
-                const effectiveSynergySummary =
-                  draftRecord?.synergySummary ||
-                  (isAlreadySynergized
-                    ? buildBuiltInSynergySummaryFallback({
-                        topicTitle: currentInitiative.title,
-                        domainTitle: currentDomain.domainTitle,
-                        dimensionTitle: currentDimension.title,
-                        summaryHeadline: currentInitiative.summaryHeadline || '',
-                        description: currentInitiative.description || '',
-                        compatibilityScore: compatibilityResult.overallScore || currentInitiative.compatibilityScore || 92,
-                        internalNames: internalDatasets.map((d) => d.name),
-                        externalNames: externalDatasets.map((d) => d.name),
-                        externalAgencies: externalDatasets.map((d) => d.sourceAgency || '')
-                      })
-                    : null);
-
-                return (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                    {/* STAGE 1: ตรวจสอบความเข้ากันได้ของข้อมูล (5 ขั้นตอนมาตรฐาน) */}
-                    <div
-                      style={{
-                        background: '#ffffff',
-                        borderRadius: '20px',
-                        border: '1px solid #e2e8f0',
-                        padding: '22px 26px',
-                        boxShadow: '0 4px 18px rgba(0,0,0,0.04)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '16px'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                          <button
-                            type="button"
-                            onClick={handleRunCompatibilityCheck}
-                            style={{
-                              background: 'linear-gradient(135deg, #4338ca 0%, #4f46e5 100%)',
-                              color: '#ffffff',
-                              border: 'none',
-                              padding: '12px 24px',
-                              borderRadius: '12px',
-                              fontSize: '15.5px',
-                              fontWeight: 800,
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '9px',
-                              boxShadow: '0 4px 12px rgba(79, 70, 229, 0.28)',
-                              transition: 'all 0.16s ease'
-                            }}
-                            title="ตรวจสอบความเข้ากันได้ของข้อมูล 5 ขั้นตอนมาตรฐานสำหรับ Synergy"
-                          >
-                            <ShieldCheck size={19} />
-                            <span>ตรวจสอบความเข้ากันได้ของข้อมูล</span>
-                          </button>
-
-                          {isCompatVisible && (
-                            <span
-                              style={{
-                                fontSize: '13.5px',
-                                fontWeight: 700,
-                                color: '#047857',
-                                background: '#d1fae5',
-                                border: '1px solid #a7f3d0',
-                                padding: '5px 12px',
-                                borderRadius: '999px'
-                              }}
-                            >
-                              ✓ แสดงผลการตรวจสอบ 5 ขั้นตอนแล้ว
-                            </span>
-                          )}
                         </div>
-
-                        {isCompatVisible && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCompatPanelOverrideByInit((prev) => ({
-                                ...prev,
-                                [currentInitiative.id]: false
-                              }))
-                            }
-                            style={{
-                              padding: '7px 14px',
-                              borderRadius: '9px',
-                              border: '1px solid #cbd5e1',
-                              background: '#f8fafc',
-                              color: '#475569',
-                              fontSize: '13.5px',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '5px'
-                            }}
-                          >
-                            <ChevronUp size={16} />
-                            <span>ซ่อนขั้นตอนการตรวจสอบ</span>
-                          </button>
-                        )}
-                      </div>
-
-                      {isCompatVisible && (
-                        <SynergyCompatibilityStepsPanel
-                          result={compatibilityResult}
-                          runTriggerKey={compatRunTriggerKey}
-                          instantComplete={isAlreadySynergized && compatRunTriggerKey === 0}
-                          onClose={() =>
-                            setCompatPanelOverrideByInit((prev) => ({
-                              ...prev,
-                              [currentInitiative.id]: false
-                            }))
-                          }
-                        />
                       )}
                     </div>
 
-                    {/* STAGE 2: ZONE ⚡ ดำเนินการ Synergy ข้อมูล (COLLAPSIBLE WITH DOWN ARROW) */}
+                    {/* STEP 2: ตรวจสอบความเข้ากันได้ของข้อมูล (5 ขั้นตอนมาตรฐาน) */}
                     <div
                       style={{
                         background: '#ffffff',
                         borderRadius: '20px',
-                        border: isSynergyZoneOpen ? '1.5px solid #38bdf8' : '1.5px solid #cbd5e1',
+                        border: isStep2Open ? '1.5px solid #818cf8' : '1.5px solid #cbd5e1',
                         boxShadow: '0 4px 18px rgba(0,0,0,0.04)',
                         overflow: 'hidden'
                       }}
                     >
                       <button
                         type="button"
-                        onClick={() =>
-                          setIsSynergyZoneOpenByInit((prev) => ({
-                            ...prev,
-                            [currentInitiative.id]: !isSynergyZoneOpen
-                          }))
-                        }
+                        onClick={() => toggleSynergyStep(currentInitiative.id, 2)}
                         style={{
                           width: '100%',
                           padding: '18px 26px',
-                          background: isSynergyZoneOpen
+                          background: isStep2Open
+                            ? 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)'
+                            : '#f8fafc',
+                          border: 'none',
+                          borderBottom: isStep2Open ? '1px solid #c7d2fe' : 'none',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '14px',
+                          textAlign: 'left',
+                          fontFamily: "'Kanit', sans-serif"
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                          <div
+                            style={{
+                              width: '42px',
+                              height: '42px',
+                              borderRadius: '12px',
+                              background: 'linear-gradient(135deg, #4338ca 0%, #4f46e5 100%)',
+                              color: '#ffffff',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                              boxShadow: '0 3px 10px rgba(79, 70, 229, 0.28)'
+                            }}
+                          >
+                            <ShieldCheck size={20} />
+                          </div>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span
+                                style={{
+                                  fontSize: '11.5px',
+                                  fontWeight: 800,
+                                  color: '#4338ca',
+                                  background: '#e0e7ff',
+                                  padding: '2px 9px',
+                                  borderRadius: '999px'
+                                }}
+                              >
+                                Step 2
+                              </span>
+                              <span style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
+                                ตรวจสอบความเข้ากันได้ของข้อมูล
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
+                          {isCompatChecked && (
+                            <span
+                              style={{
+                                fontSize: '13px',
+                                fontWeight: 800,
+                                color: '#047857',
+                                background: '#d1fae5',
+                                border: '1px solid #a7f3d0',
+                                padding: '5px 12px',
+                                borderRadius: '999px',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              ✓ แสดงผลการตรวจสอบ 5 ขั้นตอนแล้ว
+                            </span>
+                          )}
+                          <span
+                            style={{
+                              width: '38px',
+                              height: '38px',
+                              borderRadius: '10px',
+                              background: '#ffffff',
+                              border: '1.5px solid #a5b4fc',
+                              color: '#4338ca',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center'
+                            }}
+                          >
+                            {isStep2Open ? <ChevronUp size={22} /> : <ChevronDown size={22} />}
+                          </span>
+                        </div>
+                      </button>
+
+                      {isStep2Open && (
+                        <div style={{ padding: '22px 26px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={handleRunCompatibilityCheck}
+                              style={{
+                                background: 'linear-gradient(135deg, #4338ca 0%, #4f46e5 100%)',
+                                color: '#ffffff',
+                                border: 'none',
+                                padding: '12px 24px',
+                                borderRadius: '12px',
+                                fontSize: '15.5px',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '9px',
+                                boxShadow: '0 4px 12px rgba(79, 70, 229, 0.28)',
+                                transition: 'all 0.16s ease'
+                              }}
+                              title="ตรวจสอบความเข้ากันได้ของข้อมูล 5 ขั้นตอนมาตรฐานสำหรับ Synergy"
+                            >
+                              <ShieldCheck size={19} />
+                              <span>ตรวจสอบความเข้ากันได้ของข้อมูล</span>
+                            </button>
+                          </div>
+
+                          <SynergyCompatibilityStepsPanel
+                            result={compatibilityResult}
+                            runTriggerKey={compatRunTriggerKey}
+                            instantComplete={isAlreadySynergized && compatRunTriggerKey === 0}
+                          />
+
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
+                            <button
+                              type="button"
+                              onClick={() => openSynergyStep(currentInitiative.id, 1)}
+                              style={{
+                                padding: '10px 18px',
+                                borderRadius: '11px',
+                                border: '1px solid #cbd5e1',
+                                background: '#ffffff',
+                                color: '#334155',
+                                fontSize: '14px',
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              ← ย้อนกลับ Step 1
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openSynergyStep(currentInitiative.id, 3)}
+                              style={{
+                                padding: '10px 20px',
+                                borderRadius: '11px',
+                                border: 'none',
+                                background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                                color: '#ffffff',
+                                fontSize: '14.5px',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                boxShadow: '0 4px 12px rgba(2, 132, 199, 0.26)'
+                              }}
+                            >
+                              <span>ไปขั้นตอนถัดไป: Step 3 ดำเนินการ Synergy</span>
+                              <ArrowRight size={17} />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* STEP 3: ⚡ ดำเนินการ Synergy ข้อมูล */}
+                    <div
+                      style={{
+                        background: '#ffffff',
+                        borderRadius: '20px',
+                        border: isStep3Open ? '1.5px solid #38bdf8' : '1.5px solid #cbd5e1',
+                        boxShadow: '0 4px 18px rgba(0,0,0,0.04)',
+                        overflow: 'hidden'
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleSynergyStep(currentInitiative.id, 3)}
+                        style={{
+                          width: '100%',
+                          padding: '18px 26px',
+                          background: isStep3Open
                             ? 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)'
                             : '#f8fafc',
                           border: 'none',
-                          borderBottom: isSynergyZoneOpen ? '1px solid #bae6fd' : 'none',
+                          borderBottom: isStep3Open ? '1px solid #bae6fd' : 'none',
                           cursor: 'pointer',
                           display: 'flex',
                           alignItems: 'center',
@@ -10094,8 +10232,22 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                             <Sparkles size={20} />
                           </div>
                           <div>
-                            <div style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
-                              ⚡ ดำเนินการ Synergy ข้อมูล
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span
+                                style={{
+                                  fontSize: '11.5px',
+                                  fontWeight: 800,
+                                  color: '#0369a1',
+                                  background: '#bae6fd',
+                                  padding: '2px 9px',
+                                  borderRadius: '999px'
+                                }}
+                              >
+                                Step 3
+                              </span>
+                              <span style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
+                                ⚡ ดำเนินการ Synergy ข้อมูล
+                              </span>
                             </div>
                             <div style={{ fontSize: '14px', color: '#475569', marginTop: '2px' }}>
                               กดลูกศรลงเพื่อดูและปรับแก้ Prompt การ Synergy ให้ AI วิเคราะห์และสรุปข้อค้นพบทั้งหมดเหมือนหน้าวิเคราะห์จริง
@@ -10132,12 +10284,12 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                               justifyContent: 'center'
                             }}
                           >
-                            {isSynergyZoneOpen ? <ChevronUp size={22} /> : <ChevronDown size={22} />}
+                            {isStep3Open ? <ChevronUp size={22} /> : <ChevronDown size={22} />}
                           </span>
                         </div>
                       </button>
 
-                      {isSynergyZoneOpen && (
+                      {isStep3Open && (
                         <div style={{ padding: '22px 26px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                             <label
@@ -10293,36 +10445,71 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                               />
                             </div>
                           )}
+
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
+                            <button
+                              type="button"
+                              onClick={() => openSynergyStep(currentInitiative.id, 2)}
+                              style={{
+                                padding: '10px 18px',
+                                borderRadius: '11px',
+                                border: '1px solid #cbd5e1',
+                                background: '#ffffff',
+                                color: '#334155',
+                                fontSize: '14px',
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              ← ย้อนกลับ Step 2
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openSynergyStep(currentInitiative.id, 4)}
+                              style={{
+                                padding: '10px 20px',
+                                borderRadius: '11px',
+                                border: 'none',
+                                background: 'linear-gradient(135deg, #2563eb 0%, #4f46e5 100%)',
+                                color: '#ffffff',
+                                fontSize: '14.5px',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                boxShadow: '0 4px 12px rgba(37, 99, 235, 0.28)'
+                              }}
+                            >
+                              <span>ไปขั้นตอนถัดไป: Step 4 Generate Dashboard</span>
+                              <ArrowRight size={17} />
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
 
-                    {/* STAGE 3: ZONE ✨ Generate Dashboard (COLLAPSIBLE WITH DOWN ARROW) */}
+                    {/* STEP 4: ✨ Generate Dashboard */}
                     <div
                       style={{
                         background: '#ffffff',
                         borderRadius: '20px',
-                        border: isDashboardZoneOpen ? '1.5px solid #818cf8' : '1.5px solid #cbd5e1',
+                        border: isStep4Open ? '1.5px solid #818cf8' : '1.5px solid #cbd5e1',
                         boxShadow: '0 4px 18px rgba(0,0,0,0.04)',
                         overflow: 'hidden'
                       }}
                     >
                       <button
                         type="button"
-                        onClick={() =>
-                          setIsDashboardZoneOpenByInit((prev) => ({
-                            ...prev,
-                            [currentInitiative.id]: !isDashboardZoneOpen
-                          }))
-                        }
+                        onClick={() => toggleSynergyStep(currentInitiative.id, 4)}
                         style={{
                           width: '100%',
                           padding: '18px 26px',
-                          background: isDashboardZoneOpen
+                          background: isStep4Open
                             ? 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)'
                             : '#f8fafc',
                           border: 'none',
-                          borderBottom: isDashboardZoneOpen ? '1px solid #c7d2fe' : 'none',
+                          borderBottom: isStep4Open ? '1px solid #c7d2fe' : 'none',
                           cursor: 'pointer',
                           display: 'flex',
                           alignItems: 'center',
@@ -10350,8 +10537,22 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                             <BarChart3 size={20} />
                           </div>
                           <div>
-                            <div style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
-                              ✨ Generate Dashboard
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span
+                                style={{
+                                  fontSize: '11.5px',
+                                  fontWeight: 800,
+                                  color: '#2563eb',
+                                  background: '#dbeafe',
+                                  padding: '2px 9px',
+                                  borderRadius: '999px'
+                                }}
+                              >
+                                Step 4
+                              </span>
+                              <span style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
+                                ✨ Generate Dashboard
+                              </span>
                             </div>
                             <div style={{ fontSize: '14px', color: '#475569', marginTop: '2px' }}>
                               กดลูกศรลงเพื่อดูและปรับแก้ Prompt การสร้าง Dashboard Synergy พร้อมเปิดหน้า Preview เหมือนหน้าวิเคราะห์จริงและปุ่ม Public ด้านบน
@@ -10416,12 +10617,12 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                               justifyContent: 'center'
                             }}
                           >
-                            {isDashboardZoneOpen ? <ChevronUp size={22} /> : <ChevronDown size={22} />}
+                            {isStep4Open ? <ChevronUp size={22} /> : <ChevronDown size={22} />}
                           </span>
                         </div>
                       </button>
 
-                      {isDashboardZoneOpen && (
+                      {isStep4Open && (
                         <div style={{ padding: '22px 26px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                             <label
@@ -10625,6 +10826,25 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                                 </span>
                               </button>
                             )}
+                          </div>
+
+                          <div style={{ display: 'flex', justifyContent: 'flex-start', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
+                            <button
+                              type="button"
+                              onClick={() => openSynergyStep(currentInitiative.id, 3)}
+                              style={{
+                                padding: '10px 18px',
+                                borderRadius: '11px',
+                                border: '1px solid #cbd5e1',
+                                background: '#ffffff',
+                                color: '#334155',
+                                fontSize: '14px',
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              ← ย้อนกลับ Step 3
+                            </button>
                           </div>
                         </div>
                       )}
