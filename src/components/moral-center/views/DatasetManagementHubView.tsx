@@ -126,6 +126,11 @@ import {
   saveMdcCoreTopicToApi,
   deleteMdcCoreTopicFromApi,
   type MdcCoreTopicRecord,
+  fetchAnalysisLandingConfigFromApi,
+  saveAnalysisLandingConfigToApi,
+  onAnalysisLandingConfigUpdated,
+  DEFAULT_ANALYSIS_LANDING_CONFIG,
+  type AnalysisLandingConfig,
   fetchExternalPartnerAgenciesFromApi,
   saveExternalPartnerAgencyToApi,
   deleteExternalPartnerAgencyFromApi,
@@ -190,6 +195,12 @@ import {
   useMoralLanguage,
   applyDomLanguageTranslation
 } from '../utils/moralLanguageTranslator';
+import {
+  isAdminAuthenticated,
+  onAdminAuthChange,
+  getCurrentUserProfile,
+  onUserProfileChange
+} from '../utils/adminAuthService';
 
 export const MDC_CORE_DATASETS = [
   {
@@ -501,6 +512,57 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
   const [mdcDataStatusFilter, setMdcDataStatusFilter] = useState<'all' | 'ready' | 'raw'>('all');
   const mdcDrawerTopRef = useRef<HTMLDivElement | null>(null);
 
+  // Admin-only editable Analytics Landing Page Header Config (PostgreSQL DB-MDC)
+  const [isHubAdmin, setIsHubAdmin] = useState<boolean>(() => {
+    const p = getCurrentUserProfile();
+    return Boolean(p.isAdmin && p.role === 'admin' && isAdminAuthenticated());
+  });
+  const [landingHeaderConfig, setLandingHeaderConfig] = useState<AnalysisLandingConfig>({
+    ...DEFAULT_ANALYSIS_LANDING_CONFIG
+  });
+  const [landingHeaderDraft, setLandingHeaderDraft] = useState<AnalysisLandingConfig>({
+    ...DEFAULT_ANALYSIS_LANDING_CONFIG
+  });
+  const [isLandingHeaderEditorOpen, setIsLandingHeaderEditorOpen] = useState<boolean>(false);
+  const [isSavingLandingHeader, setIsSavingLandingHeader] = useState<boolean>(false);
+
+  useEffect(() => {
+    const syncAdmin = () => {
+      const p = getCurrentUserProfile();
+      setIsHubAdmin(Boolean(p.isAdmin && p.role === 'admin' && isAdminAuthenticated()));
+    };
+    const unsubA = onAdminAuthChange(syncAdmin);
+    const unsubP = onUserProfileChange(syncAdmin);
+    return () => {
+      unsubA();
+      unsubP();
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadCfg = async () => {
+      const cfg = await fetchAnalysisLandingConfigFromApi();
+      if (!active) return;
+      setLandingHeaderConfig(cfg);
+      setLandingHeaderDraft(cfg);
+    };
+    loadCfg();
+    const unsub = onAnalysisLandingConfigUpdated((cfg) => {
+      if (!active) return;
+      if (cfg) {
+        setLandingHeaderConfig(cfg);
+        setLandingHeaderDraft(cfg);
+      } else {
+        loadCfg();
+      }
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
+
   // AI Generate Dashboard State (Located in Synergy -> ภาพรวม of each MDC Domain, persisted in PostgreSQL generated_topic_dashboards)
   const [generatedDashboardsByTopic, setGeneratedDashboardsByTopic] = useState<
     Record<string, GeneratedDashboardRecord>
@@ -796,6 +858,9 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
         description: override ? override.description : d.description,
         iconName: override?.iconName || d.iconName,
         color: override?.color || d.color,
+        imageUrl: override?.imageUrl || '',
+        cardTitle: override?.cardTitle || '',
+        cardSubtitle: override?.cardSubtitle || '',
         isSystem: true
       };
     });
@@ -808,6 +873,9 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
         domainTitle: t.title,
         iconName: t.iconName || 'FolderKanban',
         color: t.color || '#0891b2',
+        imageUrl: t.imageUrl || '',
+        cardTitle: t.cardTitle || '',
+        cardSubtitle: t.cardSubtitle || '',
         description:
           t.description ||
           `คลังชุดข้อมูลภายในศูนย์คุณธรรม หมวด "${t.title}" สำหรับเตรียมข้อมูล 6 ขั้นตอนและวิเคราะห์ Synergy`,
@@ -827,6 +895,9 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
           domainTitle: did,
           iconName: 'Database',
           color: '#0284c7',
+          imageUrl: '',
+          cardTitle: '',
+          cardSubtitle: '',
           description: `หัวข้อชุดข้อมูลภายในศูนย์คุณธรรม (${did})`,
           tables: [],
           isSystem: false,
@@ -1923,7 +1994,16 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
 
   // Create or Update Custom MDC Core Topic (PostgreSQL DB-MDC)
   const handleSaveMdcTopic = async (
-    payload: { id?: string; title: string; description: string; iconName: string; color: string },
+    payload: {
+      id?: string;
+      title: string;
+      description: string;
+      iconName: string;
+      color: string;
+      imageUrl?: string;
+      cardTitle?: string;
+      cardSubtitle?: string;
+    },
     mode: 'close' | 'open_import' = 'close'
   ) => {
     setIsSavingMdcTopic(true);
@@ -1963,6 +2043,28 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
       );
     } finally {
       setIsSavingMdcTopic(false);
+    }
+  };
+
+  const handleSaveLandingHeaderConfig = async () => {
+    setIsSavingLandingHeader(true);
+    try {
+      const res = await saveAnalysisLandingConfigToApi({
+        titlePrefix: landingHeaderDraft.titlePrefix.trim(),
+        titleHighlight: landingHeaderDraft.titleHighlight.trim(),
+        titleSuffix: landingHeaderDraft.titleSuffix.trim(),
+        subtitle: landingHeaderDraft.subtitle.trim()
+      });
+      if (!res.ok || !res.config) {
+        alert(`ไม่สามารถบันทึกข้อความหัวข้อได้: ${res.error || 'กรุณาลองใหม่อีกครั้ง'}`);
+        return;
+      }
+      setLandingHeaderConfig(res.config);
+      setLandingHeaderDraft(res.config);
+      setIsLandingHeaderEditorOpen(false);
+      showToast('✅ บันทึกข้อความหัวข้อด้านบนหน้าวิเคราะห์ลงฐานข้อมูล PostgreSQL เรียบร้อยแล้ว');
+    } finally {
+      setIsSavingLandingHeader(false);
     }
   };
 
@@ -3227,7 +3329,156 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
             </h1>
           </div>
         </div>
+
+        {isHubAdmin && (
+          <button
+            type="button"
+            onClick={() => {
+              setLandingHeaderDraft(landingHeaderConfig);
+              setIsLandingHeaderEditorOpen((prev) => !prev);
+            }}
+            style={{
+              padding: '9px 16px',
+              borderRadius: '12px',
+              border: '1px solid rgba(56, 189, 248, 0.45)',
+              background: isLandingHeaderEditorOpen ? 'rgba(14, 165, 233, 0.35)' : 'rgba(255, 255, 255, 0.12)',
+              color: '#f8fafc',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px'
+            }}
+          >
+            <Edit2 size={14} />
+            <span>แก้ไขข้อความด้านบนหน้าวิเคราะห์</span>
+          </button>
+        )}
       </div>
+
+      {/* ADMIN-ONLY COLLAPSIBLE EDIT ZONE: ANALYTICS LANDING PAGE HEADER TEXT */}
+      {isHubAdmin && isLandingHeaderEditorOpen && (
+        <div
+          style={{
+            background: '#ffffff',
+            borderRadius: '18px',
+            border: '2px solid #0284c7',
+            padding: '18px 22px',
+            marginBottom: '20px',
+            boxShadow: '0 8px 24px rgba(2, 132, 199, 0.12)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+            <div>
+              <div style={{ fontSize: '14.5px', fontWeight: 800, color: '#0f172a' }}>
+                ✏️ แก้ไขข้อความด้านบนหน้าวิเคราะห์ (บันทึกถาวรลง PostgreSQL DB-MDC)
+              </div>
+              <div style={{ fontSize: '12px', color: '#64748b' }}>
+                ตัวอย่าง:{' '}
+                <strong style={{ color: '#0f2f64' }}>{landingHeaderDraft.titlePrefix}</strong>{' '}
+                <strong style={{ color: '#ea580c' }}>{landingHeaderDraft.titleHighlight}</strong>{' '}
+                <strong style={{ color: '#0f2f64' }}>{landingHeaderDraft.titleSuffix}</strong> — {landingHeaderDraft.subtitle}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsLandingHeaderEditorOpen(false)}
+              style={{
+                background: '#f8fafc',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                padding: '5px 10px',
+                cursor: 'pointer',
+                color: '#475569',
+                fontSize: '12px',
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px'
+              }}
+            >
+              <X size={13} />
+              <span>ปิด</span>
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>คำนำหน้าหัวข้อ</label>
+              <input
+                type="text"
+                value={landingHeaderDraft.titlePrefix}
+                onChange={(e) => setLandingHeaderDraft((prev) => ({ ...prev, titlePrefix: e.target.value }))}
+                maxLength={120}
+                style={{ width: '100%', padding: '8px 11px', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#c2410c', marginBottom: '4px' }}>คำเน้นสีส้ม (Highlight)</label>
+              <input
+                type="text"
+                value={landingHeaderDraft.titleHighlight}
+                onChange={(e) => setLandingHeaderDraft((prev) => ({ ...prev, titleHighlight: e.target.value }))}
+                maxLength={80}
+                style={{ width: '100%', padding: '8px 11px', borderRadius: '9px', border: '1px solid #fdba74', fontSize: '13px', boxSizing: 'border-box' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>คำต่อท้ายหัวข้อ</label>
+              <input
+                type="text"
+                value={landingHeaderDraft.titleSuffix}
+                onChange={(e) => setLandingHeaderDraft((prev) => ({ ...prev, titleSuffix: e.target.value }))}
+                maxLength={120}
+                style={{ width: '100%', padding: '8px 11px', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>ข้อความบรรทัดรอง (Subtitle)</label>
+              <input
+                type="text"
+                value={landingHeaderDraft.subtitle}
+                onChange={(e) => setLandingHeaderDraft((prev) => ({ ...prev, subtitle: e.target.value }))}
+                maxLength={200}
+                style={{ width: '100%', padding: '8px 11px', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
+              />
+            </div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setLandingHeaderDraft({ ...DEFAULT_ANALYSIS_LANDING_CONFIG })}
+              style={{ padding: '7px 13px', borderRadius: '9px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#475569', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              คืนค่าเริ่มต้น
+            </button>
+            <button
+              type="button"
+              disabled={isSavingLandingHeader}
+              onClick={handleSaveLandingHeaderConfig}
+              style={{
+                padding: '7px 16px',
+                borderRadius: '9px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #0284c7, #0369a1)',
+                color: '#ffffff',
+                fontSize: '12px',
+                fontWeight: 800,
+                cursor: isSavingLandingHeader ? 'wait' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+            >
+              <Check size={14} />
+              <span>{isSavingLandingHeader ? 'กำลังบันทึก...' : 'บันทึกข้อความหัวข้อ'}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* WORKSPACE CONTAINER: CONDITIONAL FULL-WIDTH OR TWO-COLUMN */}
       <div style={{ display: 'flex', gap: '26px', alignItems: 'flex-start' }}>
@@ -3251,35 +3502,65 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
             <div
               style={{
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
+                flexDirection: 'column',
+                gap: '10px',
                 marginBottom: '16px',
                 paddingBottom: '12px',
                 borderBottom: '1px solid #f1f5f9'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Layers size={18} color="#059669" />
-                <span style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
-                  หัวข้อ SYNERGY ({domainConfigs.length} โดเมน)
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Layers size={18} color="#059669" />
+                  <span style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
+                    หัวข้อ SYNERGY ({domainConfigs.length} โดเมน)
+                  </span>
+                </div>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    color: '#059669',
+                    background: '#d1fae5',
+                    padding: '2px 8px',
+                    borderRadius: '10px'
+                  }}
+                >
+                  {domainConfigs.reduce(
+                    (acc, dom) => acc + dom.dimensions.reduce((s, d) => s + (d.initiatives?.length || 0), 0),
+                    0
+                  )}{' '}
+                  หัวข้อ
                 </span>
               </div>
-              <span
+
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingMdcTopic(null);
+                  setIsTopicEditorOpen(true);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  color: '#059669',
-                  background: '#d1fae5',
-                  padding: '2px 8px',
-                  borderRadius: '10px'
+                  width: '100%',
+                  padding: '8px 12px',
+                  borderRadius: '10px',
+                  border: '1.5px solid #0284c7',
+                  background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                  color: '#ffffff',
+                  fontSize: '12.5px',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  boxShadow: '0 3px 10px rgba(2, 132, 199, 0.22)'
                 }}
               >
-                {domainConfigs.reduce(
-                  (acc, dom) => acc + dom.dimensions.reduce((s, d) => s + (d.initiatives?.length || 0), 0),
-                  0
-                )}{' '}
-                หัวข้อ
-              </span>
+                <Plus size={15} />
+                <span>เพิ่มหัวข้อใหม่</span>
+              </button>
             </div>
 
             <div
@@ -3348,7 +3629,43 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                       </span>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const topicMatch = allMdcTopics.find((t) => t.domainId === dom.domainId);
+                          setEditingMdcTopic({
+                            id: dom.domainId,
+                            title: topicMatch?.domainTitle || dom.domainTitle,
+                            description: topicMatch?.description || '',
+                            iconName: topicMatch?.iconName || dom.iconName,
+                            color: topicMatch?.color || dom.color,
+                            imageUrl: topicMatch?.imageUrl || '',
+                            cardTitle: topicMatch?.cardTitle || '',
+                            cardSubtitle: topicMatch?.cardSubtitle || '',
+                            isSystem: topicMatch?.isSystem
+                          });
+                          setIsTopicEditorOpen(true);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        title="แก้ไขชื่อ รูปภาพการ์ด ไอคอน หรือสีของหัวข้อนี้"
+                        style={{
+                          width: '24px',
+                          height: '24px',
+                          borderRadius: '7px',
+                          border: '1px solid #cbd5e1',
+                          background: '#ffffff',
+                          color: '#475569',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: 0
+                        }}
+                      >
+                        <Edit2 size={12} />
+                      </button>
                       <span
                         style={{
                           fontSize: '11px',
@@ -3888,6 +4205,22 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
             RIGHT COLUMN: MAIN STAGE (CENTRAL POOL vs SYNERGY STUDIO)
         =================================================================== */}
         <div style={{ flex: 1, minWidth: 0, width: mainViewTab === 'repository' ? '100%' : 'auto' }}>
+          {/* Inline Topic Create / Edit Form Card when opened from Synergy tab */}
+          {mainViewTab === 'synergy' && isTopicEditorOpen && (
+            <div style={{ marginBottom: '20px' }}>
+              <MdcCoreTopicFormCard
+                editingTopic={editingMdcTopic}
+                isSaving={isSavingMdcTopic}
+                onSave={(payload) => handleSaveMdcTopic(payload, 'close')}
+                onSaveAndImport={(payload) => handleSaveMdcTopic(payload, 'open_import')}
+                onCancel={() => {
+                  setIsTopicEditorOpen(false);
+                  setEditingMdcTopic(null);
+                }}
+              />
+            </div>
+          )}
+
           {/* =================================================================
               VIEW 1: CENTRAL POOL MANAGEMENT CONSOLE
           ================================================================= */}
@@ -6182,6 +6515,9 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
                                               description: domain.description,
                                               iconName: domain.iconName,
                                               color: domain.color,
+                                              imageUrl: domain.imageUrl || '',
+                                              cardTitle: domain.cardTitle || '',
+                                              cardSubtitle: domain.cardSubtitle || '',
                                               isSystem: domain.isSystem
                                             });
                                             setIsTopicEditorOpen(true);

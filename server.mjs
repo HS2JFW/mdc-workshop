@@ -377,7 +377,19 @@ async function initMdcTables(pool) {
       color TEXT DEFAULT '#0284c7',
       order_index INTEGER DEFAULT 100,
       is_system INTEGER DEFAULT 0,
+      image_url TEXT DEFAULT '',
+      card_title TEXT DEFAULT '',
+      card_subtitle TEXT DEFAULT '',
       created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS analysis_landing_config (
+      id TEXT PRIMARY KEY,
+      title_prefix TEXT DEFAULT 'พลังแห่ง',
+      title_highlight TEXT DEFAULT '‘บวร’',
+      title_suffix TEXT DEFAULT 'สร้างชุมชนยั่งยืน',
+      subtitle TEXT DEFAULT 'เมนูหลักระบบข้อมูลชุมชนยั่งยืน',
       updated_at TEXT NOT NULL
     );
 
@@ -528,6 +540,9 @@ async function initMdcTables(pool) {
     await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS total_synced_rows INTEGER DEFAULT 0");
     await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS source_agency TEXT DEFAULT ''");
     await pool.query("ALTER TABLE api_sync_schedules ADD COLUMN IF NOT EXISTS source_website TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE mdc_core_topics ADD COLUMN IF NOT EXISTS image_url TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE mdc_core_topics ADD COLUMN IF NOT EXISTS card_title TEXT DEFAULT ''");
+    await pool.query("ALTER TABLE mdc_core_topics ADD COLUMN IF NOT EXISTS card_subtitle TEXT DEFAULT ''");
   } catch {}
   try {
     const seedCandidates = [
@@ -4976,6 +4991,9 @@ async function handleApiRequest(req, res, urlObj) {
         color: r.color || '#0284c7',
         orderIndex: Number(r.order_index ?? 100),
         isSystem: Boolean(r.is_system) || SYSTEM_MDC_TOPIC_IDS.has(r.id),
+        imageUrl: r.image_url || '',
+        cardTitle: r.card_title || '',
+        cardSubtitle: r.card_subtitle || '',
         createdAt: r.created_at,
         updatedAt: r.updated_at
       }));
@@ -5013,11 +5031,30 @@ async function handleApiRequest(req, res, urlObj) {
       const orderIndex = Number.isFinite(Number(b.orderIndex ?? b.order_index))
         ? Number(b.orderIndex ?? b.order_index)
         : (defaultOrderMap[id] ?? 100);
+      const rawImageUrl = String(b.imageUrl ?? b.image_url ?? '').trim();
+      let imageUrl = '';
+      if (rawImageUrl) {
+        if (
+          (rawImageUrl.startsWith('tpl:') && rawImageUrl.length <= 80) ||
+          (rawImageUrl.startsWith('/theme/') && rawImageUrl.length <= 240) ||
+          (rawImageUrl.startsWith('https://') && rawImageUrl.length <= 500) ||
+          (rawImageUrl.startsWith('data:image/') && rawImageUrl.length <= 800000)
+        ) {
+          imageUrl = rawImageUrl;
+        } else {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: 'รูปแบบรูปภาพไม่ถูกต้องหรือมีขนาดใหญ่เกินกำหนด (รองรับ tpl:, /theme/, https://, หรือ data:image/ ไม่เกิน ~600KB)' }));
+          return;
+        }
+      }
+      const cardTitle = String(b.cardTitle ?? b.card_title ?? '').trim().slice(0, 80);
+      const cardSubtitle = String(b.cardSubtitle ?? b.card_subtitle ?? '').trim().slice(0, 80);
       const now = new Date().toISOString();
 
       await pgMdcPool.query(`
-        INSERT INTO mdc_core_topics (id, title, description, icon_name, color, order_index, is_system, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        INSERT INTO mdc_core_topics (id, title, description, icon_name, color, order_index, is_system, image_url, card_title, card_subtitle, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         ON CONFLICT (id) DO UPDATE SET
           title = EXCLUDED.title,
           description = EXCLUDED.description,
@@ -5025,8 +5062,11 @@ async function handleApiRequest(req, res, urlObj) {
           color = EXCLUDED.color,
           order_index = EXCLUDED.order_index,
           is_system = EXCLUDED.is_system,
+          image_url = EXCLUDED.image_url,
+          card_title = EXCLUDED.card_title,
+          card_subtitle = EXCLUDED.card_subtitle,
           updated_at = EXCLUDED.updated_at
-      `, [id, title, description, iconName, color, orderIndex, isSystemTopic ? 1 : 0, now, now]);
+      `, [id, title, description, iconName, color, orderIndex, isSystemTopic ? 1 : 0, imageUrl, cardTitle, cardSubtitle, now, now]);
 
       const topic = {
         id,
@@ -5036,6 +5076,9 @@ async function handleApiRequest(req, res, urlObj) {
         color,
         orderIndex,
         isSystem: isSystemTopic,
+        imageUrl,
+        cardTitle,
+        cardSubtitle,
         createdAt: now,
         updatedAt: now
       };
@@ -5103,6 +5146,71 @@ async function handleApiRequest(req, res, urlObj) {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({ ok: true, id, deleteDatasets, dbType: 'postgres', dbName: 'DB-MDC', message: 'ลบหัวข้อข้อมูลศูนย์คุณธรรมสำเร็จ' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 20b. GET & POST /api/pilot-sqlite/analysis-landing-config (Editable Header Text on Analytics Landing Page)
+  const DEFAULT_ANALYSIS_LANDING = {
+    titlePrefix: 'พลังแห่ง',
+    titleHighlight: '‘บวร’',
+    titleSuffix: 'สร้างชุมชนยั่งยืน',
+    subtitle: 'เมนูหลักระบบข้อมูลชุมชนยั่งยืน'
+  };
+
+  if (req.method === 'GET' && (pathname === '/api/pilot-sqlite/analysis-landing-config' || pathname === '/api/pilot-postgres/analysis-landing-config')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const row = (await pgMdcPool.query("SELECT * FROM analysis_landing_config WHERE id = 'default' LIMIT 1")).rows?.[0];
+      const config = row
+        ? {
+            titlePrefix: row.title_prefix ?? DEFAULT_ANALYSIS_LANDING.titlePrefix,
+            titleHighlight: row.title_highlight ?? DEFAULT_ANALYSIS_LANDING.titleHighlight,
+            titleSuffix: row.title_suffix ?? DEFAULT_ANALYSIS_LANDING.titleSuffix,
+            subtitle: row.subtitle ?? DEFAULT_ANALYSIS_LANDING.subtitle,
+            updatedAt: row.updated_at || null
+          }
+        : { ...DEFAULT_ANALYSIS_LANDING, updatedAt: null };
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, config, dbType: 'postgres', dbName: 'DB-MDC' }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && (pathname === '/api/pilot-sqlite/analysis-landing-config' || pathname === '/api/pilot-postgres/analysis-landing-config')) {
+    if (!requirePostgres(res)) return;
+    try {
+      const b = await readJsonBody(req);
+      const titlePrefix = String(b.titlePrefix ?? b.title_prefix ?? '').trim().slice(0, 120);
+      const titleHighlight = String(b.titleHighlight ?? b.title_highlight ?? '').trim().slice(0, 80);
+      const titleSuffix = String(b.titleSuffix ?? b.title_suffix ?? '').trim().slice(0, 120);
+      const subtitle = String(b.subtitle ?? '').trim().slice(0, 200);
+      const now = new Date().toISOString();
+
+      await pgMdcPool.query(`
+        INSERT INTO analysis_landing_config (id, title_prefix, title_highlight, title_suffix, subtitle, updated_at)
+        VALUES ('default', $1, $2, $3, $4, $5)
+        ON CONFLICT (id) DO UPDATE SET
+          title_prefix = EXCLUDED.title_prefix,
+          title_highlight = EXCLUDED.title_highlight,
+          title_suffix = EXCLUDED.title_suffix,
+          subtitle = EXCLUDED.subtitle,
+          updated_at = EXCLUDED.updated_at
+      `, [titlePrefix, titleHighlight, titleSuffix, subtitle, now]);
+
+      const config = { titlePrefix, titleHighlight, titleSuffix, subtitle, updatedAt: now };
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, config, dbType: 'postgres', dbName: 'DB-MDC', message: 'บันทึกข้อความหัวข้อหน้าวิเคราะห์สำเร็จ' }));
     } catch (err) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');

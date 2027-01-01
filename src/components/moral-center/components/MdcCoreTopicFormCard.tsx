@@ -204,9 +204,18 @@ import {
   X,
   Plus,
   UploadCloud,
+  ImagePlus,
+  RotateCcw,
+  Trash2,
   type LucideIcon
 } from 'lucide-react';
 import type { MdcCoreTopicRecord } from '../data/dataCleansingService';
+import {
+  TOPIC_IMAGE_TEMPLATES,
+  TopicPedestalArtwork,
+  DEFAULT_SYSTEM_CARD_PRESETS,
+  resizeUploadedTopicImage
+} from './AnalysisTopicArtTemplates';
 
 export const MDC_TOPIC_ICON_OPTIONS = [
   // 1-12: ชุดไอคอนมาตรฐานเดิม (Backward compatible)
@@ -667,6 +676,9 @@ export interface MdcCoreTopicFormCardProps {
     description: string;
     iconName: string;
     color: string;
+    imageUrl: string;
+    cardTitle: string;
+    cardSubtitle: string;
   }) => Promise<void> | void;
   onSaveAndImport?: (payload: {
     id?: string;
@@ -674,6 +686,9 @@ export interface MdcCoreTopicFormCardProps {
     description: string;
     iconName: string;
     color: string;
+    imageUrl: string;
+    cardTitle: string;
+    cardSubtitle: string;
   }) => Promise<void> | void;
   onCancel: () => void;
 }
@@ -686,19 +701,52 @@ export const MdcCoreTopicFormCard: React.FC<MdcCoreTopicFormCardProps> = ({
   onSaveAndImport,
   onCancel
 }) => {
+  const defaultSystemPreset = editingTopic?.id
+    ? DEFAULT_SYSTEM_CARD_PRESETS.find((p) => p.domainId === editingTopic.id)
+    : undefined;
+
   const [title, setTitle] = useState(editingTopic?.title || '');
   const [description, setDescription] = useState(editingTopic?.description || '');
   const [iconName, setIconName] = useState(editingTopic?.iconName || 'Building2');
   const [color, setColor] = useState(editingTopic?.color || '#0891b2');
+  const [imageUrl, setImageUrl] = useState(editingTopic?.imageUrl || defaultSystemPreset?.imageUrl || '');
+  const [cardTitle, setCardTitle] = useState(editingTopic?.cardTitle || defaultSystemPreset?.cardTitle || '');
+  const [cardSubtitle, setCardSubtitle] = useState(editingTopic?.cardSubtitle || defaultSystemPreset?.cardSubtitle || '');
+  const [uploadError, setUploadError] = useState('');
+  const [isUploadingImg, setIsUploadingImg] = useState(false);
   const [errMsg, setErrMsg] = useState('');
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    const preset = editingTopic?.id
+      ? DEFAULT_SYSTEM_CARD_PRESETS.find((p) => p.domainId === editingTopic.id)
+      : undefined;
     setTitle(editingTopic?.title || '');
     setDescription(editingTopic?.description || '');
     setIconName(editingTopic?.iconName || 'Building2');
     setColor(editingTopic?.color || '#0891b2');
+    setImageUrl(editingTopic?.imageUrl || preset?.imageUrl || '');
+    setCardTitle(editingTopic?.cardTitle || preset?.cardTitle || '');
+    setCardSubtitle(editingTopic?.cardSubtitle || preset?.cardSubtitle || '');
+    setUploadError('');
     setErrMsg('');
   }, [editingTopic]);
+
+  const handleUploadImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadError('');
+    setIsUploadingImg(true);
+    try {
+      const dataUrl = await resizeUploadedTopicImage(file);
+      setImageUrl(dataUrl);
+    } catch (err: any) {
+      setUploadError(err?.message || 'ไม่สามารถอัปโหลดรูปภาพได้');
+    } finally {
+      setIsUploadingImg(false);
+    }
+  };
 
   const buildValidatedPayload = () => {
     const trimmed = title.trim();
@@ -714,7 +762,10 @@ export const MdcCoreTopicFormCard: React.FC<MdcCoreTopicFormCardProps> = ({
         description.trim() ||
         `คลังชุดข้อมูลภายในศูนย์คุณธรรม หมวด "${trimmed}" สำหรับเตรียมข้อมูล 6 ขั้นตอนและวิเคราะห์ Synergy`,
       iconName,
-      color
+      color,
+      imageUrl: imageUrl.trim(),
+      cardTitle: cardTitle.trim(),
+      cardSubtitle: cardSubtitle.trim()
     };
   };
 
@@ -849,6 +900,265 @@ export const MdcCoreTopicFormCard: React.FC<MdcCoreTopicFormCardProps> = ({
               boxSizing: 'border-box'
             }}
           />
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+        <div>
+          <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#1e293b', marginBottom: '5px' }}>
+            ชื่อการ์ดบนหน้าวิเคราะห์ (เช่น บ้าน, วัด, โรงเรียน)
+          </label>
+          <input
+            type="text"
+            value={cardTitle}
+            onChange={(e) => setCardTitle(e.target.value)}
+            placeholder={title.trim() || 'ใช้ชื่อหัวข้ออัตโนมัติหากเว้นว่าง'}
+            maxLength={80}
+            style={{
+              width: '100%',
+              padding: '8px 12px',
+              borderRadius: '10px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              fontSize: '13px',
+              boxSizing: 'border-box'
+            }}
+          />
+        </div>
+        <div>
+          <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#1e293b', marginBottom: '5px' }}>
+            คำบรรยายย่อยบนการ์ด (เช่น (ครอบครัว), (ศรัทธา))
+          </label>
+          <input
+            type="text"
+            value={cardSubtitle}
+            onChange={(e) => setCardSubtitle(e.target.value)}
+            placeholder="เช่น (ครอบครัว) หรือ (Community)"
+            maxLength={80}
+            style={{
+              width: '100%',
+              padding: '8px 12px',
+              borderRadius: '10px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              fontSize: '13px',
+              boxSizing: 'border-box'
+            }}
+          />
+        </div>
+      </div>
+
+      {/* 20 Curated 3D Pedestal Image Templates + Custom Upload */}
+      <div
+        style={{
+          background: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          borderRadius: '14px',
+          padding: '12px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+          <div>
+            <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>
+              🖼️ รูปภาพประจำการ์ดหน้าวิเคราะห์ (เลือกจากเทมเพลต 20 รูป หรืออัปโหลดเอง)
+            </div>
+            <div style={{ fontSize: '11px', color: '#64748b' }}>
+              รูปจะแสดงบนแท่น 3 มิติในหน้าวิเคราะห์เมนูหลัก (รองรับ PNG, JPG, WebP, SVG สูงสุด 5 MB)
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              onChange={handleUploadImageFile}
+              style={{ display: 'none' }}
+            />
+            <button
+              type="button"
+              disabled={isUploadingImg}
+              onClick={() => fileInputRef.current?.click()}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '9px',
+                border: '1.5px solid #0284c7',
+                background: '#e0f2fe',
+                color: '#0369a1',
+                fontSize: '12px',
+                fontWeight: 800,
+                cursor: isUploadingImg ? 'wait' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+            >
+              <ImagePlus size={14} />
+              <span>{isUploadingImg ? 'กำลังปรับขนาด...' : 'อัปโหลดรูปภาพเอง'}</span>
+            </button>
+
+            {defaultSystemPreset && imageUrl !== defaultSystemPreset.imageUrl && (
+              <button
+                type="button"
+                onClick={() => setImageUrl(defaultSystemPreset.imageUrl)}
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: '9px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#475569',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px'
+                }}
+              >
+                <RotateCcw size={13} />
+                <span>คืนค่ารูป 3D เดิม</span>
+              </button>
+            )}
+
+            {imageUrl && (
+              <button
+                type="button"
+                onClick={() => setImageUrl('')}
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: '9px',
+                  border: '1px solid #fecaca',
+                  background: '#fef2f2',
+                  color: '#b91c1c',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px'
+                }}
+              >
+                <Trash2 size={13} />
+                <span>ลบรูป</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {uploadError && (
+          <div style={{ fontSize: '11.5px', color: '#dc2626', fontWeight: 700 }}>{uploadError}</div>
+        )}
+
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'stretch', flexWrap: 'wrap' }}>
+          {/* Live Preview */}
+          <div
+            style={{
+              width: '132px',
+              minHeight: '116px',
+              flexShrink: 0,
+              borderRadius: '14px',
+              border: `1.5px solid ${color}55`,
+              background: 'linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%)',
+              padding: '8px 6px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              boxSizing: 'border-box'
+            }}
+          >
+            <div style={{ width: '112px', height: '82px', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+              <TopicPedestalArtwork
+                imageUrl={imageUrl}
+                iconName={iconName}
+                color={color}
+                alt={cardTitle || title || 'ตัวอย่างรูปภาพ'}
+                size="preview"
+              />
+            </div>
+            <div style={{ fontSize: '10.5px', fontWeight: 800, color: '#334155', textAlign: 'center', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {imageUrl?.startsWith('data:image/')
+                ? 'รูปที่อัปโหลดเอง'
+                : imageUrl?.startsWith('/theme/')
+                  ? 'ภาพ 3D มาตรฐาน'
+                  : imageUrl?.startsWith('tpl:')
+                    ? TOPIC_IMAGE_TEMPLATES.find((t) => t.id === imageUrl)?.label || 'เทมเพลตไอคอน'
+                    : 'ใช้ไอคอนอัตโนมัติ'}
+            </div>
+          </div>
+
+          {/* 20 Template Grid */}
+          <div
+            role="radiogroup"
+            aria-label="เลือกเทมเพลตรูปภาพ 20 รูปแบบ"
+            style={{
+              flex: 1,
+              minWidth: '240px',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(74px, 1fr))',
+              gap: '7px',
+              maxHeight: '210px',
+              overflowY: 'auto',
+              padding: '6px',
+              borderRadius: '10px',
+              border: '1px solid #e2e8f0',
+              background: '#ffffff',
+              boxSizing: 'border-box'
+            }}
+          >
+            {TOPIC_IMAGE_TEMPLATES.map((tpl) => {
+              const active = imageUrl === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setImageUrl(tpl.id);
+                    setUploadError('');
+                  }}
+                  title={tpl.label}
+                  style={{
+                    borderRadius: '10px',
+                    border: active ? `2px solid ${tpl.accent}` : '1px solid #e2e8f0',
+                    background: active ? `${tpl.accent}14` : '#f8fafc',
+                    padding: '6px 4px 5px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '3px',
+                    boxShadow: active ? `0 0 0 2px ${tpl.accent}28` : 'none',
+                    transition: 'all 0.12s ease',
+                    boxSizing: 'border-box'
+                  }}
+                >
+                  <div style={{ width: '56px', height: '42px', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                    <TopicPedestalArtwork imageUrl={tpl.id} size="picker" alt={tpl.label} />
+                  </div>
+                  <span
+                    style={{
+                      fontSize: '9.5px',
+                      fontWeight: active ? 800 : 600,
+                      color: active ? tpl.accentDark : '#475569',
+                      textAlign: 'center',
+                      lineHeight: 1.15,
+                      maxWidth: '100%',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {tpl.label.split(' / ')[0]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

@@ -1,5 +1,36 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pencil, Check, RotateCcw, X } from 'lucide-react';
 import { MdcTopSearchBar } from '../components/MdcTopSearchBar';
+import {
+  DEFAULT_SYSTEM_CARD_PRESETS,
+  TopicPedestalArtwork
+} from '../components/AnalysisTopicArtTemplates';
+import {
+  fetchMdcCoreTopicsFromApi,
+  onMdcCoreTopicsUpdated,
+  fetchAnalysisLandingConfigFromApi,
+  saveAnalysisLandingConfigToApi,
+  onAnalysisLandingConfigUpdated,
+  DEFAULT_ANALYSIS_LANDING_CONFIG,
+  type MdcCoreTopicRecord,
+  type AnalysisLandingConfig
+} from '../data/dataCleansingService';
+import {
+  fetchGeneratedDashboardsFromApi,
+  onGeneratedDashboardsUpdated,
+  type GeneratedDashboardRecord
+} from '../data/aiDashboardGeneratorService';
+import {
+  fetchGeneratedSynergyDashboardsFromApi,
+  onGeneratedSynergyDashboardsUpdated,
+  type GeneratedSynergyDashboardRecord
+} from '../data/aiSynergyDashboardGeneratorService';
+import {
+  isAdminAuthenticated,
+  onAdminAuthChange,
+  getCurrentUserProfile,
+  onUserProfileChange
+} from '../utils/adminAuthService';
 import './PolicyMoralAnalysisDashboardView.css';
 
 export interface PolicyMoralAnalysisDashboardViewProps {
@@ -7,147 +38,442 @@ export interface PolicyMoralAnalysisDashboardViewProps {
   onExportPdf?: () => void | Promise<void>;
 }
 
+interface LandingCardItem {
+  id: string;
+  pageId: string;
+  cardTitle: string;
+  cardSubtitle: string;
+  buttonLabel: string;
+  accentColor: string;
+  rimDark: string;
+  cardBg: string;
+  cardBorderOuter: string;
+  cardBorderInner: string;
+  imageUrl?: string;
+  iconName?: string;
+  tooltip: string;
+}
+
+function hexToRgbTuple(hex: string): [number, number, number] {
+  const clean = (hex || '#0284c7').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, '0').slice(0, 6);
+  const n = parseInt(full, 16);
+  if (Number.isNaN(n)) return [2, 132, 199];
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function darkenHex(hex: string, factor = 0.72): string {
+  const [r, g, b] = hexToRgbTuple(hex);
+  const toHex = (v: number) => Math.max(0, Math.min(255, Math.round(v * factor))).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function buildPastelCardTheme(accentHex: string) {
+  const [r, g, b] = hexToRgbTuple(accentHex);
+  return {
+    accentColor: accentHex || '#0284c7',
+    rimDark: darkenHex(accentHex || '#0284c7', 0.72),
+    cardBg: `linear-gradient(180deg, rgba(${r}, ${g}, ${b}, 0.04) 0%, rgba(${r}, ${g}, ${b}, 0.11) 100%)`,
+    cardBorderOuter: `rgba(${r}, ${g}, ${b}, 0.34)`,
+    cardBorderInner: `rgba(${r}, ${g}, ${b}, 0.18)`
+  };
+}
+
 export const PolicyMoralAnalysisDashboardView: React.FC<PolicyMoralAnalysisDashboardViewProps> = ({
   onNavigatePage,
   onExportPdf
 }) => {
-  const [hoveredPillar, setHoveredPillar] = React.useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState<boolean>(() => {
+    const p = getCurrentUserProfile();
+    return Boolean(p.isAdmin && p.role === 'admin' && isAdminAuthenticated());
+  });
+  const [headerConfig, setHeaderConfig] = useState<AnalysisLandingConfig>({
+    ...DEFAULT_ANALYSIS_LANDING_CONFIG
+  });
+  const [headerDraft, setHeaderDraft] = useState<AnalysisLandingConfig>({
+    ...DEFAULT_ANALYSIS_LANDING_CONFIG
+  });
+  const [isEditingHeader, setIsEditingHeader] = useState<boolean>(false);
+  const [isSavingHeader, setIsSavingHeader] = useState<boolean>(false);
+  const [headerSaveMessage, setHeaderSaveMessage] = useState<string>('');
+
+  const [topics, setTopics] = useState<MdcCoreTopicRecord[]>([]);
+  const [generatedDashboards, setGeneratedDashboards] = useState<GeneratedDashboardRecord[]>([]);
+  const [publishedSynergies, setPublishedSynergies] = useState<GeneratedSynergyDashboardRecord[]>([]);
+
+  useEffect(() => {
+    const syncAdmin = () => {
+      const p = getCurrentUserProfile();
+      const adminOk = Boolean(p.isAdmin && p.role === 'admin' && isAdminAuthenticated());
+      setIsAdmin(adminOk);
+      if (!adminOk) setIsEditingHeader(false);
+    };
+    const unsubA = onAdminAuthChange(syncAdmin);
+    const unsubP = onUserProfileChange(syncAdmin);
+    return () => {
+      unsubA();
+      unsubP();
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadHeader = async () => {
+      const cfg = await fetchAnalysisLandingConfigFromApi();
+      if (!active) return;
+      setHeaderConfig(cfg);
+      setHeaderDraft(cfg);
+    };
+    loadHeader();
+    const unsubHeader = onAnalysisLandingConfigUpdated((cfg) => {
+      if (!active) return;
+      if (cfg) {
+        setHeaderConfig(cfg);
+        setHeaderDraft(cfg);
+      } else {
+        loadHeader();
+      }
+    });
+    return () => {
+      active = false;
+      unsubHeader();
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadCardsData = async () => {
+      const [topicList, dashboards, synergies] = await Promise.all([
+        fetchMdcCoreTopicsFromApi(),
+        fetchGeneratedDashboardsFromApi(),
+        fetchGeneratedSynergyDashboardsFromApi({ publishedOnly: true })
+      ]);
+      if (!active) return;
+      setTopics(topicList);
+      setGeneratedDashboards(dashboards);
+      setPublishedSynergies(synergies.filter((s) => Boolean(s.dashboardSpec)));
+    };
+    loadCardsData();
+    const unsubTopics = onMdcCoreTopicsUpdated(loadCardsData);
+    const unsubDash = onGeneratedDashboardsUpdated(loadCardsData);
+    const unsubSyn = onGeneratedSynergyDashboardsUpdated(loadCardsData);
+    return () => {
+      active = false;
+      unsubTopics();
+      unsubDash();
+      unsubSyn();
+    };
+  }, []);
+
+  const cards = useMemo<LandingCardItem[]>(() => {
+    const topicById = new Map<string, MdcCoreTopicRecord>();
+    for (const t of topics) {
+      if (t?.id) topicById.set(t.id, t);
+    }
+
+    // 1. 4 core cards in exact mockup order: บ้าน -> วัด -> โรงเรียน -> ชุมชน
+    const systemIds = new Set<string>(DEFAULT_SYSTEM_CARD_PRESETS.map((p) => p.domainId));
+    const coreCards: LandingCardItem[] = DEFAULT_SYSTEM_CARD_PRESETS.map((preset) => {
+      const override = topicById.get(preset.domainId);
+      return {
+        id: preset.domainId,
+        pageId: preset.pageId,
+        cardTitle: override?.cardTitle || preset.cardTitle,
+        cardSubtitle: override?.cardSubtitle || preset.cardSubtitle,
+        buttonLabel: override?.title || preset.buttonLabel,
+        accentColor: preset.accentColor,
+        rimDark: preset.rimDark,
+        cardBg: preset.cardBg,
+        cardBorderOuter: preset.cardBorderOuter,
+        cardBorderInner: preset.cardBorderInner,
+        imageUrl: override?.imageUrl || preset.imageUrl,
+        iconName: override?.iconName,
+        tooltip: override?.description || preset.tooltip
+      };
+    });
+
+    // 2. Custom topics created in Dataset Hub that have either a generated Overview Dashboard or >=1 published Synergy Dashboard
+    const customDomainIds: string[] = [];
+    const customSeen = new Set<string>();
+    const dashboardById = new Map<string, GeneratedDashboardRecord>();
+    for (const d of generatedDashboards) {
+      if (d?.topicId && d.dashboardSpec && !d.isSystemTopic && !systemIds.has(d.topicId)) {
+        dashboardById.set(d.topicId, d);
+        if (!customSeen.has(d.topicId)) {
+          customSeen.add(d.topicId);
+          customDomainIds.push(d.topicId);
+        }
+      }
+    }
+
+    const synergyByDomain = new Map<string, GeneratedSynergyDashboardRecord>();
+    for (const s of publishedSynergies) {
+      if (s?.domainId && !systemIds.has(s.domainId)) {
+        if (!synergyByDomain.has(s.domainId)) synergyByDomain.set(s.domainId, s);
+        if (!customSeen.has(s.domainId)) {
+          customSeen.add(s.domainId);
+          customDomainIds.push(s.domainId);
+        }
+      }
+    }
+
+    // Sort custom topics by orderIndex if present in DB
+    customDomainIds.sort((a, b) => {
+      const oa = Number(topicById.get(a)?.orderIndex ?? 100);
+      const ob = Number(topicById.get(b)?.orderIndex ?? 100);
+      return oa - ob;
+    });
+
+    const customCards: LandingCardItem[] = customDomainIds.map((domainId) => {
+      const t = topicById.get(domainId);
+      const d = dashboardById.get(domainId);
+      const s = synergyByDomain.get(domainId);
+      const accent = t?.color || d?.topicColor || s?.accentColor || '#0284c7';
+      const theme = buildPastelCardTheme(accent);
+      const fullTitle = t?.title || d?.topicTitle || s?.domainTitle || domainId;
+      return {
+        id: domainId,
+        pageId: `custom-dashboard:${domainId}`,
+        cardTitle: t?.cardTitle || fullTitle,
+        cardSubtitle: t?.cardSubtitle || '(Synergy)',
+        buttonLabel: fullTitle,
+        ...theme,
+        imageUrl: t?.imageUrl || '',
+        iconName: t?.iconName || d?.topicIcon || 'FolderKanban',
+        tooltip: t?.description || `เปิดแดชบอร์ดข้อมูล "${fullTitle}"`
+      };
+    });
+
+    return [...coreCards, ...customCards];
+  }, [topics, generatedDashboards, publishedSynergies]);
+
+  const handleSaveHeader = async () => {
+    setIsSavingHeader(true);
+    setHeaderSaveMessage('');
+    try {
+      const res = await saveAnalysisLandingConfigToApi({
+        titlePrefix: headerDraft.titlePrefix.trim(),
+        titleHighlight: headerDraft.titleHighlight.trim(),
+        titleSuffix: headerDraft.titleSuffix.trim(),
+        subtitle: headerDraft.subtitle.trim()
+      });
+      if (!res.ok || !res.config) {
+        setHeaderSaveMessage(`❌ บันทึกไม่สำเร็จ: ${res.error || 'กรุณาลองใหม่อีกครั้ง'}`);
+        return;
+      }
+      setHeaderConfig(res.config);
+      setHeaderDraft(res.config);
+      setIsEditingHeader(false);
+    } finally {
+      setIsSavingHeader(false);
+    }
+  };
 
   return (
     <div className="mdc-baworn-analysis-wrapper">
-      {/* 1. แถบเมนูด้านบน (เมนูหลักส่วนวิเคราะห์ + หัวข้อที่ Generate Dashboard + เปลี่ยนภาษา, Export PDF, เข้าสู่ระบบ) */}
       <MdcTopSearchBar
         activePillar="moral-analysis"
         onNavigatePillar={onNavigatePage}
         onExportPdf={onExportPdf}
-        defaultTitle="พลังแห่ง ‘บวร’ สร้างชุมชนยั่งยืน"
-        defaultSubtitle="ศูนย์ข้อมูลสารสนเทศด้านคุณธรรม (Moral Data Center)"
+        defaultTitle={`${headerConfig.titlePrefix} ${headerConfig.titleHighlight} ${headerConfig.titleSuffix}`.trim()}
+        defaultSubtitle={headerConfig.subtitle}
       />
 
-      {/* 2. พื้นที่แสดงผลกราฟิก (ภาพ Background ตรงตามแบบที่ส่งให้ + ปุ่มและกล่องข้อความเป็น CSS) */}
       <div className="mdc-baworn-canvas-container">
-        <div className="mdc-baworn-stage">
-          {/* A. รูปภาพ Background 3 มิติ (ตรงตามแบบที่ผู้ใช้ส่งให้ทุกประการ) */}
-          <img
-            src="/theme/baworn_pure_art_background.png"
-            alt="พลังแห่ง ‘บวร’ สร้างชุมชนยั่งยืน"
-            className="mdc-baworn-bg-art"
-            draggable={false}
-          />
+        {/* Soft decorative ambient blobs matching the mockup sky-white feel */}
+        <div className="mdc-baworn-ambient-bg" aria-hidden="true" />
 
-          {/* B. โซนคลิกที่แท่น 3 มิติ สำหรับการคลิกอย่างเป็นธรรมชาติ พร้อม Pop-up Balloon */}
-          <div
-            className="mdc-baworn-podium-zone"
-            style={{ left: '42%', top: '18%', width: '16%', height: '32%' }}
-            onClick={() => onNavigatePage('policy-1-1')}
-            onMouseEnter={() => setHoveredPillar('wat')}
-            onMouseLeave={() => setHoveredPillar(null)}
-            title="วัดเผยแผ่ธรรมะนำพาสู่ดัชนีคุณธรรม"
-          />
-          <div
-            className="mdc-baworn-podium-zone"
-            style={{ left: '22%', top: '34%', width: '20%', height: '32%' }}
-            onClick={() => onNavigatePage('policy-1-2')}
-            onMouseEnter={() => setHoveredPillar('ban')}
-            onMouseLeave={() => setHoveredPillar(null)}
-            title="บ้านบ่มเพาะภูมิคุ้มกันทางใจสู่ทุนชีวิต"
-          />
-          <div
-            className="mdc-baworn-podium-zone"
-            style={{ left: '60%', top: '34%', width: '20%', height: '32%' }}
-            onClick={() => onNavigatePage('policy-moral-lecturers')}
-            onMouseEnter={() => setHoveredPillar('sch')}
-            onMouseLeave={() => setHoveredPillar(null)}
-            title="โรงเรียนเป็นจุดเริ่มต้นของการสร้างวิทยากรคุณธรรม"
-          />
-          <div
-            className="mdc-baworn-podium-zone"
-            style={{ left: '42%', top: '55%', width: '16%', height: '30%' }}
-            onClick={() => onNavigatePage('policy-moral-credit')}
-            onMouseEnter={() => setHoveredPillar('com')}
-            onMouseLeave={() => setHoveredPillar(null)}
-            title="ชุมชนส่งเสริมความดีเปลี่ยนเป็นคะแนนกับ Moral Credit"
-          />
+        <div className="mdc-baworn-content-inner">
+          {/* Header Zone */}
+          <header className="mdc-baworn-header-zone">
+            <h1 className="mdc-baworn-main-title">
+              {headerConfig.titlePrefix ? (
+                <span className="mdc-title-navy">{headerConfig.titlePrefix} </span>
+              ) : null}
+              {headerConfig.titleHighlight ? (
+                <span className="mdc-title-orange">{headerConfig.titleHighlight} </span>
+              ) : null}
+              {headerConfig.titleSuffix ? (
+                <span className="mdc-title-navy">{headerConfig.titleSuffix}</span>
+              ) : null}
+            </h1>
+            {headerConfig.subtitle ? (
+              <p className="mdc-baworn-sub-title">{headerConfig.subtitle}</p>
+            ) : null}
 
-          {/* C. ปุ่ม 3D CSS Buttons ทั้ง 4 หัวข้อ พร้อม Pop-up Balloons เมื่อ Hover */}
-          {/* ปุ่ม 1: ดัชนีคุณธรรม (สีเหลืองทอง 3D Pill) */}
-          <button
-            type="button"
-            className="mdc-css-pill-btn btn-wat"
-            onClick={() => onNavigatePage('policy-1-1')}
-            onMouseEnter={() => setHoveredPillar('wat')}
-            onMouseLeave={() => setHoveredPillar(null)}
-            title="วัดเผยแผ่ธรรมะนำพาสู่ดัชนีคุณธรรม"
-            aria-label="ไปยังหน้า ดัชนีคุณธรรม"
-          >
-            <span>ดัชนีคุณธรรม</span>
-            <div className={`mdc-popup-balloon balloon-wat ${hoveredPillar === 'wat' ? 'is-visible' : ''}`}>
-              วัดเผยแผ่ธรรมะนำพาสู่ดัชนีคุณธรรม
-            </div>
-          </button>
+            {/* Admin-only Edit Zone trigger & inline editor */}
+            {isAdmin && (
+              <div className="mdc-header-edit-controls">
+                {!isEditingHeader ? (
+                  <button
+                    type="button"
+                    className="mdc-header-edit-btn"
+                    onClick={() => {
+                      setHeaderDraft(headerConfig);
+                      setHeaderSaveMessage('');
+                      setIsEditingHeader(true);
+                    }}
+                  >
+                    <Pencil size={13} />
+                    <span>แก้ไขข้อความหัวข้อ</span>
+                  </button>
+                ) : (
+                  <div className="mdc-header-edit-panel">
+                    <div className="mdc-header-edit-panel-head">
+                      <span>✏️ แก้ไขข้อความหัวข้อด้านบน (บันทึกลงฐานข้อมูล PostgreSQL DB-MDC)</span>
+                      <button
+                        type="button"
+                        className="mdc-header-edit-close"
+                        onClick={() => setIsEditingHeader(false)}
+                        aria-label="ปิดหน้าต่างแก้ไข"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                    <div className="mdc-header-edit-grid">
+                      <label>
+                        <span>คำนำหน้า</span>
+                        <input
+                          type="text"
+                          value={headerDraft.titlePrefix}
+                          onChange={(e) => setHeaderDraft((p) => ({ ...p, titlePrefix: e.target.value }))}
+                          maxLength={120}
+                          placeholder="พลังแห่ง"
+                        />
+                      </label>
+                      <label>
+                        <span style={{ color: '#c2410c' }}>คำเน้นสีส้ม</span>
+                        <input
+                          type="text"
+                          value={headerDraft.titleHighlight}
+                          onChange={(e) => setHeaderDraft((p) => ({ ...p, titleHighlight: e.target.value }))}
+                          maxLength={80}
+                          placeholder="‘บวร’"
+                        />
+                      </label>
+                      <label>
+                        <span>คำต่อท้าย</span>
+                        <input
+                          type="text"
+                          value={headerDraft.titleSuffix}
+                          onChange={(e) => setHeaderDraft((p) => ({ ...p, titleSuffix: e.target.value }))}
+                          maxLength={120}
+                          placeholder="สร้างชุมชนยั่งยืน"
+                        />
+                      </label>
+                      <label>
+                        <span>คำบรรยายรอง</span>
+                        <input
+                          type="text"
+                          value={headerDraft.subtitle}
+                          onChange={(e) => setHeaderDraft((p) => ({ ...p, subtitle: e.target.value }))}
+                          maxLength={200}
+                          placeholder="เมนูหลักระบบข้อมูลชุมชนยั่งยืน"
+                        />
+                      </label>
+                    </div>
+                    {headerSaveMessage && (
+                      <div className="mdc-header-edit-msg">{headerSaveMessage}</div>
+                    )}
+                    <div className="mdc-header-edit-actions">
+                      <button
+                        type="button"
+                        className="mdc-header-reset-btn"
+                        onClick={() => setHeaderDraft({ ...DEFAULT_ANALYSIS_LANDING_CONFIG })}
+                      >
+                        <RotateCcw size={13} />
+                        <span>คืนค่าเริ่มต้น</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="mdc-header-cancel-btn"
+                        onClick={() => setIsEditingHeader(false)}
+                      >
+                        ยกเลิก
+                      </button>
+                      <button
+                        type="button"
+                        className="mdc-header-save-btn"
+                        disabled={isSavingHeader}
+                        onClick={handleSaveHeader}
+                      >
+                        <Check size={14} />
+                        <span>{isSavingHeader ? 'กำลังบันทึก...' : 'บันทึก'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </header>
 
-          {/* ปุ่ม 2: ทุนชีวิต (สีส้มปะการัง 3D Pill) */}
-          <button
-            type="button"
-            className="mdc-css-pill-btn btn-ban"
-            onClick={() => onNavigatePage('policy-1-2')}
-            onMouseEnter={() => setHoveredPillar('ban')}
-            onMouseLeave={() => setHoveredPillar(null)}
-            title="บ้านบ่มเพาะภูมิคุ้มกันทางใจสู่ทุนชีวิต"
-            aria-label="ไปยังหน้า ทุนชีวิต"
-          >
-            <span>ทุนชีวิต</span>
-            <div className={`mdc-popup-balloon balloon-ban ${hoveredPillar === 'ban' ? 'is-visible' : ''}`}>
-              บ้านบ่มเพาะภูมิคุ้มกันทางใจสู่ทุนชีวิต
-            </div>
-          </button>
+          {/* Centered 5-per-row Wrapping Grid of 3D Pastel Cards */}
+          <div className="mdc-baworn-cards-grid">
+            {cards.map((card) => (
+              <div
+                key={card.id}
+                className="mdc-baworn-card-slot"
+                onClick={() => onNavigatePage(card.pageId)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onNavigatePage(card.pageId);
+                  }
+                }}
+                title={card.tooltip}
+              >
+                {/* Overhanging 3D Pedestal Illustration */}
+                <div className="mdc-baworn-card-artwork">
+                  <TopicPedestalArtwork
+                    imageUrl={card.imageUrl}
+                    iconName={card.iconName}
+                    color={card.accentColor}
+                    alt={card.cardTitle}
+                    size="card"
+                  />
+                </div>
 
-          {/* ปุ่ม 3: วิทยากรคุณธรรม (สีฟ้า 3D Pill) */}
-          <button
-            type="button"
-            className="mdc-css-pill-btn btn-sch"
-            onClick={() => onNavigatePage('policy-moral-lecturers')}
-            onMouseEnter={() => setHoveredPillar('sch')}
-            onMouseLeave={() => setHoveredPillar(null)}
-            title="โรงเรียนเป็นจุดเริ่มต้นของการสร้างวิทยากรคุณธรรม"
-            aria-label="ไปยังหน้า วิทยากรคุณธรรม"
-          >
-            <span>วิทยากรคุณธรรม</span>
-            <div className={`mdc-popup-balloon balloon-sch ${hoveredPillar === 'sch' ? 'is-visible' : ''}`}>
-              โรงเรียนเป็นจุดเริ่มต้นของการสร้างวิทยากรคุณธรรม
-            </div>
-          </button>
-
-          {/* ปุ่ม 4: Moral Credit (สีเขียวมรกต 3D Pill) */}
-          <button
-            type="button"
-            className="mdc-css-pill-btn btn-com"
-            onClick={() => onNavigatePage('policy-moral-credit')}
-            onMouseEnter={() => setHoveredPillar('com')}
-            onMouseLeave={() => setHoveredPillar(null)}
-            title="ชุมชนส่งเสริมความดีเปลี่ยนเป็นคะแนนกับ Moral Credit"
-            aria-label="ไปยังหน้า Moral Credit"
-          >
-            <span>Moral Credit</span>
-            <div className={`mdc-popup-balloon balloon-com ${hoveredPillar === 'com' ? 'is-visible' : ''}`}>
-              ชุมชนส่งเสริมความดีเปลี่ยนเป็นคะแนนกับ Moral Credit
-            </div>
-          </button>
-
-          {/* D. กล่องข้อความ ที่มาแนวคิดและการเชื่อมโยง 4 เสาหลัก (Pure CSS Frosted Glass Card) */}
-          <div className="mdc-concept-card">
-            <div className="mdc-concept-header">ที่มาแนวคิดและการเชื่อมโยง 4 เสาหลักคุณธรรม:</div>
-            <p className="mdc-concept-body">
-              แนวคิด ‘บวร’ (บ้าน วัด โรงเรียน) คือรากฐานสำคัญในการขับเคลื่อนสังคมคุณธรรม โดย{' '}
-              <strong className="hl-ban">บ้าน</strong> บ่มเพาะภูมิคุ้มกันทางใจสู่{' '}
-              <strong className="hl-ban">ทุนชีวิต</strong> ระดับบุคคล,{' '}
-              <strong className="hl-wat">วัด</strong> เป็นศูนย์รวมจิตใจกำกับพฤติกรรมผ่านเกณฑ์{' '}
-              <strong className="hl-wat">ดัชนีคุณธรรม 5 มิติ</strong>,{' '}
-              <strong className="hl-sch">โรงเรียน</strong> พัฒนาปัญญาและถ่ายทอดกระบวนการเรียนรู้ผ่าน{' '}
-              <strong className="hl-sch">วิทยากรคุณธรรม</strong>, แล้วหลอมรวมสู่{' '}
-              <strong className="hl-com">ชุมชน</strong> เพื่อแปลงความดีเป็นแต้มต่อทางสังคมและเศรษฐกิจในระบบ{' '}
-              <strong className="hl-com">Moral Credit</strong> ที่สร้างคุณค่าอย่างยั่งยืน.
-            </p>
+                {/* Pastel Double-Border Rounded Card Body */}
+                <div
+                  className="mdc-baworn-card-body"
+                  style={{
+                    background: card.cardBg,
+                    borderColor: card.cardBorderOuter
+                  }}
+                >
+                  <div
+                    className="mdc-baworn-card-inner"
+                    style={{
+                      borderColor: card.cardBorderInner
+                    }}
+                  >
+                    <div className="mdc-baworn-card-title" style={{ color: card.accentColor }}>
+                      {card.cardTitle}
+                    </div>
+                    {card.cardSubtitle ? (
+                      <div className="mdc-baworn-card-subtitle">{card.cardSubtitle}</div>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="mdc-baworn-card-pill"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNavigatePage(card.pageId);
+                      }}
+                      style={{
+                        background: `linear-gradient(180deg, ${card.accentColor} 0%, ${card.rimDark} 100%)`,
+                        boxShadow: `0 5px 0 ${card.rimDark}, 0 9px 18px rgba(15, 23, 42, 0.18), inset 0 2px 3px rgba(255, 255, 255, 0.42)`
+                      }}
+                      title={card.tooltip}
+                    >
+                      <span>{card.buttonLabel}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>

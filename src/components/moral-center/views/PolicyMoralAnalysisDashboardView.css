@@ -1,10 +1,9 @@
 /* ==========================================================================
    PolicyMoralAnalysisDashboardView.css
    หน้าวิเคราะห์: พลังแห่ง ‘บวร’ สร้างชุมชนยั่งยืน
-   - Background รูปภาพบริสุทธิ์: ลบรูปปุ่ม, คำพูดด้านบน, และกรอบสี่เหลี่ยมด้านล่างออกแล้ว
-   - Text และ CSS ทั้งหมดคงไว้สมบูรณ์
-   - เมื่อ mouse over ปุ่ม: เปลี่ยนสีเล็กน้อย และปุ่มไม่ขยับไปไหน (No movement/shift)
-   - โครงสร้างและตำแหน่งถอดแบบจากภาพตัวอย่างทุกประการ
+   - Layout แบบ Grid Center แถวละ 5 เมนู (responsive: 5 -> 3 -> 2 -> 1)
+   - การ์ดขอบพาสเทล 2 ชั้น + แท่น 3 มิติยื่นพ้นขอบบน + ปุ่มแคปซูล 3D เงาวาว
+   - พื้นหลังไล่โทนขาว-ฟ้าอ่อนสะอาดตา ไม่มีกล่องข้อความด้านล่าง
    ========================================================================== */
 
 .mdc-baworn-analysis-wrapper {
@@ -13,380 +12,435 @@
   width: 100%;
   height: 100%;
   min-height: 100%;
-  background: #ffffff;
+  background: #f8fbff;
   font-family: 'Kanit', sans-serif;
   color: #1e293b;
   box-sizing: border-box;
   overflow: hidden;
 }
 
-/* Main Visual Canvas Area */
 .mdc-baworn-canvas-container {
+  position: relative;
   flex: 1;
   width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: radial-gradient(circle at 50% 30%, #e0f2fe 0%, #dbeafe 45%, #eff6ff 100%);
-  position: relative;
-  overflow: hidden;
-  box-sizing: border-box;
-  padding: 0;
-  margin: 0;
-}
-
-/* Responsive Graphic Stage (Aspect ratio 963 / 536 ~ 1.7966) */
-.mdc-baworn-stage {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  max-width: 100%;
-  max-height: 100%;
-  aspect-ratio: 963 / 536;
-  margin: auto;
-  overflow: hidden;
-  user-select: none;
-}
-
-/* Pure 3D Art Background Image (No buttons, no title text, no bottom box frame) */
-.mdc-baworn-bg-art {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: fill;
-  display: block;
-  user-select: none;
-  pointer-events: none;
-}
-
-/* ==========================================================================
-   1. CSS Header Title: พลังแห่ง ‘บวร’ สร้างชุมชนยั่งยืน
-   ========================================================================== */
-.mdc-baworn-title-wrap {
-  position: absolute;
-  top: 3.8%;
-  left: 50%;
-  transform: translateX(-50%);
-  text-align: center;
-  z-index: 10;
-  user-select: none;
-  pointer-events: none;
-  width: 90%;
-  max-width: 680px;
-}
-
-.mdc-baworn-main-title {
-  font-size: clamp(20px, 3.4vw, 36px);
-  font-weight: 900;
-  color: #334155;
-  margin: 0 0 2px 0;
-  line-height: 1.15;
-  letter-spacing: -0.5px;
-  text-shadow: 0 1px 0 #cbd5e1, 0 2px 0 #94a3b8, 0 4px 8px rgba(15, 23, 42, 0.22);
-}
-
-.mdc-baworn-title-highlight {
-  display: inline-block;
-  background: linear-gradient(180deg, #ff7a18 0%, #ea580c 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 2px 4px rgba(234, 88, 12, 0.45));
-}
-
-.mdc-baworn-sub-title {
-  font-size: clamp(15px, 2.4vw, 26px);
-  font-weight: 800;
-  color: #334155;
-  margin: 0;
-  line-height: 1.2;
-  letter-spacing: -0.3px;
-  text-shadow: 0 1px 0 #cbd5e1, 0 2px 0 #94a3b8, 0 3px 6px rgba(15, 23, 42, 0.2);
-}
-
-/* ==========================================================================
-   2. CSS Labels on the 4 Podiums (วัด, บ้าน, โรงเรียน, ชุมชน)
-   ========================================================================== */
-.mdc-podium-label {
-  position: absolute;
-  transform: translateX(-50%);
-  text-align: center;
-  z-index: 10;
-  user-select: none;
-  pointer-events: none;
+  overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
-  line-height: 1.12;
+  justify-content: flex-start;
+  padding: 28px 24px 48px;
+  box-sizing: border-box;
+  background:
+    radial-gradient(circle at 14% 18%, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0) 48%),
+    radial-gradient(circle at 88% 82%, rgba(219, 234, 254, 0.72) 0%, rgba(219, 234, 254, 0) 54%),
+    linear-gradient(135deg, #f8fbff 0%, #eef5fc 55%, #e5effa 100%);
 }
 
-.mdc-podium-label .label-main {
-  font-size: clamp(13px, 1.8vw, 19px);
-  font-weight: 900;
-  color: #1e293b;
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.95);
+.mdc-baworn-ambient-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 520px 260px at 50% 0%, rgba(255, 255, 255, 0.92), transparent 72%),
+    radial-gradient(ellipse 420px 220px at 8% 88%, rgba(255, 241, 224, 0.35), transparent 70%);
+  z-index: 0;
 }
 
-.mdc-podium-label .label-sub {
-  font-size: clamp(10px, 1.25vw, 13.5px);
-  font-weight: 700;
-  color: #475569;
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.95);
-}
-
-/* Individual Podium Label Positions Matching Mockup */
-.mdc-podium-label.wat {
-  top: 36.2%;
-  left: 50.0%;
-}
-
-.mdc-podium-label.ban {
-  top: 50.8%;
-  left: 31.3%;
-}
-
-.mdc-podium-label.sch {
-  top: 51.0%;
-  left: 70.0%;
-}
-
-.mdc-podium-label.com {
-  top: 69.0%;
-  left: 49.8%;
+.mdc-baworn-content-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1280px;
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
 }
 
 /* ==========================================================================
-   3. CSS 3D Pill Buttons (ดัชนีคุณธรรม, ทุนชีวิต, วิทยากรคุณธรรม, Moral Credit)
-   - ไม่ขยับไปไหนเมื่อ mouse over (No shift / No translation)
-   - เปลี่ยนสีเล็กน้อยเมื่อ hover (Slight color change on hover)
+   Header Zone
    ========================================================================== */
-.mdc-css-pill-btn {
-  position: absolute;
-  transform: translateX(-50%) !important;
+.mdc-baworn-header-zone {
+  width: 100%;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.mdc-baworn-main-title {
+  margin: 0;
+  font-size: clamp(28px, 3.6vw, 48px);
+  font-weight: 900;
+  line-height: 1.18;
+  letter-spacing: -0.4px;
+  -webkit-text-stroke: 2px rgba(255, 255, 255, 0.92);
+  paint-order: stroke fill;
+  filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.14));
+}
+
+.mdc-title-navy {
+  color: #163b72;
+}
+
+.mdc-title-orange {
+  background: linear-gradient(180deg, #ff922e 0%, #ea580c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.mdc-baworn-sub-title {
+  margin: 2px 0 0;
+  font-size: clamp(16px, 1.8vw, 23px);
+  font-weight: 700;
+  color: #3f5574;
+  letter-spacing: -0.15px;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Admin-only Edit Zone */
+.mdc-header-edit-controls {
+  margin-top: 8px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mdc-header-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: rgba(255, 255, 255, 0.86);
+  color: #334155;
+  font-family: 'Kanit', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.mdc-header-edit-btn:hover {
+  background: #ffffff;
+  border-color: #0284c7;
+  color: #0369a1;
+}
+
+.mdc-header-edit-panel {
+  width: 100%;
+  max-width: 860px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border: 1.5px solid #0284c7;
+  border-radius: 16px;
+  padding: 14px 18px;
+  box-shadow: 0 12px 28px rgba(2, 132, 199, 0.14);
+  text-align: left;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mdc-header-edit-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.mdc-header-edit-close {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+  border-radius: 7px;
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 9999px;
-  border: none;
   cursor: pointer;
-  z-index: 15;
-  font-family: 'Kanit', sans-serif;
-  font-size: clamp(15px, 1.75vw, 19.5px);
+}
+
+.mdc-header-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.mdc-header-edit-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
   font-weight: 800;
-  color: #ffffff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  letter-spacing: -0.2px;
-  transition: background 0.18s ease, filter 0.18s ease, box-shadow 0.18s ease;
-  box-sizing: border-box;
-  padding: 0 12px;
-  white-space: nowrap;
+  color: #334155;
 }
 
-/* ป้องกันการขยับเด็ดขาดเมื่อเมาส์โอเวอร์หรือคลิก */
-.mdc-css-pill-btn:hover,
-.mdc-css-pill-btn:active,
-.mdc-css-pill-btn:focus {
-  transform: translateX(-50%) !important;
-}
-
-/* Button 1: ดัชนีคุณธรรม (Yellow / Amber) - เคลื่อนลงล่าง 20px, ซ้าย 20px */
-.mdc-css-pill-btn.btn-wat {
-  top: calc(42.8% + 20px);
-  left: calc(50.0% - 20px);
-  width: 15.6%;
-  min-width: 143px;
-  max-width: 188px;
-  height: 7.5%;
-  min-height: 36px;
-  max-height: 47px;
-  background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
-  box-shadow: 0 4px 0 #b45309, 0 8px 18px rgba(217, 119, 6, 0.45);
-}
-
-.mdc-css-pill-btn.btn-wat:hover {
-  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
-  filter: brightness(1.1);
-  box-shadow: 0 4px 0 #b45309, 0 8px 20px rgba(245, 158, 11, 0.55);
-}
-
-/* Button 2: ทุนชีวิต (Orange / Coral) - เคลื่อนลงล่าง 20px, ซ้าย 50px */
-.mdc-css-pill-btn.btn-ban {
-  top: calc(57.6% + 20px);
-  left: calc(31.3% - 50px);
-  width: 15.6%;
-  min-width: 143px;
-  max-width: 188px;
-  height: 7.5%;
-  min-height: 36px;
-  max-height: 47px;
-  background: linear-gradient(180deg, #f97316 0%, #ea580c 100%);
-  box-shadow: 0 4px 0 #c2410c, 0 8px 18px rgba(234, 88, 12, 0.45);
-}
-
-.mdc-css-pill-btn.btn-ban:hover {
-  background: linear-gradient(180deg, #fb923c 0%, #f97316 100%);
-  filter: brightness(1.1);
-  box-shadow: 0 4px 0 #c2410c, 0 8px 20px rgba(234, 88, 12, 0.55);
-}
-
-/* Button 3: วิทยากรคุณธรรม (Sky Blue) - เคลื่อนลงล่าง 20px */
-.mdc-css-pill-btn.btn-sch {
-  top: calc(58.1% + 20px);
-  left: 70.0%;
-  width: 17.5%;
-  min-width: 161px;
-  max-width: 210px;
-  height: 7.5%;
-  min-height: 36px;
-  max-height: 47px;
-  background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
-  box-shadow: 0 4px 0 #075985, 0 8px 18px rgba(3, 105, 161, 0.45);
-}
-
-.mdc-css-pill-btn.btn-sch:hover {
-  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
-  filter: brightness(1.1);
-  box-shadow: 0 4px 0 #075985, 0 8px 20px rgba(2, 132, 199, 0.55);
-}
-
-/* Button 4: Moral Credit (Green / Emerald) - ปรับขึ้นมา 50px (จาก +90px เหลือ +40px), ไปทางซ้าย 20px */
-.mdc-css-pill-btn.btn-com {
-  top: calc(74.0% + 40px);
-  left: calc(49.8% - 20px);
-  width: 15.6%;
-  min-width: 143px;
-  max-width: 188px;
-  height: 7.5%;
-  min-height: 36px;
-  max-height: 47px;
-  background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
-  box-shadow: 0 4px 0 #166534, 0 8px 18px rgba(21, 128, 61, 0.45);
-}
-
-.mdc-css-pill-btn.btn-com:hover {
-  background: linear-gradient(180deg, #22c55e 0%, #16a34a 100%);
-  filter: brightness(1.1);
-  box-shadow: 0 4px 0 #166534, 0 8px 20px rgba(22, 163, 74, 0.55);
-}
-
-/* Podium Click Zones for broader intuitive touch */
-.mdc-baworn-podium-zone {
-  position: absolute;
-  cursor: pointer;
-  z-index: 5;
-  border-radius: 50%;
-  background: transparent;
-}
-
-/* ==========================================================================
-   4. CSS Glassmorphic Card: ที่มาแนวคิด (ขอบและพื้นหลังเป็น CSS บริสุทธิ์)
-   ========================================================================== */
-.mdc-concept-card {
-  position: absolute;
-  bottom: 0.4%;
-  left: 50.0%;
-  transform: translateX(-50%);
-  width: 95.5%;
-  max-width: 1280px;
-  background: rgba(224, 242, 254, 0.70);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1.5px solid rgba(255, 255, 255, 0.90);
-  border-radius: 14px;
-  padding: 6px 20px 6px 20px;
-  box-shadow: 0 6px 22px rgba(37, 99, 235, 0.12), 0 2px 6px rgba(0, 0, 0, 0.04);
-  z-index: 10;
-  box-sizing: border-box;
-}
-
-.mdc-concept-header {
-  font-size: clamp(14px, 1.4vw, 16.5px);
-  font-weight: 900;
+.mdc-header-edit-grid input {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  font-family: 'Kanit', sans-serif;
+  font-size: 13px;
   color: #0f172a;
-  margin-bottom: 2px;
-  line-height: 1.2;
-  letter-spacing: -0.2px;
+  background: #ffffff;
+  box-sizing: border-box;
 }
 
-.mdc-concept-body {
-  font-size: clamp(12.5px, 1.2vw, 14.5px);
-  color: #1e293b;
-  line-height: 1.35;
-  margin: 0;
-  text-align: justify;
+.mdc-header-edit-msg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #dc2626;
 }
 
-/* Color highlights for the 4 pillars in the concept card */
-.mdc-concept-body strong.hl-ban {
-  color: #c2410c;
+.mdc-header-edit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mdc-header-reset-btn,
+.mdc-header-cancel-btn,
+.mdc-header-save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 13px;
+  border-radius: 9px;
+  font-family: 'Kanit', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mdc-header-reset-btn,
+.mdc-header-cancel-btn {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+}
+
+.mdc-header-save-btn {
+  border: none;
+  background: linear-gradient(135deg, #0284c7, #0369a1);
+  color: #ffffff;
   font-weight: 800;
-}
-
-.mdc-concept-body strong.hl-wat {
-  color: #b45309;
-  font-weight: 800;
-}
-
-.mdc-concept-body strong.hl-sch {
-  color: #0369a1;
-  font-weight: 800;
-}
-
-.mdc-concept-body strong.hl-com {
-  color: #15803d;
-  font-weight: 800;
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.28);
 }
 
 /* ==========================================================================
-   5. Pop-up Speech Balloons on Hover (Comic Capsule Style Matching Reference)
+   Centered 5-per-row Wrapping Flex Grid (4 items centered on row 1, or 5 + wrap)
    ========================================================================== */
-.mdc-popup-balloon {
-  position: absolute;
-  bottom: calc(100% + 18px);
-  left: 50%;
-  transform: translateX(-50%) translateY(6px) scale(0.96);
-  opacity: 0;
-  visibility: hidden;
+.mdc-baworn-cards-grid {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: stretch;
+  gap: 26px 22px;
+  padding-top: 8px;
+  box-sizing: border-box;
+}
+
+/* Desktop: exactly 5 cards per row max */
+.mdc-baworn-card-slot {
+  flex: 0 0 calc((100% - 88px) / 5);
+  max-width: 240px;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mdc-baworn-card-slot:hover {
+  transform: translateY(-4px);
+}
+
+.mdc-baworn-card-slot:focus-visible .mdc-baworn-card-body {
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.35), 0 18px 34px rgba(15, 23, 42, 0.12);
+}
+
+/* Overhanging 3D Pedestal Artwork sitting above and overlapping card top edge */
+.mdc-baworn-card-artwork {
+  width: 100%;
+  max-width: 224px;
+  height: 158px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  position: relative;
+  z-index: 3;
+  margin-bottom: -44px;
   pointer-events: none;
-  z-index: 40;
-  white-space: nowrap;
-  font-family: 'Kanit', sans-serif;
-  font-size: clamp(15px, 1.6vw, 17px);
-  font-weight: 800;
-  color: #354284;
-  background: #ffffff;
-  padding: 11px 26px;
-  border-radius: 9999px;
-  border: none;
-  box-shadow: none;
-  filter: drop-shadow(0 12px 24px rgba(15, 23, 42, 0.16)) drop-shadow(0 3px 6px rgba(15, 23, 42, 0.08));
+}
+
+/* Outer Rounded Pastel Frame */
+.mdc-baworn-card-body {
+  width: 100%;
+  flex: 1;
+  border-radius: 26px;
+  border: 2.5px solid #e2e8f0;
+  padding: 5px;
+  box-sizing: border-box;
+  box-shadow:
+    0 16px 32px rgba(15, 23, 42, 0.08),
+    0 4px 10px rgba(15, 23, 42, 0.05),
+    inset 0 2px 4px rgba(255, 255, 255, 0.85);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 1;
+}
+
+/* Inner Double-Border Frame */
+.mdc-baworn-card-inner {
+  flex: 1;
+  width: 100%;
+  border-radius: 20px;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  padding: 56px 14px 20px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
-  letter-spacing: -0.2px;
+  gap: 3px;
+}
+
+.mdc-baworn-card-title {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.18;
+  letter-spacing: -0.3px;
+  word-break: break-word;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.mdc-baworn-card-subtitle {
+  font-size: 16px;
+  font-weight: 700;
+  color: #3f4d63;
   line-height: 1.25;
-  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-              visibility 0.22s ease;
+  margin-bottom: 12px;
+  word-break: break-word;
 }
 
-/* Downward Speech Tail (Angled left edge, steep right edge matching reference image) */
-.mdc-popup-balloon::after {
-  content: "";
+/* 3D Glossy Pill Button */
+.mdc-baworn-card-pill {
+  margin-top: auto;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 14px;
+  border: none;
+  border-radius: 9999px;
+  color: #ffffff;
+  font-family: 'Kanit', sans-serif;
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.15px;
+  line-height: 1.2;
+  cursor: pointer;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  transition: filter 0.16s ease, box-shadow 0.16s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.mdc-baworn-card-pill::before {
+  content: '';
   position: absolute;
-  top: calc(100% - 1px);
-  left: 50%;
-  transform: translateX(-35%);
-  width: 24px;
-  height: 15px;
-  background: #ffffff;
-  clip-path: polygon(0 0, 100% 0, 78% 100%, 64% 100%);
+  top: 2px;
+  left: 10%;
+  right: 10%;
+  height: 42%;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.04) 100%);
+  pointer-events: none;
 }
 
-/* Trigger balloon visibility on button hover or when active via state */
-.mdc-css-pill-btn:hover .mdc-popup-balloon,
-.mdc-popup-balloon.is-visible {
-  opacity: 1 !important;
-  visibility: visible !important;
-  transform: translateX(-50%) translateY(0) scale(1) !important;
+.mdc-baworn-card-pill > span {
+  position: relative;
+  z-index: 1;
+}
+
+.mdc-baworn-card-pill:hover {
+  filter: brightness(1.07);
+}
+
+/* ==========================================================================
+   Responsive Breakpoints: 5/row -> 3/row -> 2/row -> 1/row
+   ========================================================================== */
+@media (max-width: 1180px) {
+  .mdc-baworn-card-slot {
+    flex: 0 0 calc((100% - 44px) / 3);
+    max-width: 260px;
+  }
+}
+
+@media (max-width: 760px) {
+  .mdc-baworn-canvas-container {
+    padding: 20px 14px 36px;
+  }
+
+  .mdc-baworn-card-slot {
+    flex: 0 0 calc((100% - 18px) / 2);
+    min-width: 155px;
+    max-width: 260px;
+  }
+
+  .mdc-baworn-cards-grid {
+    gap: 20px 16px;
+  }
+
+  .mdc-baworn-card-artwork {
+    height: 132px;
+    margin-bottom: -36px;
+  }
+
+  .mdc-baworn-card-inner {
+    padding: 46px 10px 16px;
+  }
+
+  .mdc-baworn-card-title {
+    font-size: 22px;
+  }
+
+  .mdc-baworn-card-subtitle {
+    font-size: 14px;
+  }
+
+  .mdc-baworn-card-pill {
+    font-size: 14px;
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 440px) {
+  .mdc-baworn-card-slot {
+    flex: 0 0 100%;
+    max-width: 290px;
+  }
 }

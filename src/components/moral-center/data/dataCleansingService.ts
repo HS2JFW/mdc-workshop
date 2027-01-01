@@ -737,11 +737,27 @@ export interface MdcCoreTopicRecord {
   color: string;
   orderIndex?: number;
   isSystem?: boolean;
+  imageUrl?: string;
+  cardTitle?: string;
+  cardSubtitle?: string;
   createdAt?: string;
   updatedAt?: string;
 }
 
 const LOCAL_MDC_TOPICS_FALLBACK_KEY = 'mdc_custom_core_topics_v1';
+const MDC_CORE_TOPICS_UPDATED_EVENT = 'mdc_core_topics_updated';
+
+export function notifyMdcCoreTopicsUpdated() {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(MDC_CORE_TOPICS_UPDATED_EVENT));
+}
+
+export function onMdcCoreTopicsUpdated(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = () => listener();
+  window.addEventListener(MDC_CORE_TOPICS_UPDATED_EVENT, handler);
+  return () => window.removeEventListener(MDC_CORE_TOPICS_UPDATED_EVENT, handler);
+}
 
 function loadLocalFallbackTopics(): MdcCoreTopicRecord[] {
   if (typeof window === 'undefined') return [];
@@ -796,10 +812,14 @@ export async function saveMdcCoreTopicToApi(
         iconName: topic.iconName || 'FolderKanban',
         color: topic.color || '#0284c7',
         orderIndex: topic.orderIndex ?? 100,
-        isSystem: false
+        isSystem: false,
+        imageUrl: topic.imageUrl || '',
+        cardTitle: topic.cardTitle || '',
+        cardSubtitle: topic.cardSubtitle || ''
       };
       const local = loadLocalFallbackTopics().filter((t) => t.id !== saved.id);
       saveLocalFallbackTopics([...local, saved]);
+      notifyMdcCoreTopicsUpdated();
       return { ok: true, topic: saved };
     }
     return { ok: false, error: data.error || `HTTP ${res.status}` };
@@ -822,11 +842,125 @@ export async function deleteMdcCoreTopicFromApi(
     if (res.ok && data.ok) {
       const local = loadLocalFallbackTopics().filter((t) => t.id !== id);
       saveLocalFallbackTopics(local);
+      notifyMdcCoreTopicsUpdated();
       return { ok: true };
     }
     return { ok: false, error: data.error || `HTTP ${res.status}` };
   } catch (err: any) {
     console.warn('deleteMdcCoreTopicFromApi fallback:', err);
+    return { ok: false, error: err?.message || 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้' };
+  }
+}
+
+// ============================================================================
+// ANALYSIS LANDING HEADER CONFIG (PostgreSQL DB-MDC via /api/pilot-*/analysis-landing-config)
+// ============================================================================
+
+export interface AnalysisLandingConfig {
+  titlePrefix: string;
+  titleHighlight: string;
+  titleSuffix: string;
+  subtitle: string;
+  updatedAt?: string | null;
+}
+
+export const DEFAULT_ANALYSIS_LANDING_CONFIG: AnalysisLandingConfig = {
+  titlePrefix: 'พลังแห่ง',
+  titleHighlight: '‘บวร’',
+  titleSuffix: 'สร้างชุมชนยั่งยืน',
+  subtitle: 'เมนูหลักระบบข้อมูลชุมชนยั่งยืน',
+  updatedAt: null
+};
+
+const LOCAL_ANALYSIS_LANDING_CONFIG_KEY = 'mdc_analysis_landing_config_v1';
+const ANALYSIS_LANDING_CONFIG_EVENT = 'mdc_analysis_landing_config_changed';
+
+export function notifyAnalysisLandingConfigUpdated(config?: AnalysisLandingConfig) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(ANALYSIS_LANDING_CONFIG_EVENT, { detail: config }));
+}
+
+export function onAnalysisLandingConfigUpdated(
+  listener: (config?: AnalysisLandingConfig) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (e: Event) => listener((e as CustomEvent<AnalysisLandingConfig>).detail);
+  window.addEventListener(ANALYSIS_LANDING_CONFIG_EVENT, handler);
+  return () => window.removeEventListener(ANALYSIS_LANDING_CONFIG_EVENT, handler);
+}
+
+function loadLocalAnalysisLandingConfig(): AnalysisLandingConfig {
+  if (typeof window === 'undefined') return { ...DEFAULT_ANALYSIS_LANDING_CONFIG };
+  try {
+    const raw = window.localStorage.getItem(LOCAL_ANALYSIS_LANDING_CONFIG_KEY);
+    if (!raw) return { ...DEFAULT_ANALYSIS_LANDING_CONFIG };
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      return {
+        titlePrefix: typeof parsed.titlePrefix === 'string' ? parsed.titlePrefix : DEFAULT_ANALYSIS_LANDING_CONFIG.titlePrefix,
+        titleHighlight: typeof parsed.titleHighlight === 'string' ? parsed.titleHighlight : DEFAULT_ANALYSIS_LANDING_CONFIG.titleHighlight,
+        titleSuffix: typeof parsed.titleSuffix === 'string' ? parsed.titleSuffix : DEFAULT_ANALYSIS_LANDING_CONFIG.titleSuffix,
+        subtitle: typeof parsed.subtitle === 'string' ? parsed.subtitle : DEFAULT_ANALYSIS_LANDING_CONFIG.subtitle,
+        updatedAt: parsed.updatedAt || null
+      };
+    }
+  } catch {}
+  return { ...DEFAULT_ANALYSIS_LANDING_CONFIG };
+}
+
+function saveLocalAnalysisLandingConfig(config: AnalysisLandingConfig) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LOCAL_ANALYSIS_LANDING_CONFIG_KEY, JSON.stringify(config));
+  } catch {}
+}
+
+export async function fetchAnalysisLandingConfigFromApi(): Promise<AnalysisLandingConfig> {
+  try {
+    const res = await fetch('/api/pilot-sqlite/analysis-landing-config', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.config && typeof data.config === 'object') {
+        const cfg: AnalysisLandingConfig = {
+          titlePrefix: String(data.config.titlePrefix ?? DEFAULT_ANALYSIS_LANDING_CONFIG.titlePrefix),
+          titleHighlight: String(data.config.titleHighlight ?? DEFAULT_ANALYSIS_LANDING_CONFIG.titleHighlight),
+          titleSuffix: String(data.config.titleSuffix ?? DEFAULT_ANALYSIS_LANDING_CONFIG.titleSuffix),
+          subtitle: String(data.config.subtitle ?? DEFAULT_ANALYSIS_LANDING_CONFIG.subtitle),
+          updatedAt: data.config.updatedAt || null
+        };
+        saveLocalAnalysisLandingConfig(cfg);
+        return cfg;
+      }
+    }
+  } catch (err) {
+    console.warn('fetchAnalysisLandingConfigFromApi fallback:', err);
+  }
+  return loadLocalAnalysisLandingConfig();
+}
+
+export async function saveAnalysisLandingConfigToApi(
+  config: Omit<AnalysisLandingConfig, 'updatedAt'>
+): Promise<{ ok: boolean; config?: AnalysisLandingConfig; error?: string }> {
+  try {
+    const res = await fetch('/api/pilot-sqlite/analysis-landing-config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify(config)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      const saved: AnalysisLandingConfig = data.config || {
+        ...config,
+        updatedAt: new Date().toISOString()
+      };
+      saveLocalAnalysisLandingConfig(saved);
+      notifyAnalysisLandingConfigUpdated(saved);
+      return { ok: true, config: saved };
+    }
+    return { ok: false, error: data.error || `HTTP ${res.status}` };
+  } catch (err: any) {
+    console.warn('saveAnalysisLandingConfigToApi error:', err);
     return { ok: false, error: err?.message || 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้' };
   }
 }
