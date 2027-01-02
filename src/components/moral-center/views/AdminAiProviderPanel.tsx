@@ -13,20 +13,26 @@ import {
   Eye,
   EyeOff,
   RefreshCw,
-  FileText,
-  ChevronDown,
   Zap,
-  Check
+  Check,
+  SlidersHorizontal,
+  ChevronDown,
+  ChevronUp,
+  RotateCcw
 } from 'lucide-react';
 import {
   fetchAiProviderConfig,
   saveAiProviderConfig,
   testAiProviderConnection,
   testAiProviderKeyPool,
+  DEFAULT_AI_TASK_ROUTING,
   type AiProviderConfig,
   type AiProviderId,
   type AiKeyPoolTestResult,
-  type AiKeyPoolTestItem
+  type AiKeyPoolTestItem,
+  type AiTaskKey,
+  type AiTaskRoutingMap,
+  type ModelTier
 } from '../../../services/aiGovernanceService';
 import {
   fetchAiConfigFromDb,
@@ -154,36 +160,80 @@ const PROVIDER_UI_MAP = new Map<AiProviderId, ProviderUiMeta>(
   PROVIDER_UI_LIST.map((p) => [p.id, p])
 );
 
-const DEFAULT_EVALUATOR_PROMPT = `You are an expert public policy AI evaluator.
-You will evaluate a proposed project for the target: "{targetName}" (Type: {targetType}).
+interface AiTaskMetaItem {
+  key: AiTaskKey;
+  num: string;
+  title: string;
+  location: string;
+  detail: string;
+  defaultTier: ModelTier;
+  subItems?: string[];
+  note?: string;
+}
 
-Based on the project description, predict the 5 core virtue scores (0.0 to 10.0) BEFORE and AFTER the project implementation.
-The 5 virtues are:
-- discipline
-- sufficiency
-- honesty
-- volunteer
-- gratitude
+const AI_TASK_META_LIST: AiTaskMetaItem[] = [
+  {
+    key: 'unstructured_ingest',
+    num: '1',
+    title: 'แปลงไฟล์เป็นตาราง (Unstructured Ingest)',
+    location: 'Dataset → นำเข้าไฟล์',
+    detail: 'Multimodal AI อ่านไฟล์ PDF, รูปภาพ (PNG/JPG/WebP), DOCX, TXT และ HTML ร่วมกับคำสั่งผู้ใช้ แล้วสกัดเป็นคอลัมน์และแถวข้อมูลมาตรฐานเข้าคลัง DuckDB อัตโนมัติ',
+    defaultTier: 'standard'
+  },
+  {
+    key: 'synergy_dashboard',
+    num: '2',
+    title: 'Data Synergy & Dashboard Generator',
+    location: 'Dataset → Synergy / วิเคราะห์',
+    detail: 'วิเคราะห์สหสัมพันธ์ระหว่างข้อมูลเชิงพื้นที่ ศคธ. × หน่วยงานภายนอก 77 จังหวัด สังเคราะห์ข้อเสนอแนะเชิงนโยบาย และออกแบบ Blueprint กราฟ แผนที่ และ KPI บนหน้าวิเคราะห์',
+    defaultTier: 'reasoning'
+  },
+  {
+    key: 'project_grant',
+    num: '3',
+    title: 'ประเมินโครงการ & ร่างข้อเสนอขอทุน',
+    location: 'กิจกรรม / Hackathon / เขียนโครงการ',
+    detail: 'ประเมินผลกระทบคุณธรรม 5 ด้าน (ก่อน/หลัง), แนะนำแนวคิดโครงการ, ตรวจข้อเสนอ Hackathon ตามเกณฑ์ Rubric และดึงบริบทแหล่งทุนมาร่างข้อเสนอโครงการ 16 หัวข้อ',
+    defaultTier: 'standard'
+  },
+  {
+    key: 'report_copilot',
+    num: '4',
+    title: 'Report & Chart Copilot',
+    location: 'รายงาน (Report Studio)',
+    detail: 'รับคำสั่งภาษาไทยเพื่อปรับแต่งโครงสร้างเนื้อหารายงาน สรุปผู้บริหาร สไลด์นำเสนอ รวมถึงปรับชนิดกราฟ หัวข้อ สี คำอธิบาย และชุดข้อมูลในแต่ละบล็อกกราฟ',
+    defaultTier: 'standard'
+  },
+  {
+    key: 'socialeye_nlp',
+    num: '5',
+    title: 'SocialEye & NLP Classifier',
+    location: 'Social Eye',
+    detail: 'จำแนกข่าวสาร ข้อร้องเรียน และข้อเสนอแนะเป็นความรู้สึกบวก/กลาง/ลบ ให้คะแนนความรุนแรง 1–5 คะแนนความพึงพอใจ และระบุมิติคุณธรรม 5 ด้านอัตโนมัติ',
+    defaultTier: 'fast',
+    note: 'ส่วนแชทถาม-ตอบ RAG และร่างรายงานจากสื่อออนไลน์ภายใน SocialEye สามารถตั้งค่าโมเดลเพิ่มเติมได้ที่แท็บ "5. ตั้งค่า Social Eye"'
+  },
+  {
+    key: 'agentic_ai',
+    num: '6',
+    title: 'Agentic AI (4 ตัวแทนทำงานอัตโนมัติ)',
+    location: 'ตั้งค่า → 2. จัดการตัวแทน AI',
+    detail: 'วางแผนหลายขั้นตอนและเรียกใช้เครื่องมือเองได้ (สืบค้น DB ศคธ., External API, SocialEye, เอกสารแนบ) ส่งงานอ่อนไหวเข้าคิวอนุมัติ HITL',
+    defaultTier: 'reasoning',
+    subItems: [
+      'นักวิเคราะห์นโยบายและ Data Synergy (Reasoning • จันทร์ 07:00)',
+      'นักวิเคราะห์สัญญาณสังคม & ข้อร้องเรียน NLP (Fast • ทุก 6 ชม.)',
+      'ผู้ประเมินและที่ปรึกษาโครงการคุณธรรม (Standard)',
+      'ผู้สังเคราะห์รายงานผู้บริหาร Executive Brief (Reasoning • ศุกร์ 08:00)'
+    ]
+  }
+];
 
-You MUST respond with a valid JSON object ONLY, strictly matching this structure (no markdown tags, no extra text):
-{
-  "beforeScore": number,
-  "afterScore": number,
-  "beforeVirtues": { "discipline": number, "sufficiency": number, "honesty": number, "volunteer": number, "gratitude": number },
-  "afterVirtues": { "discipline": number, "sufficiency": number, "honesty": number, "volunteer": number, "gratitude": number },
-  "reasoning": "string explaining the rationale in Thai"
-}`;
-
-const DEFAULT_GENERATOR_PROMPT = `You are an expert public policy analyst and creative project planner for Thailand.
-You need to recommend an impactful project to improve the 5 core virtues (discipline, sufficiency, honesty, volunteer, gratitude) for the target: "{targetName}" (Type: {targetType}).
-
-Propose ONE highly effective, practical, and realistic project.
-
-You MUST respond with a valid JSON object ONLY, strictly matching this structure (no markdown tags, no extra text):
-{
-  "name": "string (Short, catchy project name in Thai)",
-  "description": "string (Detailed description, why it's needed, and how it improves virtues, in Thai)"
-}`;
+const TIER_BADGE_STYLE: Record<ModelTier, { label: string; color: string; bg: string; border: string }> = {
+  fast: { label: 'Fast', color: '#047857', bg: '#ecfdf5', border: '#a7f3d0' },
+  standard: { label: 'Standard', color: '#1d4ed8', bg: '#eff6ff', border: '#bfdbfe' },
+  reasoning: { label: 'Reasoning', color: '#6d28d9', bg: '#f5f3ff', border: '#ddd6fe' }
+};
 
 export const AdminAiProviderPanel: React.FC = () => {
   const [cfg, setCfg] = useState<AiProviderConfig | null>(null);
@@ -203,9 +253,15 @@ export const AdminAiProviderPanel: React.FC = () => {
   const [zdrEnabled, setZdrEnabled] = useState(true);
   const [cacheEnabled, setCacheEnabled] = useState(true);
   const [cacheTtlSeconds, setCacheTtlSeconds] = useState(3600);
-  const [systemPrompt, setSystemPrompt] = useState(DEFAULT_EVALUATOR_PROMPT);
-  const [generatorPrompt, setGeneratorPrompt] = useState(DEFAULT_GENERATOR_PROMPT);
-  const [isPromptsExpanded, setIsPromptsExpanded] = useState(false);
+  const [taskRouting, setTaskRouting] = useState<AiTaskRoutingMap>(() => ({
+    unstructured_ingest: { ...DEFAULT_AI_TASK_ROUTING.unstructured_ingest },
+    synergy_dashboard: { ...DEFAULT_AI_TASK_ROUTING.synergy_dashboard },
+    project_grant: { ...DEFAULT_AI_TASK_ROUTING.project_grant },
+    report_copilot: { ...DEFAULT_AI_TASK_ROUTING.report_copilot },
+    socialeye_nlp: { ...DEFAULT_AI_TASK_ROUTING.socialeye_nlp },
+    agentic_ai: { ...DEFAULT_AI_TASK_ROUTING.agentic_ai }
+  }));
+  const [isAdvanceOpen, setIsAdvanceOpen] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -247,6 +303,16 @@ export const AdminAiProviderPanel: React.FC = () => {
         setZdrEnabled(c.zdrEnabled);
         setCacheEnabled(c.cacheEnabled);
         setCacheTtlSeconds(c.cacheTtlSeconds);
+        if (c.taskRouting) {
+          setTaskRouting({
+            unstructured_ingest: { ...DEFAULT_AI_TASK_ROUTING.unstructured_ingest, ...c.taskRouting.unstructured_ingest },
+            synergy_dashboard: { ...DEFAULT_AI_TASK_ROUTING.synergy_dashboard, ...c.taskRouting.synergy_dashboard },
+            project_grant: { ...DEFAULT_AI_TASK_ROUTING.project_grant, ...c.taskRouting.project_grant },
+            report_copilot: { ...DEFAULT_AI_TASK_ROUTING.report_copilot, ...c.taskRouting.report_copilot },
+            socialeye_nlp: { ...DEFAULT_AI_TASK_ROUTING.socialeye_nlp, ...c.taskRouting.socialeye_nlp },
+            agentic_ai: { ...DEFAULT_AI_TASK_ROUTING.agentic_ai, ...c.taskRouting.agentic_ai }
+          });
+        }
       }
 
       // Only prefill legacy OpenRouter raw key into OpenRouter draft if user has it in localStorage/legacy DB
@@ -258,11 +324,6 @@ export const AdminAiProviderPanel: React.FC = () => {
           openrouter: prev.openrouter || resolvedLegacyKey
         }));
       }
-
-      const localSysPrompt = typeof window !== 'undefined' ? localStorage.getItem('ai_system_prompt') || '' : '';
-      const localGenPrompt = typeof window !== 'undefined' ? localStorage.getItem('ai_generator_prompt') || '' : '';
-      setSystemPrompt(legacyCfg?.systemPrompt || localSysPrompt || DEFAULT_EVALUATOR_PROMPT);
-      setGeneratorPrompt(legacyCfg?.generatorPrompt || localGenPrompt || DEFAULT_GENERATOR_PROMPT);
 
       if (!c && legacyCfg?.model && legacyCfg.model !== 'openai/gpt-3.5-turbo') {
         setStandardModel(legacyCfg.model);
@@ -322,8 +383,7 @@ export const AdminAiProviderPanel: React.FC = () => {
         zdrEnabled,
         cacheEnabled,
         cacheTtlSeconds,
-        systemPrompt,
-        generatorPrompt
+        taskRouting
       });
       setCfg(updated);
 
@@ -334,8 +394,6 @@ export const AdminAiProviderPanel: React.FC = () => {
           localStorage.setItem('ai_api_key', cleanKey);
         }
         localStorage.setItem('ai_model', cleanStandardModel);
-        localStorage.setItem('ai_system_prompt', systemPrompt);
-        localStorage.setItem('ai_generator_prompt', generatorPrompt);
         window.dispatchEvent(
           new CustomEvent('openrouter_config_changed', {
             detail: {
@@ -414,11 +472,6 @@ export const AdminAiProviderPanel: React.FC = () => {
     }
   };
 
-  const handleResetPrompts = () => {
-    setSystemPrompt(DEFAULT_EVALUATOR_PROMPT);
-    setGeneratorPrompt(DEFAULT_GENERATOR_PROMPT);
-  };
-
   const preset = cfg?.presets?.[activeProvider];
 
   return (
@@ -429,25 +482,20 @@ export const AdminAiProviderPanel: React.FC = () => {
           background: 'linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%)',
           border: '1px solid #a7f3d0',
           borderRadius: '14px',
-          padding: '16px 18px',
+          padding: '14px 18px',
           display: 'flex',
-          alignItems: 'flex-start',
+          alignItems: 'center',
           justifyContent: 'space-between',
           gap: '12px',
           flexWrap: 'wrap'
         }}
       >
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
           <div style={{ width: 40, height: 40, borderRadius: '10px', backgroundColor: '#059669', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <ShieldCheck size={22} />
           </div>
-          <div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: '#065f46' }}>
-              ศูนย์กลางตั้งค่า AI ทั้งระบบ (Single Source of Truth) & No-Training Enforcement
-            </div>
-            <div style={{ fontSize: '12.5px', color: '#334155', marginTop: '3px', lineHeight: 1.5 }}>
-              ทุกผู้ให้บริการรองรับ <strong>API Key Pool แยกอิสระ</strong> (Round-Robin Rotation & Auto-Failover เมื่อชน 429) — บันทึกครั้งเดียวซิงค์อัตโนมัติไปยังทั้ง <strong>AI Gateway / Agents</strong> และทุกหน้าวิเคราะห์ พร้อมบังคับ <code>data_collection: "deny"</code>
-            </div>
+          <div style={{ fontSize: '15px', fontWeight: 800, color: '#065f46' }}>
+            ศูนย์กลางตั้งค่า AI ทั้งระบบ (Single Source of Truth) & No-Training Enforcement
           </div>
         </div>
         {preset?.noTrainingPolicyUrl && (
@@ -662,9 +710,56 @@ export const AdminAiProviderPanel: React.FC = () => {
       {/* Section 2 & 3: 3-Tier Model Routing + No-Training + Cache + Unified Diagnostics */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '14px' }}>
         <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px' }}>
-          <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '7px' }}>
-            <Cpu size={16} color="#7c3aed" />
-            <span>2. Model Routing ตามความซับซ้อนของงาน (3-Tier)</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
+            <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px' }}>
+              <Cpu size={16} color="#7c3aed" />
+              <span>2. Model Routing ตามความซับซ้อนของงาน (3-Tier)</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsAdvanceOpen((prev) => !prev)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '5px 12px',
+                borderRadius: '9px',
+                border: isAdvanceOpen ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                backgroundColor: isAdvanceOpen ? '#f5f3ff' : '#f8fafc',
+                color: isAdvanceOpen ? '#6d28d9' : '#334155',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+                fontFamily: "'Kanit', sans-serif"
+              }}
+              title="เปิดดูรายละเอียดงาน AI ทั้ง 6 กลุ่ม และปรับโมเดลแยกเฉพาะแต่ละงาน"
+            >
+              <SlidersHorizontal size={13} />
+              <span>Advance</span>
+              {(() => {
+                const overrideCount = AI_TASK_META_LIST.filter((item) => {
+                  const r = taskRouting[item.key];
+                  return Boolean(r?.customModel?.trim()) || (r?.tier && r.tier !== item.defaultTier);
+                }).length;
+                if (overrideCount === 0) return null;
+                return (
+                  <span
+                    style={{
+                      fontSize: '10.5px',
+                      padding: '0px 6px',
+                      borderRadius: '999px',
+                      backgroundColor: '#7c3aed',
+                      color: '#ffffff',
+                      fontWeight: 800
+                    }}
+                  >
+                    {overrideCount}
+                  </span>
+                );
+              })()}
+              {isAdvanceOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div>
@@ -819,6 +914,281 @@ export const AdminAiProviderPanel: React.FC = () => {
         </div>
       </div>
 
+      {/* Advance Full-Width 6-Workload AI Routing Matrix */}
+      {isAdvanceOpen && (
+        <div
+          style={{
+            backgroundColor: '#ffffff',
+            border: '1.5px solid #ddd6fe',
+            borderRadius: '14px',
+            padding: '18px 20px',
+            boxShadow: '0 6px 20px rgba(109, 40, 217, 0.06)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', borderBottom: '1px solid #ede9fe', paddingBottom: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div style={{ width: 34, height: 34, borderRadius: '9px', backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe', color: '#6d28d9', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <SlidersHorizontal size={17} />
+              </div>
+              <div>
+                <div style={{ fontSize: '14.5px', fontWeight: 800, color: '#0f172a' }}>
+                  รายละเอียดและการกำหนดโมเดล AI แยกตามกลุ่มงาน (Advance — 6 กลุ่มงานที่ใช้ AI จริง)
+                </div>
+                <div style={{ fontSize: '12px', color: '#64748b' }}>
+                  เลือก Tier (Fast / Standard / Reasoning) หรือกรอกชื่อโมเดลเฉพาะ (Override) แยกตามแต่ละส่วนของระบบได้ทันที • ส่วนคิวอนุมัติ HITL และโควตา Token ไม่เรียก AI วิเคราะห์งาน
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setTaskRouting({
+                    unstructured_ingest: { ...DEFAULT_AI_TASK_ROUTING.unstructured_ingest },
+                    synergy_dashboard: { ...DEFAULT_AI_TASK_ROUTING.synergy_dashboard },
+                    project_grant: { ...DEFAULT_AI_TASK_ROUTING.project_grant },
+                    report_copilot: { ...DEFAULT_AI_TASK_ROUTING.report_copilot },
+                    socialeye_nlp: { ...DEFAULT_AI_TASK_ROUTING.socialeye_nlp },
+                    agentic_ai: { ...DEFAULT_AI_TASK_ROUTING.agentic_ai }
+                  });
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#f8fafc',
+                  color: '#475569',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  fontFamily: "'Kanit', sans-serif"
+                }}
+              >
+                <RotateCcw size={13} />
+                <span>คืนค่าตาม 3-Tier</span>
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSave()}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '6px 14px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: '#6d28d9',
+                  color: '#ffffff',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: saving ? 'wait' : 'pointer',
+                  fontFamily: "'Kanit', sans-serif"
+                }}
+              >
+                <Save size={13} />
+                <span>{saving ? 'กำลังบันทึก...' : 'บันทึก Advance Routing'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {AI_TASK_META_LIST.map((item) => {
+              const rule = taskRouting[item.key] || { tier: item.defaultTier, customModel: '' };
+              const tierModelName =
+                rule.tier === 'fast'
+                  ? fastModel
+                  : rule.tier === 'reasoning'
+                    ? reasoningModel
+                    : standardModel;
+              const effectiveModel = rule.customModel?.trim() || tierModelName || '-';
+              const tierStyle = TIER_BADGE_STYLE[rule.tier];
+              const isCustomOverride = Boolean(rule.customModel?.trim());
+
+              return (
+                <div
+                  key={item.key}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(280px, 1.45fr) minmax(260px, 1fr)',
+                    gap: '14px',
+                    padding: '14px 16px',
+                    borderRadius: '12px',
+                    backgroundColor: isCustomOverride ? '#faf5ff' : '#f8fafc',
+                    border: isCustomOverride ? '1.5px solid #c4b5fd' : '1px solid #e2e8f0',
+                    alignItems: 'center'
+                  }}
+                >
+                  {/* Left: Workload Details */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span
+                        style={{
+                          width: '22px',
+                          height: '22px',
+                          borderRadius: '6px',
+                          backgroundColor: tierStyle.bg,
+                          color: tierStyle.color,
+                          border: `1px solid ${tierStyle.border}`,
+                          fontSize: '11.5px',
+                          fontWeight: 800,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0
+                        }}
+                      >
+                        {item.num}
+                      </span>
+                      <span style={{ fontSize: '13.5px', fontWeight: 800, color: '#0f172a' }}>{item.title}</span>
+                      <span
+                        style={{
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          color: '#475569',
+                          backgroundColor: '#ffffff',
+                          border: '1px solid #cbd5e1',
+                          padding: '1px 8px',
+                          borderRadius: '999px'
+                        }}
+                      >
+                        {item.location}
+                      </span>
+                    </div>
+
+                    <div style={{ fontSize: '12px', color: '#475569', lineHeight: 1.5 }}>
+                      {item.detail}
+                    </div>
+
+                    {item.subItems && item.subItems.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '3px' }}>
+                        {item.subItems.map((sub, i) => (
+                          <span
+                            key={i}
+                            style={{
+                              fontSize: '10.5px',
+                              color: '#334155',
+                              backgroundColor: '#ffffff',
+                              border: '1px solid #e2e8f0',
+                              padding: '2px 7px',
+                              borderRadius: '6px'
+                            }}
+                          >
+                            • {sub}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {item.note && (
+                      <div style={{ fontSize: '11px', color: '#0369a1', fontStyle: 'italic' }}>
+                        * {item.note}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right: Tier Selector + Effective Model + Custom Override */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'inline-flex', gap: '4px' }}>
+                        {(['fast', 'standard', 'reasoning'] as ModelTier[]).map((t) => {
+                          const active = rule.tier === t;
+                          const st = TIER_BADGE_STYLE[t];
+                          return (
+                            <button
+                              key={t}
+                              type="button"
+                              onClick={() =>
+                                setTaskRouting((prev) => ({
+                                  ...prev,
+                                  [item.key]: { ...prev[item.key], tier: t }
+                                }))
+                              }
+                              style={{
+                                padding: '4px 10px',
+                                borderRadius: '7px',
+                                border: active ? `1.5px solid ${st.color}` : '1px solid #cbd5e1',
+                                backgroundColor: active ? st.bg : '#ffffff',
+                                color: active ? st.color : '#64748b',
+                                fontSize: '11.5px',
+                                fontWeight: active ? 800 : 600,
+                                cursor: 'pointer',
+                                fontFamily: "'Kanit', sans-serif"
+                              }}
+                            >
+                              {st.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <span
+                        style={{
+                          fontSize: '10.5px',
+                          fontWeight: 700,
+                          color: isCustomOverride ? '#6d28d9' : '#047857',
+                          backgroundColor: isCustomOverride ? '#ede9fe' : '#ecfdf5',
+                          border: `1px solid ${isCustomOverride ? '#c4b5fd' : '#a7f3d0'}`,
+                          padding: '2px 7px',
+                          borderRadius: '999px'
+                        }}
+                      >
+                        {isCustomOverride ? 'Custom Override' : 'ตาม 3-Tier'}
+                      </span>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={rule.customModel}
+                      onChange={(e) =>
+                        setTaskRouting((prev) => ({
+                          ...prev,
+                          [item.key]: { ...prev[item.key], customModel: e.target.value }
+                        }))
+                      }
+                      placeholder={`เว้นว่าง = ใช้ตาม Tier (${tierModelName || item.defaultTier})`}
+                      style={{
+                        width: '100%',
+                        boxSizing: 'border-box',
+                        padding: '7px 10px',
+                        borderRadius: '8px',
+                        border: isCustomOverride ? '1.5px solid #8b5cf6' : '1px solid #cbd5e1',
+                        backgroundColor: '#ffffff',
+                        fontFamily: 'monospace',
+                        fontSize: '12px',
+                        color: '#0f172a'
+                      }}
+                    />
+
+                    <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                      <span>โมเดลที่ใช้งานจริง:</span>
+                      <code
+                        style={{
+                          color: tierStyle.color,
+                          backgroundColor: tierStyle.bg,
+                          border: `1px solid ${tierStyle.border}`,
+                          padding: '1px 6px',
+                          borderRadius: '5px',
+                          fontWeight: 700
+                        }}
+                      >
+                        {effectiveModel}
+                      </code>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Per-Key Latency Breakdown Box (All 6 Providers via Backend) */}
       {keyPoolTestResult && (
         <div
@@ -886,74 +1256,6 @@ export const AdminAiProviderPanel: React.FC = () => {
           )}
         </div>
       )}
-
-      {/* Section 4 (Collapsible): Evaluator & Generator Prompts */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: isPromptsExpanded ? '18px' : '14px 18px' }}>
-        <div
-          onClick={() => setIsPromptsExpanded((prev) => !prev)}
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', cursor: 'pointer', userSelect: 'none' }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ width: 34, height: 34, borderRadius: '9px', backgroundColor: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#334155' }}>
-              <FileText size={17} />
-            </div>
-            <div>
-              <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
-                4. Prompt มาตรฐานสำหรับประเมินและแนะนำโครงการ (Evaluator & Generator)
-              </div>
-              <div style={{ fontSize: '12px', color: '#64748b' }}>
-                คลิกเพื่อเปิดดูหรือแก้ไขคำสั่ง System Prompt และ Generator Prompt ที่ใช้ประเมินคุณธรรม 5 ด้าน
-              </div>
-            </div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {isPromptsExpanded && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleResetPrompts();
-                }}
-                style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '5px 10px', color: '#2563eb', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
-              >
-                คืนค่าเริ่มต้น
-              </button>
-            )}
-            <ChevronDown
-              size={18}
-              color="#64748b"
-              style={{ transform: isPromptsExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s ease' }}
-            />
-          </div>
-        </div>
-
-        {isPromptsExpanded && (
-          <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #e2e8f0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '14px' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                System Prompt (JSON Output Required)
-              </label>
-              <textarea
-                rows={8}
-                value={systemPrompt}
-                onChange={(e) => setSystemPrompt(e.target.value)}
-                style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: '9px', border: '1px solid #cbd5e1', fontFamily: 'monospace', fontSize: '12px', lineHeight: 1.5, resize: 'vertical' }}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                Generator Prompt (AI แนะนำโครงการ)
-              </label>
-              <textarea
-                rows={8}
-                value={generatorPrompt}
-                onChange={(e) => setGeneratorPrompt(e.target.value)}
-                style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: '9px', border: '1px solid #cbd5e1', fontFamily: 'monospace', fontSize: '12px', lineHeight: 1.5, resize: 'vertical' }}
-              />
-            </div>
-          </div>
-        )}
-      </div>
     </div>
   );
 };

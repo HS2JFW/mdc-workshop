@@ -12,6 +12,73 @@ export type AiProviderId =
 
 export type ModelTier = 'fast' | 'standard' | 'reasoning';
 
+export type AiTaskKey =
+  | 'unstructured_ingest'
+  | 'synergy_dashboard'
+  | 'project_grant'
+  | 'report_copilot'
+  | 'socialeye_nlp'
+  | 'agentic_ai';
+
+export interface AiTaskRouteRule {
+  tier: ModelTier;
+  customModel: string;
+}
+
+export type AiTaskRoutingMap = Record<AiTaskKey, AiTaskRouteRule>;
+
+export const DEFAULT_AI_TASK_ROUTING: AiTaskRoutingMap = {
+  unstructured_ingest: { tier: 'standard', customModel: '' },
+  synergy_dashboard: { tier: 'reasoning', customModel: '' },
+  project_grant: { tier: 'standard', customModel: '' },
+  report_copilot: { tier: 'standard', customModel: '' },
+  socialeye_nlp: { tier: 'fast', customModel: '' },
+  agentic_ai: { tier: 'reasoning', customModel: '' }
+};
+
+const TIER_MODELS_CACHE_KEY = 'mdc_ai_tier_models_v1';
+const TASK_ROUTING_CACHE_KEY = 'mdc_ai_task_routing_v1';
+
+export function syncAiRoutingCache(cfg: AiProviderConfig): void {
+  if (typeof window === 'undefined' || !cfg) return;
+  try {
+    localStorage.setItem(
+      TIER_MODELS_CACHE_KEY,
+      JSON.stringify({
+        fast: cfg.fastModel || '',
+        standard: cfg.standardModel || '',
+        reasoning: cfg.reasoningModel || ''
+      })
+    );
+    if (cfg.taskRouting) {
+      localStorage.setItem(TASK_ROUTING_CACHE_KEY, JSON.stringify(cfg.taskRouting));
+    }
+  } catch {}
+}
+
+export function resolveModelForTask(taskKey: AiTaskKey, fallbackModel?: string): string {
+  const defaultRule = DEFAULT_AI_TASK_ROUTING[taskKey];
+  if (typeof window !== 'undefined') {
+    try {
+      const routingRaw = localStorage.getItem(TASK_ROUTING_CACHE_KEY);
+      const routing = routingRaw ? (JSON.parse(routingRaw) as Partial<AiTaskRoutingMap>) : null;
+      const rule = routing?.[taskKey] || defaultRule;
+      const custom = String(rule?.customModel || '').trim();
+      if (custom) return custom;
+
+      const tiersRaw = localStorage.getItem(TIER_MODELS_CACHE_KEY);
+      const tiers = tiersRaw ? (JSON.parse(tiersRaw) as Partial<Record<ModelTier, string>>) : null;
+      const tierModel = tiers?.[rule?.tier || defaultRule.tier];
+      if (tierModel && String(tierModel).trim()) return String(tierModel).trim();
+    } catch {}
+    try {
+      const stored = localStorage.getItem('ai_model');
+      if (stored && stored.trim()) return stored.trim();
+    } catch {}
+  }
+  return fallbackModel || 'openai/gpt-4o-mini';
+}
+
 export interface AiProviderPreset {
   id: AiProviderId;
   label: string;
@@ -49,6 +116,7 @@ export interface AiProviderConfig {
   maskedKeys: Array<{ slot: number; masked: string }>;
   providerKeyPools?: Partial<Record<AiProviderId, AiProviderKeyPoolSummary>>;
   providerBaseUrls?: Partial<Record<AiProviderId, string>>;
+  taskRouting?: AiTaskRoutingMap;
   updatedBy: string;
   updatedAt: string;
   presets: Record<AiProviderId, AiProviderPreset>;
@@ -270,6 +338,7 @@ export async function fetchAiProviderConfig(): Promise<AiProviderConfig> {
   const r = await fetch('/api/admin/ai-providers', { cache: 'no-store' });
   const j = await r.json();
   if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  syncAiRoutingCache(j.config);
   return j.config;
 }
 
@@ -278,6 +347,7 @@ export async function saveAiProviderConfig(
     apiKeysPool?: string;
     providerKeysPools?: Partial<Record<AiProviderId, string>>;
     providerBaseUrls?: Partial<Record<AiProviderId, string>>;
+    taskRouting?: AiTaskRoutingMap;
     systemPrompt?: string;
     generatorPrompt?: string;
   }
@@ -290,6 +360,7 @@ export async function saveAiProviderConfig(
   });
   const j = await r.json();
   if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  syncAiRoutingCache(j.config);
   return j.config;
 }
 

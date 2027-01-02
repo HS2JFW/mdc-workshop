@@ -27,6 +27,7 @@ import {
   getStoredOpenRouterModel,
   type PreSubmissionEvaluationResult
 } from './pilotHackathonService';
+import { resolveModelForTask } from '../../../services/aiGovernanceService';
 
 export interface GovGrantAgencyItem {
   id: string;
@@ -577,7 +578,7 @@ export async function generateFullGovGrantProposal(
   input: FullGrantProposalInput
 ): Promise<GeneratedGrantProposalResult> {
   const apiKey = getStoredOpenRouterApiKey();
-  const model = getStoredOpenRouterModel();
+  const model = resolveModelForTask('project_grant', getStoredOpenRouterModel());
   const targetAgency = input.targetGrantAgency || null;
 
   // ดึงข้อมูลสดจากเว็บไซต์กองทุน (ผ่าน Backend allowlist + cache 24 ชม.) ควบคู่ฐานข้อมูลนโยบายทางการ

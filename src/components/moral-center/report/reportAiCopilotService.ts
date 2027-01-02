@@ -1,4 +1,5 @@
 import { openRouterKeyPoolManager } from '../data/openRouterKeyPoolService';
+import { resolveModelForTask } from '../../../services/aiGovernanceService';
 import { applyReportTemplate } from './reportTemplates';
 import {
   REPORT_COLOR_PALETTES,
@@ -23,9 +24,9 @@ function getConfiguredOpenRouterKeys(): string[] {
 
 function getPreferredModel(): string {
   try {
-    return localStorage.getItem('ai_model') || 'google/gemini-2.0-flash-001';
+    return resolveModelForTask('report_copilot', localStorage.getItem('ai_model') || 'google/gemini-2.0-flash-001');
   } catch {
-    return 'google/gemini-2.0-flash-001';
+    return resolveModelForTask('report_copilot', 'google/gemini-2.0-flash-001');
   }
 }
 

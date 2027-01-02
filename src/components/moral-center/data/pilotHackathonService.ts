@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { type PilotProvinceName } from './pilotActivitiesSqliteService';
+import { resolveModelForTask } from '../../../services/aiGovernanceService';
 import { detectProvinceFromText } from './pilotGeographyService';
 import {
   UNIVERSAL_DEFAULT_RUBRIC,
@@ -4462,7 +4463,7 @@ export async function tryCallLlmForNewProject(
     return { project: null, rawOutput: '', model: '', errorReason: 'ไม่พบ OpenRouter API Key ในการตั้งค่า (Settings)' };
   }
 
-  const model = getStoredOpenRouterModel();
+  const model = resolveModelForTask('project_grant', getStoredOpenRouterModel());
   const rubricText = formatRubricForPrompt(activeRubric);
 
   console.log('[OpenRouter Ideation] Requesting project idea from OpenRouter (Timeout: 45s, Retry: 3x)...', {
@@ -10905,7 +10906,7 @@ export async function evaluatePreSubmissionWithOpenRouterLlm(
     return localResult;
   }
 
-  const model = getStoredOpenRouterModel();
+  const model = resolveModelForTask('project_grant', getStoredOpenRouterModel());
   const startTime = Date.now();
 
   console.log('[OpenRouter AI Evaluation] Requesting evaluation from OpenRouter (Timeout: 45s, Retry: 3x)...', {

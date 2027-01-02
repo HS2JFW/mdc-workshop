@@ -1,4 +1,5 @@
 import { fetchUnifiedTableData } from './centralDatasetPoolService';
+import { resolveModelForTask } from '../../../services/aiGovernanceService';
 import { openRouterKeyPoolManager } from './openRouterKeyPoolService';
 import {
   fetchAiConfigFromDb,
@@ -728,7 +729,7 @@ async function callOpenRouterForSynergyNarrative(params: {
     return { narrative: null, modelUsed: 'smart-synergy-engine', aiEngineMode: 'smart_fallback' };
   }
 
-  const preferredModel = getStoredOpenRouterModel() || 'openai/gpt-4o-mini';
+  const preferredModel = resolveModelForTask('synergy_dashboard', getStoredOpenRouterModel() || 'openai/gpt-4o-mini');
 
   const systemPrompt = `คุณคือนักวิเคราะห์นโยบายสาธารณะและ Data Scientist อาวุโสของศูนย์คุณธรรม (องค์การมหาชน)
 หน้าที่ของคุณคือสังเคราะห์ผลการ Synergy ระหว่าง "ชุดข้อมูลศูนย์คุณธรรม" และ "ชุดข้อมูลหน่วยงานภายนอก" โดยอ้างอิงเฉพาะตัวเลขจริงที่ได้รับ (ห้ามสร้างตัวเลขปลอม)

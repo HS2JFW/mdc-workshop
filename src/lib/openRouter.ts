@@ -1,3 +1,5 @@
+import { resolveModelForTask } from '../services/aiGovernanceService';
+
 export interface AIProjectEvaluation {
   beforeScore: number;
   afterScore: number;
@@ -24,7 +26,7 @@ export const evaluateProjectWithAI = async (
   targetType: string
 ): Promise<AIProjectEvaluation> => {
   const apiKey = localStorage.getItem('ai_api_key');
-  const model = localStorage.getItem('ai_model') || 'openai/gpt-3.5-turbo';
+  const model = resolveModelForTask('project_grant', localStorage.getItem('ai_model') || 'openai/gpt-4o-mini');
   let systemPrompt = localStorage.getItem('ai_system_prompt');
 
   if (!apiKey) {
@@ -107,7 +109,7 @@ export const generateProjectIdeaWithAI = async (
   targetType: string
 ): Promise<AIProjectIdea> => {
   const apiKey = localStorage.getItem('ai_api_key');
-  const model = localStorage.getItem('ai_model') || 'openai/gpt-3.5-turbo';
+  const model = resolveModelForTask('project_grant', localStorage.getItem('ai_model') || 'openai/gpt-4o-mini');
   let systemPrompt = localStorage.getItem('ai_generator_prompt');
 
   if (!apiKey) {

@@ -75,6 +75,39 @@ export const PROVIDER_PRESETS = {
 
 const PROVIDER_IDS = Object.keys(PROVIDER_PRESETS);
 
+export const DEFAULT_AI_TASK_ROUTING = {
+  unstructured_ingest: { tier: 'standard', customModel: '' },
+  synergy_dashboard: { tier: 'reasoning', customModel: '' },
+  project_grant: { tier: 'standard', customModel: '' },
+  report_copilot: { tier: 'standard', customModel: '' },
+  socialeye_nlp: { tier: 'fast', customModel: '' },
+  agentic_ai: { tier: 'reasoning', customModel: '' }
+};
+
+const AI_TASK_KEYS = Object.keys(DEFAULT_AI_TASK_ROUTING);
+const VALID_MODEL_TIERS = new Set(['fast', 'standard', 'reasoning']);
+
+function normalizeTaskRouting(raw = null) {
+  let obj = raw;
+  if (typeof raw === 'string') {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      obj = {};
+    }
+  }
+  const out = {};
+  for (const key of AI_TASK_KEYS) {
+    const def = DEFAULT_AI_TASK_ROUTING[key];
+    const incoming = obj && typeof obj === 'object' ? obj[key] : null;
+    const tierRaw = String(incoming?.tier || def.tier).trim().toLowerCase();
+    const tier = VALID_MODEL_TIERS.has(tierRaw) ? tierRaw : def.tier;
+    const customModel = String(incoming?.customModel || '').trim().slice(0, 140);
+    out[key] = { tier, customModel };
+  }
+  return out;
+}
+
 export function resolveChatEndpoint(providerId, rawBaseUrl = '') {
   const preset = PROVIDER_PRESETS[providerId] || PROVIDER_PRESETS.openrouter;
   let u = String(rawBaseUrl || '').trim() || preset.baseUrl;
@@ -269,6 +302,7 @@ export const AI_GOVERNANCE_DDL_PG = `
     api_keys_pool TEXT DEFAULT '',
     provider_keys_json TEXT DEFAULT '{}',
     provider_urls_json TEXT DEFAULT '{}',
+    task_routing_json TEXT DEFAULT '{}',
     azure_deployment TEXT DEFAULT '',
     azure_api_version TEXT DEFAULT '2024-08-01-preview',
     fast_model TEXT NOT NULL DEFAULT 'google/gemini-2.0-flash-001',
@@ -631,6 +665,7 @@ export function createAiGatewayEngine({
       maskedKeys: keys.map((k, idx) => ({ slot: idx + 1, masked: maskKey(k) })),
       providerKeyPools,
       providerBaseUrls,
+      taskRouting: normalizeTaskRouting(row?.task_routing_json),
       updatedBy: row?.updated_by || 'system',
       updatedAt: row?.updated_at || '',
       presets: PROVIDER_PRESETS
@@ -696,20 +731,25 @@ export function createAiGatewayEngine({
 
     const providerKeysJson = JSON.stringify(nextKeysMap);
     const providerUrlsJson = JSON.stringify(nextUrlsMap);
+    const nextTaskRouting = normalizeTaskRouting(
+      body.taskRouting && typeof body.taskRouting === 'object' ? body.taskRouting : current.taskRouting
+    );
+    const taskRoutingJson = JSON.stringify(nextTaskRouting);
 
     await dbExec(
       `INSERT INTO ai_provider_config
         (id, active_provider, base_url, api_keys_pool, provider_keys_json, provider_urls_json,
-         azure_deployment, azure_api_version,
+         task_routing_json, azure_deployment, azure_api_version,
          fast_model, standard_model, reasoning_model, enforce_no_training, zdr_enabled,
          cache_enabled, cache_ttl_seconds, updated_by, updated_at)
-       VALUES ('default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+       VALUES ('default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        ON CONFLICT (id) DO UPDATE SET
          active_provider = EXCLUDED.active_provider,
          base_url = EXCLUDED.base_url,
          api_keys_pool = EXCLUDED.api_keys_pool,
          provider_keys_json = EXCLUDED.provider_keys_json,
          provider_urls_json = EXCLUDED.provider_urls_json,
+         task_routing_json = EXCLUDED.task_routing_json,
          azure_deployment = EXCLUDED.azure_deployment,
          azure_api_version = EXCLUDED.azure_api_version,
          fast_model = EXCLUDED.fast_model,
@@ -723,22 +763,23 @@ export function createAiGatewayEngine({
          updated_at = EXCLUDED.updated_at`,
       [
         activeProvider, baseUrl, activePoolStr, providerKeysJson, providerUrlsJson,
-        azureDeployment, azureApiVersion,
+        taskRoutingJson, azureDeployment, azureApiVersion,
         fastModel, standardModel, reasoningModel, enforceNoTraining, zdrEnabled,
         cacheEnabled, cacheTtlSeconds, actorId, now
       ],
       `INSERT INTO ai_provider_config
         (id, active_provider, base_url, api_keys_pool, provider_keys_json, provider_urls_json,
-         azure_deployment, azure_api_version,
+         task_routing_json, azure_deployment, azure_api_version,
          fast_model, standard_model, reasoning_model, enforce_no_training, zdr_enabled,
          cache_enabled, cache_ttl_seconds, updated_by, updated_at)
-       VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          active_provider = excluded.active_provider,
          base_url = excluded.base_url,
          api_keys_pool = excluded.api_keys_pool,
          provider_keys_json = excluded.provider_keys_json,
          provider_urls_json = excluded.provider_urls_json,
+         task_routing_json = excluded.task_routing_json,
          azure_deployment = excluded.azure_deployment,
          azure_api_version = excluded.azure_api_version,
          fast_model = excluded.fast_model,
@@ -752,7 +793,7 @@ export function createAiGatewayEngine({
          updated_at = excluded.updated_at`,
       [
         activeProvider, baseUrl, activePoolStr, providerKeysJson, providerUrlsJson,
-        azureDeployment, azureApiVersion,
+        taskRoutingJson, azureDeployment, azureApiVersion,
         fastModel, standardModel, reasoningModel, enforceNoTraining, zdrEnabled,
         cacheEnabled, cacheTtlSeconds, actorId, now
       ]
@@ -1135,6 +1176,20 @@ export function createAiGatewayEngine({
     return providerCfg.standardModel;
   }
 
+  function resolveModelForTask(providerCfg, taskKey = '', fallbackTier = 'standard', explicitModel = '') {
+    if (explicitModel && explicitModel.trim()) return explicitModel.trim();
+    if (taskKey && providerCfg?.taskRouting && providerCfg.taskRouting[taskKey]) {
+      const rule = providerCfg.taskRouting[taskKey];
+      if (rule.customModel && String(rule.customModel).trim()) {
+        return String(rule.customModel).trim();
+      }
+      if (rule.tier) {
+        return resolveModelForTier(providerCfg, rule.tier, '');
+      }
+    }
+    return resolveModelForTier(providerCfg, fallbackTier, '');
+  }
+
   function computeCacheKey(provider, model, messages, temperature, responseFormat) {
     const raw = JSON.stringify({ provider, model, messages, temperature: temperature ?? 0.2, responseFormat: responseFormat || null });
     return crypto.createHash('sha256').update(raw).digest('hex');
@@ -1195,6 +1250,7 @@ export function createAiGatewayEngine({
   async function chatCompletion({
     messages,
     modelTier = 'standard',
+    taskKey = '',
     model = '',
     temperature = 0.2,
     maxTokens = 1800,
@@ -1214,7 +1270,7 @@ export function createAiGatewayEngine({
     const startMs = Date.now();
     const cfg = await getProviderConfig(true);
     const budget = await getMonthlyBudget();
-    const resolvedModel = resolveModelForTier(cfg, modelTier, model);
+    const resolvedModel = resolveModelForTask(cfg, taskKey, modelTier, model);
 
     // 1. Per-user rate limit check
     const rl = checkAndRecordUserRateLimit(actorId, budget, 0);

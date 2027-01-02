@@ -631,10 +631,12 @@ export function createAgenticOrchestrator({
     const hasLiveLlm = providerCfg.activeProvider === 'custom_api_gateway' || (providerCfg._rawKeys && providerCfg._rawKeys.length > 0);
 
     if (hasLiveLlm) {
+      const agentRoute = providerCfg.taskRouting?.agentic_ai;
       for (let stepIdx = 0; stepIdx < agent.maxSteps; stepIdx++) {
         const res = await aiGatewayEngine.chatCompletion({
           messages,
-          modelTier: agent.modelTier,
+          modelTier: agent.modelTier || agentRoute?.tier || 'reasoning',
+          ...(agentRoute?.customModel ? { model: agentRoute.customModel } : {}),
           tools: toolSchemas.length > 0 && stepIdx < agent.maxSteps - 1 ? toolSchemas : undefined,
           toolChoice: toolSchemas.length > 0 && stepIdx < agent.maxSteps - 1 ? 'auto' : undefined,
           useCache: stepIdx === 0 && toolSchemas.length === 0,
@@ -1123,6 +1125,7 @@ export function createAgenticOrchestrator({
     try {
       const gw = await aiGatewayEngine.chatCompletion({
         modelTier: 'fast',
+        taskKey: 'socialeye_nlp',
         responseFormat: { type: 'json_object' },
         temperature: 0.1,
         maxTokens: 500,

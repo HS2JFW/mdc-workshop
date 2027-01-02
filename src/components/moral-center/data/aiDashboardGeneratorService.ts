@@ -7,6 +7,7 @@ import {
 } from './pilotHackathonService';
 import { PROVINCE_TO_MDC_REGION } from './moralMdcSurveyData';
 import { THAILAND_PROVINCE_ID_TO_TH } from '../components/Thailand3dShadedMap';
+import { resolveModelForTask } from '../../../services/aiGovernanceService';
 
 /**
  * Default Prompt มาตรฐานหน้า "ภาพรวม" ของศูนย์คุณธรรม (MDC Overview Template)
@@ -1484,7 +1485,7 @@ async function callOpenRouterForDashboardBlueprint(
     return null;
   }
 
-  const model = getStoredOpenRouterModel() || 'openai/gpt-4o-mini';
+  const model = resolveModelForTask('synergy_dashboard', getStoredOpenRouterModel() || 'openai/gpt-4o-mini');
 
   const compactSchemaSummary = profiles.map((p) => ({
     datasetIndex: p.datasetIndex,

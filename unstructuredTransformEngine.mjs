@@ -618,6 +618,7 @@ export function createUnstructuredTransformEngine({
     let aiResp = await aiGatewayEngine.chatCompletion({
       messages,
       modelTier,
+      taskKey: 'unstructured_ingest',
       temperature: 0.1,
       maxTokens: 8192,
       timeoutMs: 95000,
@@ -636,6 +637,7 @@ export function createUnstructuredTransformEngine({
       aiResp = await aiGatewayEngine.chatCompletion({
         messages,
         modelTier,
+        taskKey: 'unstructured_ingest',
         temperature: 0.1,
         maxTokens: 8192,
         timeoutMs: 95000,
