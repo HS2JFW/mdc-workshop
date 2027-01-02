@@ -16,7 +16,9 @@ import {
   Clock,
   AlertTriangle,
   Wrench,
-  X
+  X,
+  Plus,
+  ChevronDown
 } from 'lucide-react';
 import type {
   WorkflowGraphData,
@@ -84,18 +86,30 @@ export const NODE_TYPE_STYLES: Record<
   }
 };
 
+const ADDABLE_NODE_OPTIONS: Array<{
+  type: WorkflowNodeType;
+  label: string;
+  desc: string;
+}> = [
+  { type: 'agent', label: 'Specialist Agent', desc: 'ตัวแทน AI ผู้เชี่ยวชาญเฉพาะด้าน' },
+  { type: 'orchestrator', label: 'Orchestrator', desc: 'ผู้วางแผนและกระจายภารกิจให้ทีม' },
+  { type: 'verifier', label: 'Verifier / QA', desc: 'ผู้ตรวจสอบความถูกต้อง + Retry Loop' },
+  { type: 'hitl_gate', label: 'HITL Gate', desc: 'จุดส่งเข้าคิวอนุมัติโดยเจ้าหน้าที่' }
+];
+
 export interface AgentWorkflowCanvasProps {
   graph: WorkflowGraphData;
   fitKey?: string;
-  selectedNodeId: string | null;
+  selectedNodeIds: string[];
   selectedEdgeId: string | null;
   isNodePopoverOpen?: boolean;
   nodeTraces?: WorkflowNodeTrace[];
-  onSelectNode: (nodeId: string | null) => void;
+  onSelectNodes: (nodeIds: string[]) => void;
   onOpenNodeInspector: (nodeId: string) => void;
   onSelectEdge: (edgeId: string | null) => void;
-  onMoveNode: (nodeId: string, x: number, y: number) => void;
-  onDeleteNode: (nodeId: string) => void;
+  onMoveNodes: (updates: Array<{ id: string; x: number; y: number }>) => void;
+  onDeleteNodes: (nodeIds: string[]) => void;
+  onAddNodeAt: (type: WorkflowNodeType, worldCenter: { x: number; y: number }) => void;
   onAddEdge: (sourceId: string, targetId: string) => void;
   onUpdateEdgeCondition: (edgeId: string, condition: WorkflowEdgeCondition) => void;
   onDeleteEdge: (edgeId: string) => void;
@@ -108,15 +122,16 @@ const clampZoom = (z: number) => Math.max(0.3, Math.min(1.8, z));
 export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
   graph,
   fitKey,
-  selectedNodeId,
+  selectedNodeIds,
   selectedEdgeId,
   isNodePopoverOpen = false,
   nodeTraces = [],
-  onSelectNode,
+  onSelectNodes,
   onOpenNodeInspector,
   onSelectEdge,
-  onMoveNode,
-  onDeleteNode,
+  onMoveNodes,
+  onDeleteNodes,
+  onAddNodeAt,
   onAddEdge,
   onUpdateEdgeCondition,
   onDeleteEdge,
@@ -126,6 +141,8 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
   const [viewportSize, setViewportSize] = useState({ width: 960, height: 580 });
   const [zoom, setZoom] = useState(0.86);
   const [pan, setPan] = useState({ x: 24, y: 24 });
+  const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
+
   const zoomRef = useRef(zoom);
   const panRef = useRef(pan);
   zoomRef.current = zoom;
@@ -153,11 +170,10 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
   const dragMovedRef = useRef(false);
   const panMovedRef = useRef(false);
   const [dragging, setDragging] = useState<{
-    nodeId: string;
+    primaryNodeId: string;
     startClientX: number;
     startClientY: number;
-    origX: number;
-    origY: number;
+    items: Array<{ id: string; origX: number; origY: number }>;
   } | null>(null);
   const [panning, setPanning] = useState<{
     startClientX: number;
@@ -165,10 +181,17 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
     origPanX: number;
     origPanY: number;
   } | null>(null);
+  const [marquee, setMarquee] = useState<{
+    startX: number;
+    startY: number;
+    curX: number;
+    curY: number;
+  } | null>(null);
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
   const [pointerWorld, setPointerWorld] = useState<{ x: number; y: number } | null>(null);
 
   const nodeMap = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph.nodes]);
+  const selectedSet = useMemo(() => new Set(selectedNodeIds), [selectedNodeIds]);
 
   const latestTraceByNode = useMemo(() => {
     const m = new Map<string, WorkflowNodeTrace>();
@@ -275,9 +298,41 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
   };
 
   useEffect(() => {
-    if (!dragging && !panning && !connectingFrom) return;
+    if (!dragging && !panning && !marquee && !connectingFrom) return;
     const handleMove = (e: MouseEvent) => {
-      if (panning) {
+      if (marquee) {
+        const el = containerRef.current;
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        const curX = e.clientX - rect.left;
+        const curY = e.clientY - rect.top;
+        setMarquee((prev) => (prev ? { ...prev, curX, curY } : null));
+
+        const minSX = Math.min(marquee.startX, curX);
+        const maxSX = Math.max(marquee.startX, curX);
+        const minSY = Math.min(marquee.startY, curY);
+        const maxSY = Math.max(marquee.startY, curY);
+
+        if (maxSX - minSX >= 4 || maxSY - minSY >= 4) {
+          const z = zoomRef.current;
+          const p = panRef.current;
+          const wMinX = (minSX - p.x) / z;
+          const wMaxX = (maxSX - p.x) / z;
+          const wMinY = (minSY - p.y) / z;
+          const wMaxY = (maxSY - p.y) / z;
+
+          const hits: string[] = [];
+          for (const n of graph.nodes) {
+            const overlaps =
+              n.x <= wMaxX &&
+              n.x + NODE_WIDTH >= wMinX &&
+              n.y <= wMaxY &&
+              n.y + NODE_HEIGHT >= wMinY;
+            if (overlaps) hits.push(n.id);
+          }
+          onSelectNodes(hits);
+        }
+      } else if (panning) {
         const dx = e.clientX - panning.startClientX;
         const dy = e.clientY - panning.startClientY;
         if (!panMovedRef.current && Math.hypot(dx, dy) >= 5) {
@@ -295,22 +350,27 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
         }
         dragMovedRef.current = true;
         const curZoom = zoomRef.current;
-        onMoveNode(
-          dragging.nodeId,
-          snap10(dragging.origX + rawDx / curZoom),
-          snap10(dragging.origY + rawDy / curZoom)
-        );
+        const updates = dragging.items.map((item) => ({
+          id: item.id,
+          x: snap10(item.origX + rawDx / curZoom),
+          y: snap10(item.origY + rawDy / curZoom)
+        }));
+        onMoveNodes(updates);
       } else if (connectingFrom) {
         setPointerWorld(toWorldCoords(e.clientX, e.clientY));
       }
     };
     const handleUp = () => {
+      if (marquee) {
+        setMarquee(null);
+      }
       if (dragging) {
         const wasClick = !dragMovedRef.current;
-        const nid = dragging.nodeId;
+        const nid = dragging.primaryNodeId;
         setDragging(null);
         dragMovedRef.current = false;
         if (wasClick) {
+          onSelectNodes([nid]);
           onOpenNodeInspector(nid);
         }
       }
@@ -322,6 +382,8 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
       if (e.key === 'Escape') {
         setConnectingFrom(null);
         setPointerWorld(null);
+        setMarquee(null);
+        setIsAddMenuOpen(false);
       }
     };
     window.addEventListener('mousemove', handleMove);
@@ -332,7 +394,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
       window.removeEventListener('mouseup', handleUp);
       window.removeEventListener('keydown', handleKey);
     };
-  }, [dragging, panning, connectingFrom, onMoveNode, onOpenNodeInspector]);
+  }, [dragging, panning, marquee, connectingFrom, graph.nodes, onMoveNodes, onOpenNodeInspector, onSelectNodes]);
 
   const buildEdgePath = (src: WorkflowGraphNode, tgt: WorkflowGraphNode, condition: WorkflowEdgeCondition) => {
     const sx = src.x + NODE_WIDTH;
@@ -376,96 +438,48 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
 
   const connectingSourceNode = connectingFrom ? nodeMap.get(connectingFrom) : null;
 
+  const marqueeRect = marquee
+    ? {
+        left: Math.min(marquee.startX, marquee.curX),
+        top: Math.min(marquee.startY, marquee.curY),
+        width: Math.abs(marquee.curX - marquee.startX),
+        height: Math.abs(marquee.curY - marquee.startY)
+      }
+    : null;
+
+  const handleAddNodeOption = (type: WorkflowNodeType) => {
+    const worldCenter = {
+      x: Math.round((viewportSize.width / 2 - panRef.current.x) / zoomRef.current),
+      y: Math.round((viewportSize.height / 2 - panRef.current.y) / zoomRef.current)
+    };
+    setIsAddMenuOpen(false);
+    onAddNodeAt(type, worldCenter);
+  };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0, width: '100%' }}>
-      {/* Canvas Control Bar */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '8px',
-          padding: '6px 10px',
-          borderRadius: '10px',
-          backgroundColor: '#f8fafc',
-          border: '1px solid #e2e8f0',
-          fontSize: '11.5px',
-          color: '#475569'
-        }}
-      >
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700, color: '#334155' }}>
-            <Link2 size={13} color="#4f46e5" />
-            <span>
-              {connectingFrom
-                ? `กำลังเชื่อมเส้นจาก "${connectingSourceNode?.name || connectingFrom}" — คลิก Node ปลายทาง (กด Esc ยกเลิก)`
-                : 'คลิกซ้าย Node แก้ไข Property • ลากซ้ายย้าย Node • ลากซ้าย(พื้นว่าง)/ขวาเลื่อนฉาก • ล้อเมาส์ซูม • กด Delete ลบที่เลือก'}
-            </span>
-          </span>
-          {connectingFrom && (
-            <button
-              type="button"
-              onClick={() => {
-                setConnectingFrom(null);
-                setPointerWorld(null);
-              }}
-              style={{
-                padding: '2px 8px',
-                borderRadius: '6px',
-                border: '1px solid #fecaca',
-                backgroundColor: '#fef2f2',
-                color: '#dc2626',
-                fontSize: '11px',
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              ยกเลิกเชื่อมเส้น
-            </button>
-          )}
-        </div>
-
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-          <button
-            type="button"
-            onClick={() => zoomAroundCenter(1 / 1.15)}
-            title="ซูมออก"
-            style={{ width: 26, height: 26, borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#334155' }}
-          >
-            <ZoomOut size={13} />
-          </button>
-          <span style={{ minWidth: '42px', textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>
-            {Math.round(zoom * 100)}%
-          </span>
-          <button
-            type="button"
-            onClick={() => zoomAroundCenter(1.15)}
-            title="ซูมเข้า"
-            style={{ width: 26, height: 26, borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#334155' }}
-          >
-            <ZoomIn size={13} />
-          </button>
-          <button
-            type="button"
-            onClick={handleFitView}
-            title="ปรับพอดีจอ (Fit)"
-            style={{ height: 26, padding: '0 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer', color: '#334155', fontSize: '11px', fontWeight: 700 }}
-          >
-            <Maximize2 size={12} />
-            <span>Fit</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Viewport + Unscaled 1:1 Floating Popover Overlay Wrapper */}
-      <div style={{ position: 'relative', width: '100%', height: '580px' }}>
+    <div style={{ position: 'relative', width: '100%', height: '600px' }}>
       {/* Infinite Pan & Zoom Graph Viewport */}
       <div
         ref={containerRef}
         onContextMenu={(e) => e.preventDefault()}
         onMouseDown={(e) => {
-          if (e.button === 2 || e.button === 1) {
+          setIsAddMenuOpen(false);
+          // Right-click drag anywhere = Marquee Multi-Select Box
+          if (e.button === 2) {
+            e.preventDefault();
+            const el = containerRef.current;
+            if (!el) return;
+            const rect = el.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            onSelectEdge(null);
+            setConnectingFrom(null);
+            setPointerWorld(null);
+            setMarquee({ startX: sx, startY: sy, curX: sx, curY: sy });
+            return;
+          }
+          // Middle-click anywhere = Pan
+          if (e.button === 1) {
             e.preventDefault();
             panMovedRef.current = false;
             setPanning({
@@ -476,6 +490,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
             });
             return;
           }
+          // Left-click drag on empty background = Pan
           if (e.button === 0 && !connectingFrom) {
             const target = e.target as HTMLElement | null;
             if (target && target.closest('[data-wf-node="true"], [data-wf-edge="true"], button, [data-port="true"]')) {
@@ -501,13 +516,13 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
             setPointerWorld(null);
             return;
           }
-          onSelectNode(null);
+          onSelectNodes([]);
           onSelectEdge(null);
         }}
         style={{
           position: 'relative',
           width: '100%',
-          height: '580px',
+          height: '600px',
           overflow: 'hidden',
           borderRadius: '12px',
           border: '1.5px solid #cbd5e1',
@@ -515,8 +530,8 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
           backgroundImage: 'radial-gradient(#cbd5e1 1.1px, transparent 1.1px)',
           backgroundSize: `${Math.max(10, 22 * zoom)}px ${Math.max(10, 22 * zoom)}px`,
           backgroundPosition: `${pan.x}px ${pan.y}px`,
-          cursor: panning ? 'grabbing' : connectingFrom ? 'crosshair' : 'grab',
-          userSelect: dragging || panning || connectingFrom ? 'none' : 'auto'
+          cursor: marquee ? 'crosshair' : panning ? 'grabbing' : connectingFrom ? 'crosshair' : 'grab',
+          userSelect: dragging || panning || marquee || connectingFrom ? 'none' : 'auto'
         }}
       >
         <div
@@ -582,7 +597,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
                     strokeWidth={14}
                     onClick={(ev) => {
                       ev.stopPropagation();
-                      onSelectNode(null);
+                      onSelectNodes([]);
                       onSelectEdge(edge.id);
                     }}
                   />
@@ -595,7 +610,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
                     markerEnd={`url(#${markerId})`}
                     onClick={(ev) => {
                       ev.stopPropagation();
-                      onSelectNode(null);
+                      onSelectNodes([]);
                       onSelectEdge(edge.id);
                     }}
                   />
@@ -605,7 +620,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
                       style={{ pointerEvents: 'all', cursor: 'pointer' }}
                       onClick={(ev) => {
                         ev.stopPropagation();
-                        onSelectNode(null);
+                        onSelectNodes([]);
                         onSelectEdge(edge.id);
                       }}
                     >
@@ -651,7 +666,8 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
           {graph.nodes.map((node) => {
             const st = NODE_TYPE_STYLES[node.type] || NODE_TYPE_STYLES.agent;
             const Icon = st.icon;
-            const isSelected = selectedNodeId === node.id;
+            const isSelected = selectedSet.has(node.id);
+            const isMultiSelected = isSelected && selectedNodeIds.length > 1;
             const isConnectSource = connectingFrom === node.id;
             const canDelete = node.type !== 'start' && node.type !== 'output';
             const trace = latestTraceByNode.get(node.id);
@@ -661,20 +677,41 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
                 key={node.id}
                 data-wf-node="true"
                 onMouseDown={(e) => {
-                  // Allow right/middle click to bubble up to viewport panning
+                  // Allow right-click marquee & middle-click pan to bubble up
                   if (e.button !== 0) return;
                   if ((e.target as HTMLElement).closest('button, [data-port="true"]')) return;
                   if (connectingFrom) return;
                   e.stopPropagation();
+                  setIsAddMenuOpen(false);
                   onSelectEdge(null);
-                  onSelectNode(node.id);
+
+                  // Shift+Click toggles membership in multi-selection
+                  if (e.shiftKey) {
+                    const nextIds = selectedSet.has(node.id)
+                      ? selectedNodeIds.filter((id) => id !== node.id)
+                      : [...selectedNodeIds, node.id];
+                    onSelectNodes(nextIds);
+                    return;
+                  }
+
+                  const dragIds = selectedSet.has(node.id) && selectedNodeIds.length > 1
+                    ? selectedNodeIds
+                    : [node.id];
+                  if (!selectedSet.has(node.id)) {
+                    onSelectNodes([node.id]);
+                  }
+
+                  const items = dragIds
+                    .map((id) => nodeMap.get(id))
+                    .filter((n): n is WorkflowGraphNode => Boolean(n))
+                    .map((n) => ({ id: n.id, origX: n.x, origY: n.y }));
+
                   dragMovedRef.current = false;
                   setDragging({
-                    nodeId: node.id,
+                    primaryNodeId: node.id,
                     startClientX: e.clientX,
                     startClientY: e.clientY,
-                    origX: node.x,
-                    origY: node.y
+                    items
                   });
                 }}
                 onClick={(e) => {
@@ -691,24 +728,30 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
                   top: `${node.y}px`,
                   width: `${NODE_WIDTH}px`,
                   minHeight: `${NODE_HEIGHT}px`,
-                  backgroundColor: st.bg,
+                  backgroundColor: isMultiSelected ? '#faf5ff' : st.bg,
                   borderRadius: '12px',
                   border: isConnectSource
                     ? '2.5px dashed #7c3aed'
+                    : isMultiSelected
+                      ? '2.5px solid #7c3aed'
+                      : isSelected
+                        ? `2.5px solid ${st.color}`
+                        : `1.5px solid ${st.border}`,
+                  boxShadow: isMultiSelected
+                    ? '0 0 0 3px rgba(124, 58, 237, 0.2), 0 8px 20px -4px rgba(124, 58, 237, 0.3)'
                     : isSelected
-                      ? `2.5px solid ${st.color}`
-                      : `1.5px solid ${st.border}`,
-                  boxShadow: isSelected
-                    ? `0 8px 20px -4px ${st.color}40`
-                    : '0 3px 10px -2px rgba(15, 23, 42, 0.08)',
-                  cursor: panning
-                    ? 'grabbing'
-                    : connectingFrom && connectingFrom !== node.id
-                      ? 'crosshair'
-                      : dragging?.nodeId === node.id
-                        ? 'grabbing'
-                        : 'grab',
-                  transition: dragging?.nodeId === node.id ? 'none' : 'box-shadow 0.14s ease, border-color 0.14s ease',
+                      ? `0 8px 20px -4px ${st.color}40`
+                      : '0 3px 10px -2px rgba(15, 23, 42, 0.08)',
+                  cursor: marquee
+                    ? 'crosshair'
+                    : panning
+                      ? 'grabbing'
+                      : connectingFrom && connectingFrom !== node.id
+                        ? 'crosshair'
+                        : dragging
+                          ? 'grabbing'
+                          : 'grab',
+                  transition: dragging ? 'none' : 'box-shadow 0.14s ease, border-color 0.14s ease',
                   display: 'flex',
                   flexDirection: 'column',
                   fontFamily: "'Kanit', sans-serif"
@@ -800,7 +843,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onDeleteNode(node.id);
+                        onDeleteNodes([node.id]);
                       }}
                       title={`ลบ Node ${node.name} (หรือกด Delete)`}
                       style={{
@@ -935,9 +978,27 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
             );
           })}
         </div>
+
+        {/* Right-click Marquee Selection Rectangle */}
+        {marqueeRect && (marqueeRect.width >= 3 || marqueeRect.height >= 3) && (
+          <div
+            style={{
+              position: 'absolute',
+              left: `${marqueeRect.left}px`,
+              top: `${marqueeRect.top}px`,
+              width: `${marqueeRect.width}px`,
+              height: `${marqueeRect.height}px`,
+              border: '1.5px dashed #7c3aed',
+              backgroundColor: 'rgba(124, 58, 237, 0.12)',
+              borderRadius: '4px',
+              pointerEvents: 'none',
+              zIndex: 30
+            }}
+          />
+        )}
       </div>
 
-      {/* Sibling Unscaled 1:1 Floating Overlay Layer (unaffected by canvas zoom) */}
+      {/* Sibling Unscaled 1:1 Floating HUD & Popover Overlay Layer */}
       <div
         style={{
           position: 'absolute',
@@ -947,6 +1008,256 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
           zIndex: 40
         }}
       >
+        {/* TOP-LEFT: Subtle Status / Multi-Select / Connect Hint Pill */}
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            position: 'absolute',
+            top: '12px',
+            left: '12px',
+            pointerEvents: 'auto',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '5px 11px',
+            borderRadius: '999px',
+            backgroundColor: connectingFrom
+              ? '#eef2ff'
+              : selectedNodeIds.length > 1
+                ? '#f5f3ff'
+                : 'rgba(255, 255, 255, 0.92)',
+            border: connectingFrom
+              ? '1.5px solid #6366f1'
+              : selectedNodeIds.length > 1
+                ? '1.5px solid #8b5cf6'
+                : '1px solid #cbd5e1',
+            boxShadow: '0 4px 12px -2px rgba(15, 23, 42, 0.1)',
+            fontSize: '11px',
+            fontWeight: 700,
+            color: connectingFrom ? '#3730a3' : selectedNodeIds.length > 1 ? '#5b21b6' : '#475569',
+            fontFamily: "'Kanit', sans-serif",
+            backdropFilter: 'blur(4px)'
+          }}
+        >
+          <Link2 size={12} color={connectingFrom ? '#4f46e5' : selectedNodeIds.length > 1 ? '#7c3aed' : '#64748b'} />
+          <span>
+            {connectingFrom
+              ? `เลือก Node ปลายทางสำหรับ "${connectingSourceNode?.name || connectingFrom}"`
+              : selectedNodeIds.length > 1
+                ? `เลือกแล้ว ${selectedNodeIds.length} Nodes • ลากย้ายพร้อมกัน • กด Delete ลบ`
+                : 'ลากซ้ายเลื่อนฉาก • คลิกขวาครอบหลาย Node • ล้อเมาส์ซูม • คลิก Node แก้ไข'}
+          </span>
+          {connectingFrom && (
+            <button
+              type="button"
+              onClick={() => {
+                setConnectingFrom(null);
+                setPointerWorld(null);
+              }}
+              style={{
+                padding: '1px 7px',
+                borderRadius: '999px',
+                border: '1px solid #fecaca',
+                backgroundColor: '#fef2f2',
+                color: '#dc2626',
+                fontSize: '10.5px',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              ยกเลิก
+            </button>
+          )}
+          {!connectingFrom && selectedNodeIds.length > 1 && (
+            <button
+              type="button"
+              onClick={() => onSelectNodes([])}
+              style={{
+                padding: '1px 7px',
+                borderRadius: '999px',
+                border: '1px solid #c4b5fd',
+                backgroundColor: '#ffffff',
+                color: '#6d28d9',
+                fontSize: '10.5px',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              ล้างเลือก
+            </button>
+          )}
+        </div>
+
+        {/* TOP-RIGHT: Floating "+ เพิ่ม Node" Button & Dropdown Menu */}
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          onWheel={(e) => e.stopPropagation()}
+          style={{
+            position: 'absolute',
+            top: '12px',
+            right: '12px',
+            pointerEvents: 'auto',
+            fontFamily: "'Kanit', sans-serif"
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setIsAddMenuOpen((prev) => !prev)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '7px 13px',
+              borderRadius: '10px',
+              border: '1.5px solid #4f46e5',
+              backgroundColor: isAddMenuOpen ? '#4338ca' : '#4f46e5',
+              color: '#ffffff',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              boxShadow: '0 6px 16px -4px rgba(79, 70, 229, 0.45)',
+              fontFamily: "'Kanit', sans-serif"
+            }}
+          >
+            <Plus size={15} />
+            <span>เพิ่ม Node</span>
+            <ChevronDown size={14} style={{ transform: isAddMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.14s ease' }} />
+          </button>
+
+          {isAddMenuOpen && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 6px)',
+                right: 0,
+                width: '238px',
+                backgroundColor: '#ffffff',
+                border: '1.5px solid #cbd5e1',
+                borderRadius: '12px',
+                boxShadow: '0 16px 36px -8px rgba(15, 23, 42, 0.24)',
+                padding: '6px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '3px',
+                zIndex: 60
+              }}
+            >
+              {ADDABLE_NODE_OPTIONS.map((opt) => {
+                const st = NODE_TYPE_STYLES[opt.type];
+                const Icon = st.icon;
+                return (
+                  <button
+                    key={opt.type}
+                    type="button"
+                    onClick={() => handleAddNodeOption(opt.type)}
+                    style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '9px',
+                      padding: '8px 9px',
+                      borderRadius: '8px',
+                      border: '1px solid transparent',
+                      backgroundColor: 'transparent',
+                      cursor: 'pointer',
+                      fontFamily: "'Kanit', sans-serif",
+                      transition: 'background-color 0.12s ease'
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = st.headerBg;
+                      e.currentTarget.style.borderColor = st.border;
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'transparent';
+                      e.currentTarget.style.borderColor = 'transparent';
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: '8px',
+                        backgroundColor: st.headerBg,
+                        border: `1px solid ${st.border}`,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0
+                      }}
+                    >
+                      <Icon size={14} color={st.color} />
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
+                        {opt.label}
+                      </div>
+                      <div style={{ fontSize: '10.5px', color: '#64748b', lineHeight: 1.2 }}>
+                        {opt.desc}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* BOTTOM-LEFT: Floating Zoom In / Zoom Out / % / Fit Pill */}
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          onWheel={(e) => e.stopPropagation()}
+          style={{
+            position: 'absolute',
+            bottom: '12px',
+            left: '12px',
+            pointerEvents: 'auto',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+            padding: '5px',
+            borderRadius: '11px',
+            backgroundColor: 'rgba(255, 255, 255, 0.96)',
+            border: '1px solid #cbd5e1',
+            boxShadow: '0 6px 18px -4px rgba(15, 23, 42, 0.16)',
+            backdropFilter: 'blur(4px)',
+            fontFamily: "'Kanit', sans-serif"
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => zoomAroundCenter(1 / 1.15)}
+            title="ซูมออก"
+            style={{ width: 28, height: 28, borderRadius: '8px', border: '1px solid #e2e8f0', background: '#f8fafc', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#334155', padding: 0 }}
+          >
+            <ZoomOut size={14} />
+          </button>
+          <span style={{ minWidth: '44px', textAlign: 'center', fontSize: '12px', fontWeight: 800, color: '#0f172a' }}>
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={() => zoomAroundCenter(1.15)}
+            title="ซูมเข้า"
+            style={{ width: 28, height: 28, borderRadius: '8px', border: '1px solid #e2e8f0', background: '#f8fafc', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#334155', padding: 0 }}
+          >
+            <ZoomIn size={14} />
+          </button>
+          <div style={{ width: '1px', height: '18px', backgroundColor: '#cbd5e1', margin: '0 2px' }} />
+          <button
+            type="button"
+            onClick={handleFitView}
+            title="ปรับพอดีจอ (Fit)"
+            style={{ height: 28, padding: '0 10px', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#f8fafc', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer', color: '#334155', fontSize: '11.5px', fontWeight: 700, fontFamily: "'Kanit', sans-serif" }}
+          >
+            <Maximize2 size={12} />
+            <span>Fit</span>
+          </button>
+        </div>
+
         {/* Edge Floating Popover anchored beside selected edge midpoint */}
         {(() => {
           if (!selectedEdge) return null;
@@ -982,7 +1293,6 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
                 gap: '8px'
               }}
             >
-              {/* Left caret */}
               <div
                 style={{
                   position: 'absolute',
@@ -1066,10 +1376,10 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
           );
         })()}
 
-        {/* Node Floating Popover anchored to the right of the selected node */}
+        {/* Node Floating Popover anchored to the right of the single selected node */}
         {(() => {
-          if (!isNodePopoverOpen || !selectedNodeId || !renderNodePopover) return null;
-          const node = nodeMap.get(selectedNodeId);
+          if (!isNodePopoverOpen || selectedNodeIds.length !== 1 || !renderNodePopover) return null;
+          const node = nodeMap.get(selectedNodeIds[0]);
           if (!node) return null;
           const nodeLeft = pan.x + node.x * zoom;
           const nodeRight = pan.x + (node.x + NODE_WIDTH) * zoom;
@@ -1102,7 +1412,6 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
                 fontFamily: "'Kanit', sans-serif"
               }}
             >
-              {/* Left caret pointing at the selected node */}
               <div
                 style={{
                   position: 'absolute',
@@ -1121,7 +1430,6 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
             </div>
           );
         })()}
-      </div>
       </div>
     </div>
   );

@@ -1,7 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  Bot,
-  Plus,
   Play,
   Save,
   Trash2,
@@ -14,8 +12,6 @@ import {
   AlertTriangle,
   RotateCcw,
   LayoutGrid,
-  Cpu,
-  UserCheck,
   X,
   Power
 } from 'lucide-react';
@@ -99,10 +95,11 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
   const [draftIsActive, setDraftIsActive] = useState<boolean>(false);
   const [isDirty, setIsDirty] = useState<boolean>(false);
 
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [isNodeModalOpen, setIsNodeModalOpen] = useState<boolean>(false);
   const [nodePopoverTab, setNodePopoverTab] = useState<'general' | 'tools'>('general');
+  const selectedNodeId = selectedNodeIds.length === 1 ? selectedNodeIds[0] : null;
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -167,7 +164,7 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
     }
     const meta = AI_TASK_META_LIST.find((t) => t.key === selectedTaskKey);
     if (meta) setGoalPrompt(meta.samplePrompt);
-    setSelectedNodeId(null);
+    setSelectedNodeIds([]);
     setSelectedEdgeId(null);
     setIsNodeModalOpen(false);
     setLastRun(null);
@@ -206,15 +203,20 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
     setIsDirty(true);
   };
 
-  const handleMoveNode = useCallback((nodeId: string, x: number, y: number) => {
+  const handleMoveNodes = useCallback((updates: Array<{ id: string; x: number; y: number }>) => {
+    if (updates.length === 0) return;
+    const map = new Map(updates.map((u) => [u.id, u]));
     setDraftGraph((prev) => ({
       ...prev,
-      nodes: prev.nodes.map((n) => (n.id === nodeId ? { ...n, x, y } : n))
+      nodes: prev.nodes.map((n) => {
+        const u = map.get(n.id);
+        return u ? { ...n, x: u.x, y: u.y } : n;
+      })
     }));
     setIsDirty(true);
   }, []);
 
-  const handleAddNode = (type: WorkflowNodeType) => {
+  const handleAddNode = (type: WorkflowNodeType, worldCenter?: { x: number; y: number }) => {
     const id = `${type}_${Date.now().toString(36).slice(-5)}`;
     const defaults: Record<WorkflowNodeType, { name: string; roleTitle: string; modelMode: WorkflowNodeModelMode }> = {
       start: { name: 'Start / Input', roleTitle: 'จุดเริ่มต้น', modelMode: 'inherit' },
@@ -225,7 +227,15 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
       output: { name: 'Output', roleTitle: 'ส่งคืนผลลัพธ์', modelMode: 'inherit' }
     };
     const d = defaults[type];
-    const offset = (draftGraph.nodes.length % 5) * 35;
+    let x = worldCenter ? Math.round((worldCenter.x - 108) / 10) * 10 : 420 + (draftGraph.nodes.length % 5) * 35;
+    let y = worldCenter ? Math.round((worldCenter.y - 52) / 10) * 10 : 120 + (draftGraph.nodes.length % 5) * 35;
+    // Gentle de-overlap nudge if another node is right on the same spot
+    let guard = 0;
+    while (guard < 8 && draftGraph.nodes.some((n) => Math.abs(n.x - x) < 28 && Math.abs(n.y - y) < 28)) {
+      x += 24;
+      y += 24;
+      guard++;
+    }
     const newNode: WorkflowGraphNode = {
       id,
       type,
@@ -243,30 +253,35 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
       requireHitl: type === 'hitl_gate',
       maxRetries: type === 'verifier' ? 1 : 0,
       verificationCriteria: type === 'verifier' ? 'ความถูกต้อง ครบถ้วน และมีแหล่งอ้างอิงชัดเจน' : '',
-      x: 420 + offset,
-      y: 120 + offset
+      x,
+      y
     };
     setDraftGraph((prev) => ({ ...prev, nodes: [...prev.nodes, newNode] }));
-    setSelectedNodeId(id);
+    setSelectedNodeIds([id]);
     setSelectedEdgeId(null);
+    setNodePopoverTab('general');
     setIsNodeModalOpen(true);
     setIsDirty(true);
   };
 
-  const handleDeleteNode = useCallback((nodeId: string) => {
-    const target = draftGraph.nodes.find((n) => n.id === nodeId);
-    if (!target || target.type === 'start' || target.type === 'output') return;
-    if (!window.confirm(`ยืนยันการลบ Node "${target.name}" และเส้นเชื่อมที่เกี่ยวข้อง?`)) return;
+  const handleDeleteNodes = useCallback((nodeIds: string[]) => {
+    const idSet = new Set(nodeIds);
+    const removable = draftGraph.nodes.filter((n) => idSet.has(n.id) && n.type !== 'start' && n.type !== 'output');
+    if (removable.length === 0) return;
+    const msg =
+      removable.length === 1
+        ? `ยืนยันการลบ Node "${removable[0].name}" และเส้นเชื่อมที่เกี่ยวข้อง?`
+        : `ยืนยันการลบทั้งหมด ${removable.length} Nodes และเส้นเชื่อมที่เกี่ยวข้อง?\n(ข้าม Node Start/Output อัตโนมัติ)`;
+    if (!window.confirm(msg)) return;
+    const removeSet = new Set(removable.map((n) => n.id));
     setDraftGraph((prev) => ({
-      nodes: prev.nodes.filter((n) => n.id !== nodeId),
-      edges: prev.edges.filter((e) => e.source !== nodeId && e.target !== nodeId)
+      nodes: prev.nodes.filter((n) => !removeSet.has(n.id)),
+      edges: prev.edges.filter((e) => !removeSet.has(e.source) && !removeSet.has(e.target))
     }));
-    if (selectedNodeId === nodeId) {
-      setSelectedNodeId(null);
-      setIsNodeModalOpen(false);
-    }
+    setSelectedNodeIds((prev) => prev.filter((id) => !removeSet.has(id)));
+    setIsNodeModalOpen(false);
     setIsDirty(true);
-  }, [draftGraph.nodes, selectedNodeId]);
+  }, [draftGraph.nodes]);
 
   const handleAddEdge = (sourceId: string, targetId: string) => {
     if (sourceId === targetId) return;
@@ -318,11 +333,13 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
     setIsDirty(true);
   }, [selectedEdgeId]);
 
-  // Keyboard shortcuts: Delete selected node/edge & Escape to close popup dialog
+  // Keyboard shortcuts: Delete selected node(s)/edge & Escape to close popup dialog / clear selection
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isNodeModalOpen) {
-        setIsNodeModalOpen(false);
+      if (e.key === 'Escape') {
+        if (isNodeModalOpen) setIsNodeModalOpen(false);
+        else if (selectedEdgeId) setSelectedEdgeId(null);
+        else if (selectedNodeIds.length > 0) setSelectedNodeIds([]);
         return;
       }
       if (e.key === 'Delete') {
@@ -336,11 +353,13 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
         ) {
           return;
         }
-        if (selectedNodeId) {
-          const target = draftGraph.nodes.find((n) => n.id === selectedNodeId);
-          if (target && target.type !== 'start' && target.type !== 'output') {
+        if (selectedNodeIds.length > 0) {
+          const removable = draftGraph.nodes.filter(
+            (n) => selectedNodeIds.includes(n.id) && n.type !== 'start' && n.type !== 'output'
+          );
+          if (removable.length > 0) {
             e.preventDefault();
-            handleDeleteNode(selectedNodeId);
+            handleDeleteNodes(selectedNodeIds);
           }
         } else if (selectedEdgeId) {
           e.preventDefault();
@@ -350,7 +369,7 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isNodeModalOpen, selectedNodeId, selectedEdgeId, draftGraph.nodes, handleDeleteNode, handleDeleteEdge]);
+  }, [isNodeModalOpen, selectedNodeIds, selectedEdgeId, draftGraph.nodes, handleDeleteNodes, handleDeleteEdge]);
 
   const handleAutoLayout = () => {
     setDraftGraph((prev) => computeAutoLayout(prev));
@@ -390,7 +409,7 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
       setDraftGraph(restored.graph);
       setDraftIsActive(restored.isActive);
       setIsDirty(false);
-      setSelectedNodeId(null);
+      setSelectedNodeIds([]);
       setSelectedEdgeId(null);
       setIsNodeModalOpen(false);
       setFeedback({ ok: true, msg: 'รีเซ็ตกราฟกลับเป็น Blueprint มาตรฐานเรียบร้อยแล้ว' });
@@ -457,11 +476,6 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
     else cur.add(dsId);
     updateNode(selectedNode.id, { allowedDatasets: cur.size > 0 ? Array.from(cur) : ['*'] });
   };
-
-  const relatedEdges = useMemo(() => {
-    if (!selectedNodeId) return [];
-    return draftGraph.edges.filter((e) => e.source === selectedNodeId || e.target === selectedNodeId);
-  }, [draftGraph.edges, selectedNodeId]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', fontFamily: "'Kanit', sans-serif", width: '100%' }}>
@@ -544,72 +558,34 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
               </label>
             </div>
 
-            {/* Node Creation & Graph Actions Toolbar */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', paddingTop: '8px', borderTop: '1px solid #f1f5f9' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', marginRight: '2px' }}>เพิ่ม Node:</span>
-                {([
-                  { type: 'agent' as WorkflowNodeType, label: '+ Agent', icon: Bot, color: '#1d4ed8', bg: '#eff6ff', border: '#93c5fd' },
-                  { type: 'orchestrator' as WorkflowNodeType, label: '+ Orchestrator', icon: Cpu, color: '#6d28d9', bg: '#f5f3ff', border: '#c4b5fd' },
-                  { type: 'verifier' as WorkflowNodeType, label: '+ Verifier', icon: ShieldCheck, color: '#b45309', bg: '#fffbeb', border: '#fcd34d' },
-                  { type: 'hitl_gate' as WorkflowNodeType, label: '+ HITL Gate', icon: UserCheck, color: '#be185d', bg: '#fdf2f8', border: '#f9a8d4' }
-                ]).map((b) => {
-                  const Icon = b.icon;
-                  return (
-                    <button
-                      key={b.type}
-                      type="button"
-                      onClick={() => handleAddNode(b.type)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        padding: '5px 10px',
-                        borderRadius: '8px',
-                        border: `1px solid ${b.border}`,
-                        backgroundColor: b.bg,
-                        color: b.color,
-                        fontSize: '11.5px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        fontFamily: "'Kanit', sans-serif"
-                      }}
-                    >
-                      <Icon size={13} />
-                      <span>{b.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={handleAutoLayout}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 11px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#334155', fontSize: '12px', fontWeight: 700, cursor: 'pointer', fontFamily: "'Kanit', sans-serif" }}
-                >
-                  <LayoutGrid size={13} />
-                  <span>Auto Layout</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={resetting}
-                  onClick={() => void handleResetWorkflow()}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 11px', borderRadius: '8px', border: '1px solid #fed7aa', backgroundColor: '#fff7ed', color: '#c2410c', fontSize: '12px', fontWeight: 700, cursor: resetting ? 'wait' : 'pointer', fontFamily: "'Kanit', sans-serif" }}
-                >
-                  <RotateCcw size={13} />
-                  <span>{resetting ? 'กำลังรีเซ็ต...' : 'รีเซ็ตค่าเริ่มต้น'}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleSaveWorkflow()}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 14px', borderRadius: '8px', border: 'none', backgroundColor: '#4f46e5', color: '#ffffff', fontSize: '12.5px', fontWeight: 700, cursor: saving ? 'wait' : 'pointer', fontFamily: "'Kanit', sans-serif" }}
-                >
-                  <Save size={14} />
-                  <span>{saving ? 'กำลังบันทึก...' : 'บันทึก Workflow'}</span>
-                </button>
-              </div>
+            {/* Graph Actions Toolbar (Add Node button moved inside Canvas top-right) */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', gap: '6px', paddingTop: '8px', borderTop: '1px solid #f1f5f9' }}>
+              <button
+                type="button"
+                onClick={handleAutoLayout}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 11px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#334155', fontSize: '12px', fontWeight: 700, cursor: 'pointer', fontFamily: "'Kanit', sans-serif" }}
+              >
+                <LayoutGrid size={13} />
+                <span>Auto Layout</span>
+              </button>
+              <button
+                type="button"
+                disabled={resetting}
+                onClick={() => void handleResetWorkflow()}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 11px', borderRadius: '8px', border: '1px solid #fed7aa', backgroundColor: '#fff7ed', color: '#c2410c', fontSize: '12px', fontWeight: 700, cursor: resetting ? 'wait' : 'pointer', fontFamily: "'Kanit', sans-serif" }}
+              >
+                <RotateCcw size={13} />
+                <span>{resetting ? 'กำลังรีเซ็ต...' : 'รีเซ็ตค่าเริ่มต้น'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSaveWorkflow()}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 14px', borderRadius: '8px', border: 'none', backgroundColor: '#4f46e5', color: '#ffffff', fontSize: '12.5px', fontWeight: 700, cursor: saving ? 'wait' : 'pointer', fontFamily: "'Kanit', sans-serif" }}
+              >
+                <Save size={14} />
+                <span>{saving ? 'กำลังบันทึก...' : 'บันทึก Workflow'}</span>
+              </button>
             </div>
 
             {feedback && (
@@ -641,16 +617,16 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
               <AgentWorkflowCanvas
                 graph={draftGraph}
                 fitKey={selectedTaskKey}
-                selectedNodeId={selectedNodeId}
+                selectedNodeIds={selectedNodeIds}
                 selectedEdgeId={selectedEdgeId}
                 isNodePopoverOpen={isNodeModalOpen}
                 nodeTraces={lastRun?.nodeTraces || []}
-                onSelectNode={(nid) => {
-                  setSelectedNodeId(nid);
-                  if (!nid) setIsNodeModalOpen(false);
+                onSelectNodes={(nids) => {
+                  setSelectedNodeIds(nids);
+                  if (nids.length !== 1) setIsNodeModalOpen(false);
                 }}
                 onOpenNodeInspector={(nid) => {
-                  setSelectedNodeId(nid);
+                  setSelectedNodeIds([nid]);
                   setSelectedEdgeId(null);
                   setNodePopoverTab('general');
                   setIsNodeModalOpen(true);
@@ -659,8 +635,9 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
                   setSelectedEdgeId(eid);
                   if (eid) setIsNodeModalOpen(false);
                 }}
-                onMoveNode={handleMoveNode}
-                onDeleteNode={handleDeleteNode}
+                onMoveNodes={handleMoveNodes}
+                onDeleteNodes={handleDeleteNodes}
+                onAddNodeAt={handleAddNode}
                 onAddEdge={handleAddEdge}
                 onUpdateEdgeCondition={handleUpdateEdgeCondition}
                 onDeleteEdge={handleDeleteEdge}
@@ -958,7 +935,7 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
                           {node.type !== 'start' && node.type !== 'output' && (
                             <button
                               type="button"
-                              onClick={() => handleDeleteNode(node.id)}
+                              onClick={() => handleDeleteNodes([node.id])}
                               style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 9px', borderRadius: '7px', border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', fontSize: '11px', fontWeight: 700, cursor: 'pointer', fontFamily: "'Kanit', sans-serif" }}
                             >
                               <Trash2 size={12} />
