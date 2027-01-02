@@ -321,7 +321,7 @@ export const AdminTokenQuotaPanel: React.FC = () => {
             </div>
             <div>
               <div style={{ fontSize: '14.5px', fontWeight: 800, color: '#0f172a' }}>
-                โควตา Token และงบประมาณ — Social Eye
+                โควตา Token — Social Eye
               </div>
               <div style={{ fontSize: '11.5px', color: '#64748b' }}>
                 จัดสรรสัดส่วน Token จากเพดานรวมของระบบหลักสำหรับระบบ Social Eye
