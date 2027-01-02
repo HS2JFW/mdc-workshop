@@ -13,7 +13,18 @@ export const PROVIDER_PRESETS = {
       fast: 'google/gemini-2.0-flash-001',
       standard: 'openai/gpt-4o-mini',
       reasoning: 'anthropic/claude-3.5-sonnet'
-    }
+    },
+    defaultModelList: [
+      'google/gemini-2.0-flash-001',
+      'google/gemini-2.5-flash',
+      'google/gemini-2.5-pro',
+      'openai/gpt-4o-mini',
+      'openai/gpt-4o',
+      'anthropic/claude-3.5-haiku',
+      'anthropic/claude-3.5-sonnet',
+      'deepseek/deepseek-chat',
+      'google/gemma-4-31b-it:free'
+    ]
   },
   openai: {
     id: 'openai',
@@ -27,7 +38,16 @@ export const PROVIDER_PRESETS = {
       fast: 'gpt-4o-mini',
       standard: 'gpt-4o',
       reasoning: 'o3-mini'
-    }
+    },
+    defaultModelList: [
+      'gpt-4o-mini',
+      'gpt-4.1-mini',
+      'gpt-4o',
+      'gpt-4.1',
+      'o3-mini',
+      'o4-mini',
+      'text-embedding-3-small'
+    ]
   },
   anthropic: {
     id: 'anthropic',
@@ -41,7 +61,14 @@ export const PROVIDER_PRESETS = {
       fast: 'claude-haiku-4-5',
       standard: 'claude-sonnet-4-5',
       reasoning: 'claude-opus-4-1'
-    }
+    },
+    defaultModelList: [
+      'claude-haiku-4-5',
+      'claude-sonnet-4-5',
+      'claude-opus-4-1',
+      'claude-3-5-haiku-latest',
+      'claude-3-5-sonnet-latest'
+    ]
   },
   google_gemini: {
     id: 'google_gemini',
@@ -55,7 +82,14 @@ export const PROVIDER_PRESETS = {
       fast: 'gemini-2.0-flash',
       standard: 'gemini-2.5-flash',
       reasoning: 'gemini-2.5-pro'
-    }
+    },
+    defaultModelList: [
+      'gemini-2.0-flash',
+      'gemini-2.5-flash',
+      'gemini-2.5-pro',
+      'gemini-2.0-flash-lite',
+      'text-embedding-004'
+    ]
   },
   custom_api_gateway: {
     id: 'custom_api_gateway',
@@ -69,11 +103,37 @@ export const PROVIDER_PRESETS = {
       fast: 'gpt-4o-mini',
       standard: 'gpt-4o',
       reasoning: 'claude-sonnet-4-5'
-    }
+    },
+    defaultModelList: [
+      'gemma-4-31b-it',
+      'gpt-4o-mini',
+      'gpt-4o',
+      'claude-sonnet-4-5',
+      'qwen3-32b',
+      'embeded'
+    ]
   }
 };
 
 const PROVIDER_IDS = Object.keys(PROVIDER_PRESETS);
+
+function normalizeModelList(rawList, fallbackList = []) {
+  if (!Array.isArray(rawList)) return [...fallbackList];
+  const seen = new Set();
+  const out = [];
+  for (const item of rawList) {
+    const clean = String(item || '').trim().slice(0, 160);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= 100) break;
+  }
+  return out.length > 0 ? out : [...fallbackList];
+}
+
+function isLikelyEmbeddingModel(modelId = '') {
+  return /(embed|embedding|bge-|e5-|nomic-embed|text-embedding|jina-embeddings)/i.test(String(modelId || ''));
+}
 
 export const DEFAULT_AI_TASK_ROUTING = {
   unstructured_ingest: { tier: 'standard', customModel: '' },
@@ -311,6 +371,7 @@ export const AI_GOVERNANCE_DDL_PG = `
     api_keys_pool TEXT DEFAULT '',
     provider_keys_json TEXT DEFAULT '{}',
     provider_urls_json TEXT DEFAULT '{}',
+    provider_models_json TEXT DEFAULT '{}',
     task_routing_json TEXT DEFAULT '{}',
     azure_deployment TEXT DEFAULT '',
     azure_api_version TEXT DEFAULT '2024-08-01-preview',
@@ -605,6 +666,7 @@ export function createAiGatewayEngine({
 
     let storedKeysMap = {};
     let storedUrlsMap = {};
+    let storedModelsMap = {};
     try {
       if (row?.provider_keys_json) {
         const parsed = JSON.parse(row.provider_keys_json);
@@ -615,6 +677,12 @@ export function createAiGatewayEngine({
       if (row?.provider_urls_json) {
         const parsed = JSON.parse(row.provider_urls_json);
         if (parsed && typeof parsed === 'object') storedUrlsMap = parsed;
+      }
+    } catch {}
+    try {
+      if (row?.provider_models_json) {
+        const parsed = JSON.parse(row.provider_models_json);
+        if (parsed && typeof parsed === 'object') storedModelsMap = parsed;
       }
     } catch {}
 
@@ -635,6 +703,7 @@ export function createAiGatewayEngine({
     const providerRawKeys = {};
     const providerKeyPools = {};
     const providerBaseUrls = {};
+    const providerModels = {};
 
     for (const pid of PROVIDER_IDS) {
       const preset = PROVIDER_PRESETS[pid];
@@ -653,6 +722,7 @@ export function createAiGatewayEngine({
       const savedUrl = typeof storedUrlsMap[pid] === 'string' ? storedUrlsMap[pid].trim() : '';
       providerBaseUrls[pid] =
         savedUrl || (pid === activeProvider && row?.base_url ? String(row.base_url).trim() : '') || preset.baseUrl;
+      providerModels[pid] = normalizeModelList(storedModelsMap[pid], preset.defaultModelList || []);
     }
 
     const keys = providerRawKeys[activeProvider] || [];
@@ -675,6 +745,7 @@ export function createAiGatewayEngine({
       maskedKeys: keys.map((k, idx) => ({ slot: idx + 1, masked: maskKey(k) })),
       providerKeyPools,
       providerBaseUrls,
+      providerModels,
       taskRouting: normalizeTaskRouting(row?.task_routing_json),
       updatedBy: row?.updated_by || 'system',
       updatedAt: row?.updated_at || '',
@@ -701,9 +772,30 @@ export function createAiGatewayEngine({
 
     const nextKeysMap = {};
     const nextUrlsMap = {};
+    const nextModelsMap = {};
     for (const pid of PROVIDER_IDS) {
       nextKeysMap[pid] = (current._providerRawKeys?.[pid] || []).join('\n');
       nextUrlsMap[pid] = current.providerBaseUrls?.[pid] || PROVIDER_PRESETS[pid].baseUrl;
+      nextModelsMap[pid] = Array.isArray(current.providerModels?.[pid])
+        ? [...current.providerModels[pid]]
+        : [...(PROVIDER_PRESETS[pid].defaultModelList || [])];
+    }
+
+    if (body.providerModels && typeof body.providerModels === 'object') {
+      for (const pid of PROVIDER_IDS) {
+        if (Array.isArray(body.providerModels[pid])) {
+          const seen = new Set();
+          const cleaned = [];
+          for (const item of body.providerModels[pid]) {
+            const m = String(item || '').trim().slice(0, 160);
+            if (!m || seen.has(m)) continue;
+            seen.add(m);
+            cleaned.push(m);
+            if (cleaned.length >= 100) break;
+          }
+          nextModelsMap[pid] = cleaned.length > 0 ? cleaned : [...(PROVIDER_PRESETS[pid].defaultModelList || [])];
+        }
+      }
     }
 
     if (body.providerKeysPools && typeof body.providerKeysPools === 'object') {
@@ -741,6 +833,7 @@ export function createAiGatewayEngine({
 
     const providerKeysJson = JSON.stringify(nextKeysMap);
     const providerUrlsJson = JSON.stringify(nextUrlsMap);
+    const providerModelsJson = JSON.stringify(nextModelsMap);
     const nextTaskRouting = normalizeTaskRouting(
       body.taskRouting && typeof body.taskRouting === 'object' ? body.taskRouting : current.taskRouting
     );
@@ -749,16 +842,17 @@ export function createAiGatewayEngine({
     await dbExec(
       `INSERT INTO ai_provider_config
         (id, active_provider, base_url, api_keys_pool, provider_keys_json, provider_urls_json,
-         task_routing_json, azure_deployment, azure_api_version,
+         provider_models_json, task_routing_json, azure_deployment, azure_api_version,
          fast_model, standard_model, reasoning_model, enforce_no_training, zdr_enabled,
          cache_enabled, cache_ttl_seconds, updated_by, updated_at)
-       VALUES ('default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+       VALUES ('default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        ON CONFLICT (id) DO UPDATE SET
          active_provider = EXCLUDED.active_provider,
          base_url = EXCLUDED.base_url,
          api_keys_pool = EXCLUDED.api_keys_pool,
          provider_keys_json = EXCLUDED.provider_keys_json,
          provider_urls_json = EXCLUDED.provider_urls_json,
+         provider_models_json = EXCLUDED.provider_models_json,
          task_routing_json = EXCLUDED.task_routing_json,
          azure_deployment = EXCLUDED.azure_deployment,
          azure_api_version = EXCLUDED.azure_api_version,
@@ -773,22 +867,23 @@ export function createAiGatewayEngine({
          updated_at = EXCLUDED.updated_at`,
       [
         activeProvider, baseUrl, activePoolStr, providerKeysJson, providerUrlsJson,
-        taskRoutingJson, azureDeployment, azureApiVersion,
+        providerModelsJson, taskRoutingJson, azureDeployment, azureApiVersion,
         fastModel, standardModel, reasoningModel, enforceNoTraining, zdrEnabled,
         cacheEnabled, cacheTtlSeconds, actorId, now
       ],
       `INSERT INTO ai_provider_config
         (id, active_provider, base_url, api_keys_pool, provider_keys_json, provider_urls_json,
-         task_routing_json, azure_deployment, azure_api_version,
+         provider_models_json, task_routing_json, azure_deployment, azure_api_version,
          fast_model, standard_model, reasoning_model, enforce_no_training, zdr_enabled,
          cache_enabled, cache_ttl_seconds, updated_by, updated_at)
-       VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          active_provider = excluded.active_provider,
          base_url = excluded.base_url,
          api_keys_pool = excluded.api_keys_pool,
          provider_keys_json = excluded.provider_keys_json,
          provider_urls_json = excluded.provider_urls_json,
+         provider_models_json = excluded.provider_models_json,
          task_routing_json = excluded.task_routing_json,
          azure_deployment = excluded.azure_deployment,
          azure_api_version = excluded.azure_api_version,
@@ -803,7 +898,7 @@ export function createAiGatewayEngine({
          updated_at = excluded.updated_at`,
       [
         activeProvider, baseUrl, activePoolStr, providerKeysJson, providerUrlsJson,
-        taskRoutingJson, azureDeployment, azureApiVersion,
+        providerModelsJson, taskRoutingJson, azureDeployment, azureApiVersion,
         fastModel, standardModel, reasoningModel, enforceNoTraining, zdrEnabled,
         cacheEnabled, cacheTtlSeconds, actorId, now
       ]
@@ -1678,6 +1773,385 @@ export function createAiGatewayEngine({
     };
   }
 
+  async function fetchProviderAvailableModels({ provider = '', baseUrl = '', apiKeysPool = '' } = {}) {
+    const cfg = await getProviderConfig(true);
+    const providerId = PROVIDER_PRESETS[provider] ? provider : cfg.activeProvider;
+    const preset = PROVIDER_PRESETS[providerId];
+    const resolvedBase = String(baseUrl || '').trim() || cfg.providerBaseUrls?.[providerId] || preset.baseUrl;
+    const draftKeys = parseKeyPool(apiKeysPool || '');
+    const storedKeys = cfg._providerRawKeys?.[providerId] || [];
+    const apiKey = draftKeys[0] || storedKeys[0] || '';
+
+    let modelsUrl = '';
+    const headers = { Accept: 'application/json' };
+    if (providerId === 'anthropic') {
+      let b = resolvedBase.replace(/\/+$/, '').replace(/\/messages$/i, '');
+      if (!b.endsWith('/v1')) b = `${b}/v1`;
+      modelsUrl = `${b}/models`;
+      headers['anthropic-version'] = '2023-06-01';
+      if (apiKey) headers['x-api-key'] = apiKey;
+    } else {
+      const b = toSocialEyeBaseEndpoint(resolvedBase);
+      modelsUrl = `${b}/models`;
+      if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    try {
+      const resp = await fetch(modelsUrl, { method: 'GET', headers, signal: controller.signal });
+      clearTimeout(timeoutId);
+      if (!resp.ok) {
+        const errText = await resp.text().catch(() => '');
+        return {
+          ok: false,
+          provider: providerId,
+          endpointUrl: modelsUrl,
+          count: 0,
+          models: [],
+          message: `ดึงรายชื่อโมเดลไม่สำเร็จ (HTTP ${resp.status}): ${errText.slice(0, 180)}`
+        };
+      }
+      const json = await resp.json().catch(() => ({}));
+      const rawItems = Array.isArray(json?.data)
+        ? json.data
+        : Array.isArray(json?.models)
+          ? json.models
+          : Array.isArray(json)
+            ? json
+            : [];
+      const seen = new Set();
+      const models = [];
+      for (const item of rawItems) {
+        let id = '';
+        if (typeof item === 'string') id = item;
+        else if (item && typeof item === 'object') {
+          id = String(item.id || item.name || '').replace(/^models\//i, '');
+        }
+        id = id.trim().slice(0, 160);
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        models.push(id);
+        if (models.length >= 100) break;
+      }
+      return {
+        ok: models.length > 0,
+        provider: providerId,
+        endpointUrl: modelsUrl,
+        count: models.length,
+        models,
+        message:
+          models.length > 0
+            ? `ดึงรายชื่อโมเดลจาก ${preset.label} สำเร็จ ${models.length} โมเดล`
+            : 'ไม่พบรายชื่อโมเดลในคำตอบของ API'
+      };
+    } catch (err) {
+      clearTimeout(timeoutId);
+      return {
+        ok: false,
+        provider: providerId,
+        endpointUrl: modelsUrl,
+        count: 0,
+        models: [],
+        message: err?.name === 'AbortError' ? 'หมดเวลาเชื่อมต่อ API (/models)' : String(err?.message || err)
+      };
+    }
+  }
+
+  function buildHeuristicRouting(chatModels, embeddingModels) {
+    const scoreFast = (m) => {
+      const s = m.toLowerCase();
+      let score = 0;
+      if (s.includes('flash-lite') || s.includes('nano')) score += 6;
+      if (s.includes('mini') || s.includes('flash') || s.includes('haiku') || s.includes('8b') || s.includes('7b') || s.includes('small')) score += 4;
+      if (s.includes('free')) score += 2;
+      if (s.includes('opus') || s.includes('pro') || s.includes('o3') || s.includes('o4') || s.includes('o1')) score -= 4;
+      return score;
+    };
+    const scoreReasoning = (m) => {
+      const s = m.toLowerCase();
+      let score = 0;
+      if (s.includes('opus') || s.includes('o3') || s.includes('o4') || s.includes('o1') || s.includes('r1')) score += 7;
+      if (s.includes('pro') || s.includes('sonnet') || s.includes('reasoning') || s.includes('70b') || s.includes('deepseek')) score += 4;
+      if (s.includes('4.1') && !s.includes('mini')) score += 3;
+      if (s.includes('31b') || s.includes('32b')) score += 2;
+      if (s.includes('mini') || s.includes('haiku') || s.includes('flash-lite')) score -= 3;
+      return score;
+    };
+    const scoreStandard = (m) => {
+      const s = m.toLowerCase();
+      let score = 0;
+      if (s.includes('sonnet') || s.includes('2.5-flash') || s.includes('gpt-4o') || s.includes('gpt-4.1') || s.includes('qwen3') || s.includes('31b') || s.includes('32b')) score += 5;
+      if (s.includes('mini') && !s.includes('o3') && !s.includes('o4')) score += 2;
+      if (s.includes('opus') || s.includes('o3') || s.includes('o4')) score -= 2;
+      if (s.includes('flash-lite') || s.includes('haiku')) score -= 1;
+      return score;
+    };
+
+    const pickBest = (list, scorer, avoid = []) => {
+      const filtered = list.filter((m) => !avoid.includes(m));
+      const pool = filtered.length > 0 ? filtered : list;
+      return [...pool].sort((a, b) => scorer(b) - scorer(a))[0] || list[0];
+    };
+
+    const fastModel = pickBest(chatModels, scoreFast);
+    const reasoningModel = pickBest(chatModels, scoreReasoning, chatModels.length >= 2 ? [fastModel] : []);
+    const standardModel = pickBest(
+      chatModels,
+      scoreStandard,
+      chatModels.length >= 3 ? [fastModel, reasoningModel] : []
+    );
+
+    const tierModelSet = new Set([fastModel, standardModel, reasoningModel]);
+    const extraModels = chatModels.filter((m) => !tierModelSet.has(m));
+    const multimodalExtra = extraModels.find((m) => /(gemini|gpt-4o|gpt-4\.1|sonnet|vision|vl)/i.test(m));
+    const fastExtra = extraModels.find((m) => /(gemma|qwen|mini|haiku|flash|free)/i.test(m));
+    const deepExtra = extraModels.find((m) => /(deepseek|sonnet|pro|opus|o3|o4|32b|31b)/i.test(m));
+    const embeddingModel = embeddingModels[0] || '';
+
+    const taskRouting = {
+      unstructured_ingest: multimodalExtra
+        ? {
+            mode: 'custom',
+            tier: 'standard',
+            customModel: multimodalExtra,
+            reason: `เลือก Custom (${multimodalExtra}) เพราะเหมาะกับงานสกัดเอกสารหลายรูปแบบ/Multimodal แยกจาก Tier หลัก`
+          }
+        : {
+            mode: 'tier',
+            tier: 'standard',
+            customModel: '',
+            reason: `ใช้ Tier 2 (Standard: ${standardModel}) เพื่อความแม่นยำในการสกัดข้อมูล PDF/ภาพ/DOCX เป็นตาราง`
+          },
+      synergy_dashboard: deepExtra && deepExtra !== multimodalExtra
+        ? {
+            mode: 'custom',
+            tier: 'reasoning',
+            customModel: deepExtra,
+            reason: `เลือก Custom (${deepExtra}) เพื่อวิเคราะห์สหสัมพันธ์ 77 จังหวัดและออกแบบ Blueprint กราฟเชิงลึก`
+          }
+        : {
+            mode: 'tier',
+            tier: 'reasoning',
+            customModel: '',
+            reason: `ใช้ Tier 3 (Reasoning: ${reasoningModel}) เหมาะกับการสังเคราะห์ความสัมพันธ์หลายชุดข้อมูล`
+          },
+      project_grant: {
+        mode: 'tier',
+        tier: 'standard',
+        customModel: '',
+        reason: `ใช้ Tier 2 (Standard: ${standardModel}) สมดุลด้านภาษาไทย การประเมินเกณฑ์ Rubric และร่างข้อเสนอโครงการ`
+      },
+      report_copilot: {
+        mode: 'tier',
+        tier: 'standard',
+        customModel: '',
+        reason: `ใช้ Tier 2 (Standard: ${standardModel}) เหมาะกับการปรับแต่งรายงาน สไลด์ และคำสั่งกราฟ`
+      },
+      socialeye_nlp: fastExtra
+        ? {
+            mode: 'custom',
+            tier: 'fast',
+            customModel: fastExtra,
+            reason: `เลือก Custom (${fastExtra}) สำหรับงานจำแนก Sentiment/Severity ปริมาณมากให้คุ้มค่าและรวดเร็ว`
+          }
+        : {
+            mode: 'tier',
+            tier: 'fast',
+            customModel: '',
+            reason: `ใช้ Tier 1 (Fast: ${fastModel}) ตอบสนองไวและประหยัดต้นทุนสำหรับงาน NLP จำนวนมาก`
+          },
+      agentic_ai: {
+        mode: 'tier',
+        tier: 'reasoning',
+        customModel: '',
+        reason: `ใช้ Tier 3 (Reasoning: ${reasoningModel}) เพื่อวางแผนหลายขั้นตอนและเรียกใช้เครื่องมือได้แม่นยำ`
+      }
+    };
+
+    const summary =
+      `จัดสรรตามกฎอัจฉริยะจาก ${chatModels.length} Chat Model` +
+      (embeddingModel ? ` และคัดแยก ${embeddingModel} ไปช่อง Embedding Model ของ SocialEye อัตโนมัติ` : '');
+
+    return { fastModel, standardModel, reasoningModel, embeddingModel, taskRouting, summary };
+  }
+
+  async function recommendRoutingWithAi({ provider = '', baseUrl = '', apiKeysPool = '', models = [], actorId = 'admin', actorRole = 'admin' } = {}) {
+    const cfg = await getProviderConfig(true);
+    const providerId = PROVIDER_PRESETS[provider] ? provider : cfg.activeProvider;
+    const preset = PROVIDER_PRESETS[providerId];
+    const resolvedList = normalizeModelList(models, cfg.providerModels?.[providerId] || preset.defaultModelList || []);
+    const chatModels = resolvedList.filter((m) => !isLikelyEmbeddingModel(m));
+    const embeddingModels = resolvedList.filter((m) => isLikelyEmbeddingModel(m));
+
+    if (chatModels.length === 0) {
+      return {
+        ok: false,
+        provider: providerId,
+        error: 'ไม่มีรายชื่อ Chat Model ในรายการของ Provider นี้ กรุณาเพิ่มอย่างน้อย 1 โมเดลก่อน'
+      };
+    }
+
+    const heuristic = buildHeuristicRouting(chatModels, embeddingModels);
+    const resolvedBase = String(baseUrl || '').trim() || cfg.providerBaseUrls?.[providerId] || preset.baseUrl;
+    const draftKeys = parseKeyPool(apiKeysPool || '');
+    const storedKeys = cfg._providerRawKeys?.[providerId] || [];
+    const apiKey = draftKeys[0] || storedKeys[0] || '';
+    const allowNoKey = providerId === 'custom_api_gateway';
+
+    if (!allowNoKey && !apiKey) {
+      return {
+        ok: true,
+        source: 'heuristic',
+        provider: providerId,
+        fallbackReason: `ยังไม่ได้ระบุ API Key สำหรับ ${preset.label} จึงจัดสรรด้วยกฎอัจฉริยะเบื้องต้นแทน`,
+        recommendation: heuristic
+      };
+    }
+
+    const endpointUrl = resolveChatEndpoint(providerId, resolvedBase);
+    const judgeModel = heuristic.standardModel || heuristic.fastModel || chatModels[0];
+    const systemPrompt =
+      'คุณเป็นสถาปนิก AI ของระบบศูนย์คุณธรรม (MDC) หน้าที่ของคุณคือเลือกจัดสรรโมเดลให้ 3-Tier และ 6 กลุ่มงานให้คุ้มค่าและเหมาะสมที่สุด ตอบกลับเป็น JSON เท่านั้น (ห้ามใส่คำอธิบายนอก JSON) และต้องเลือกชื่อโมเดลจากรายการ CHAT_MODELS ที่ให้เท่านั้น ห้ามแต่งชื่อโมเดลใหม่เด็ดขาด';
+    const userPrompt = [
+      `Provider: ${preset.label}`,
+      `CHAT_MODELS (เลือกใช้ได้เฉพาะชื่อเหล่านี้เท่านั้น): ${JSON.stringify(chatModels)}`,
+      `EMBEDDING_MODELS (แยกใช้กับ SocialEye Embedding เท่านั้น): ${JSON.stringify(embeddingModels)}`,
+      '',
+      '6 กลุ่มงานที่ต้องจัดสรร:',
+      '1. unstructured_ingest: แปลงไฟล์ PDF/ภาพ/DOCX เป็นตาราง (Multimodal)',
+      '2. synergy_dashboard: วิเคราะห์สหสัมพันธ์ 77 จังหวัด & ออกแบบ Blueprint กราฟ',
+      '3. project_grant: ประเมินโครงการคุณธรรม 5 ด้าน / Hackathon / ร่างข้อเสนอขอทุน',
+      '4. report_copilot: ปรับแต่งรายงาน สไลด์ และกราฟด้วยคำสั่งภาษาไทย',
+      '5. socialeye_nlp: จำแนก Sentiment / Severity 1-5 ปริมาณมากใน Social Eye',
+      '6. agentic_ai: Agentic AI วางแผนหลายขั้นตอนและเรียกใช้เครื่องมือ',
+      '',
+      'ให้ตอบ JSON ตามโครงสร้างนี้เท่านั้น:',
+      '{',
+      '  "fastModel": "<exact id from CHAT_MODELS>",',
+      '  "standardModel": "<exact id from CHAT_MODELS>",',
+      '  "reasoningModel": "<exact id from CHAT_MODELS>",',
+      '  "embeddingModel": "<exact id from EMBEDDING_MODELS or empty string>",',
+      '  "summary": "<สรุปเหตุผลภาพรวมภาษาไทยสั้นกระชับ>",',
+      '  "taskRouting": {',
+      '    "unstructured_ingest": { "mode": "tier|custom", "tier": "fast|standard|reasoning", "customModel": "<exact id when mode=custom else empty>", "reason": "<เหตุผลภาษาไทยสั้น>" },',
+      '    "synergy_dashboard": { ... },',
+      '    "project_grant": { ... },',
+      '    "report_copilot": { ... },',
+      '    "socialeye_nlp": { ... },',
+      '    "agentic_ai": { ... }',
+      '  }',
+      '}'
+    ].join('\n');
+
+    const callRes = await callProviderHttp({
+      providerId,
+      endpointUrl,
+      apiKey,
+      model: judgeModel,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt }
+      ],
+      temperature: 0.1,
+      maxTokens: 1200,
+      timeoutMs: 35000,
+      feature: 'AI Model Routing Recommender',
+      enforceNoTraining: cfg.enforceNoTraining,
+      zdrEnabled: cfg.zdrEnabled
+    });
+
+    if (!callRes.ok) {
+      return {
+        ok: true,
+        source: 'heuristic',
+        provider: providerId,
+        fallbackReason: `เรียก AI (${judgeModel}) ไม่สำเร็จ (${String(callRes.error || callRes.status).slice(0, 140)}) — จึงจัดสรรด้วยกฎอัจฉริยะเบื้องต้นแทน`,
+        recommendation: heuristic
+      };
+    }
+
+    const rawText = String(callRes.data?.choices?.[0]?.message?.content || '').trim();
+    const cleanedJson = rawText
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+
+    let parsed = null;
+    try {
+      const startIdx = cleanedJson.indexOf('{');
+      const endIdx = cleanedJson.lastIndexOf('}');
+      parsed = JSON.parse(startIdx >= 0 && endIdx > startIdx ? cleanedJson.slice(startIdx, endIdx + 1) : cleanedJson);
+    } catch {
+      return {
+        ok: true,
+        source: 'heuristic',
+        provider: providerId,
+        fallbackReason: 'ผลลัพธ์จาก AI ไม่ใช่ JSON ที่สมบูรณ์ — จึงจัดสรรด้วยกฎอัจฉริยะเบื้องต้นแทน',
+        recommendation: heuristic
+      };
+    }
+
+    const chatSet = new Set(chatModels);
+    const embedSet = new Set(embeddingModels);
+    const fastModel = chatSet.has(parsed?.fastModel) ? parsed.fastModel : heuristic.fastModel;
+    const standardModel = chatSet.has(parsed?.standardModel) ? parsed.standardModel : heuristic.standardModel;
+    const reasoningModel = chatSet.has(parsed?.reasoningModel) ? parsed.reasoningModel : heuristic.reasoningModel;
+    const embeddingModel = embedSet.has(parsed?.embeddingModel)
+      ? parsed.embeddingModel
+      : (embeddingModels[0] || '');
+
+    const taskRouting = {};
+    for (const key of AI_TASK_KEYS) {
+      const inc = parsed?.taskRouting?.[key];
+      const fb = heuristic.taskRouting[key];
+      if (!inc || typeof inc !== 'object') {
+        taskRouting[key] = fb;
+        continue;
+      }
+      const tierRaw = String(inc.tier || fb.tier).trim().toLowerCase();
+      const tier = VALID_MODEL_TIERS.has(tierRaw) ? tierRaw : fb.tier;
+      const rawCustom = String(inc.customModel || '').trim();
+      const isCustom = String(inc.mode || '').toLowerCase() === 'custom' && chatSet.has(rawCustom);
+      taskRouting[key] = {
+        mode: isCustom ? 'custom' : 'tier',
+        tier,
+        customModel: isCustom ? rawCustom : '',
+        reason: String(inc.reason || fb.reason).trim().slice(0, 240)
+      };
+    }
+
+    const recommendation = {
+      fastModel,
+      standardModel,
+      reasoningModel,
+      embeddingModel,
+      summary: String(parsed?.summary || heuristic.summary).trim().slice(0, 400),
+      taskRouting
+    };
+
+    platformLogEngine?.enqueue({
+      category: 'ai',
+      level: 'INFO',
+      action: 'AI_ROUTING_RECOMMENDED',
+      message: `AI (${judgeModel}) แนะนำการจัดสรรโมเดลสำหรับ ${preset.label} (Fast: ${fastModel}, Std: ${standardModel}, Reasoning: ${reasoningModel})`,
+      actor_id: actorId,
+      actor_role: actorRole,
+      ai_model: judgeModel,
+      ai_status: 'success',
+      metadata: { provider: providerId, chatCount: chatModels.length, embeddingModel }
+    });
+
+    return {
+      ok: true,
+      source: 'ai',
+      usedModel: judgeModel,
+      provider: providerId,
+      recommendation
+    };
+  }
+
   async function clearResponseCache(actorId = 'admin') {
     await dbExec('DELETE FROM ai_response_cache', [], 'DELETE FROM ai_response_cache', []);
     platformLogEngine?.enqueue({
@@ -1761,6 +2235,45 @@ export function createAiGatewayEngine({
       } catch (err) {
         res.statusCode = 500;
         res.end(JSON.stringify({ ok: false, message: String(err?.message || err) }));
+        return true;
+      }
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/ai-providers/fetch-models') {
+      try {
+        const body = await readJsonBody(req).catch(() => ({}));
+        const result = await fetchProviderAvailableModels({
+          provider: body?.provider || '',
+          baseUrl: body?.baseUrl || '',
+          apiKeysPool: body?.apiKeysPool || ''
+        });
+        res.statusCode = 200;
+        res.end(JSON.stringify(result));
+        return true;
+      } catch (err) {
+        res.statusCode = 500;
+        res.end(JSON.stringify({ ok: false, models: [], count: 0, message: String(err?.message || err) }));
+        return true;
+      }
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/ai-providers/recommend-routing') {
+      try {
+        const body = await readJsonBody(req).catch(() => ({}));
+        const result = await recommendRoutingWithAi({
+          provider: body?.provider || '',
+          baseUrl: body?.baseUrl || '',
+          apiKeysPool: body?.apiKeysPool || '',
+          models: Array.isArray(body?.models) ? body.models : [],
+          actorId: body?.actorId || actorId,
+          actorRole
+        });
+        res.statusCode = result.ok ? 200 : 400;
+        res.end(JSON.stringify(result));
+        return true;
+      } catch (err) {
+        res.statusCode = 500;
+        res.end(JSON.stringify({ ok: false, error: String(err?.message || err) }));
         return true;
       }
     }
@@ -1865,6 +2378,8 @@ export function createAiGatewayEngine({
     evaluateAndFireQuotaAlerts,
     chatCompletion,
     testKeyPool,
+    fetchProviderAvailableModels,
+    recommendRoutingWithAi,
     buildQuarterlyReport,
     build15DayNoticeDraft,
     clearResponseCache,

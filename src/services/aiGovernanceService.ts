@@ -92,6 +92,7 @@ export interface AiProviderPreset {
     standard: string;
     reasoning: string;
   };
+  defaultModelList?: string[];
 }
 
 export interface AiProviderKeyPoolSummary {
@@ -116,10 +117,35 @@ export interface AiProviderConfig {
   maskedKeys: Array<{ slot: number; masked: string }>;
   providerKeyPools?: Partial<Record<AiProviderId, AiProviderKeyPoolSummary>>;
   providerBaseUrls?: Partial<Record<AiProviderId, string>>;
+  providerModels?: Partial<Record<AiProviderId, string[]>>;
   taskRouting?: AiTaskRoutingMap;
   updatedBy: string;
   updatedAt: string;
   presets: Record<AiProviderId, AiProviderPreset>;
+}
+
+export interface AiRoutingRecommendationItem {
+  mode: 'tier' | 'custom';
+  tier: ModelTier;
+  customModel: string;
+  reason: string;
+}
+
+export interface AiRoutingRecommendationResult {
+  ok: boolean;
+  source?: 'ai' | 'heuristic';
+  usedModel?: string;
+  provider?: AiProviderId | string;
+  fallbackReason?: string;
+  error?: string;
+  recommendation?: {
+    fastModel: string;
+    standardModel: string;
+    reasoningModel: string;
+    embeddingModel: string;
+    summary: string;
+    taskRouting: Record<AiTaskKey, AiRoutingRecommendationItem>;
+  };
 }
 
 export interface AiKeyPoolTestItem {
@@ -362,6 +388,7 @@ export async function saveAiProviderConfig(
     apiKeysPool?: string;
     providerKeysPools?: Partial<Record<AiProviderId, string>>;
     providerBaseUrls?: Partial<Record<AiProviderId, string>>;
+    providerModels?: Partial<Record<AiProviderId, string[]>>;
     taskRouting?: AiTaskRoutingMap;
     socialEyeGateway?: SocialEyeGatewaySyncPayload;
     systemPrompt?: string;
@@ -389,6 +416,34 @@ export async function testAiProviderKeyPool(payload: {
 }): Promise<AiKeyPoolTestResult> {
   const actor = getCurrentActorSnapshot();
   const r = await fetch('/api/admin/ai-providers/test-pool', {
+    method: 'POST',
+    headers: actorHeaders(),
+    body: JSON.stringify({ ...payload, actorId: actor.actor_id })
+  });
+  return r.json();
+}
+
+export async function fetchProviderAvailableModels(payload: {
+  provider: AiProviderId;
+  baseUrl?: string;
+  apiKeysPool?: string;
+}): Promise<{ ok: boolean; provider: string; endpointUrl?: string; count: number; models: string[]; message: string }> {
+  const r = await fetch('/api/admin/ai-providers/fetch-models', {
+    method: 'POST',
+    headers: actorHeaders(),
+    body: JSON.stringify(payload)
+  });
+  return r.json();
+}
+
+export async function recommendAiModelRouting(payload: {
+  provider: AiProviderId;
+  baseUrl?: string;
+  apiKeysPool?: string;
+  models: string[];
+}): Promise<AiRoutingRecommendationResult> {
+  const actor = getCurrentActorSnapshot();
+  const r = await fetch('/api/admin/ai-providers/recommend-routing', {
     method: 'POST',
     headers: actorHeaders(),
     body: JSON.stringify({ ...payload, actorId: actor.actor_id })

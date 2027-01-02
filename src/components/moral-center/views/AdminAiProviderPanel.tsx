@@ -18,13 +18,20 @@ import {
   SlidersHorizontal,
   ChevronDown,
   ChevronUp,
-  RotateCcw
+  RotateCcw,
+  Sparkles,
+  Plus,
+  Trash2,
+  Download,
+  ArrowRight
 } from 'lucide-react';
 import {
   fetchAiProviderConfig,
   saveAiProviderConfig,
   testAiProviderConnection,
   testAiProviderKeyPool,
+  fetchProviderAvailableModels,
+  recommendAiModelRouting,
   fetchSocialEyeAiSettings,
   testSocialEyeLlmConnection,
   DEFAULT_AI_TASK_ROUTING,
@@ -32,6 +39,7 @@ import {
   type AiProviderId,
   type AiKeyPoolTestResult,
   type AiKeyPoolTestItem,
+  type AiRoutingRecommendationResult,
   type AiTaskKey,
   type AiTaskRoutingMap,
   type ModelTier
@@ -58,8 +66,11 @@ interface ProviderUiMeta {
     standard: string;
     reasoning: string;
   };
-  popularModels: Array<{ id: string; name: string; desc: string }>;
+  defaultModelList: string[];
 }
+
+const isLikelyEmbeddingModel = (modelId: string): boolean =>
+  /(embed|embedding|bge-|e5-|nomic-embed|text-embedding|jina-embeddings)/i.test(String(modelId || ''));
 
 const PROVIDER_UI_LIST: ProviderUiMeta[] = [
   {
@@ -75,11 +86,16 @@ const PROVIDER_UI_LIST: ProviderUiMeta[] = [
       standard: 'openai/gpt-4o-mini',
       reasoning: 'anthropic/claude-3.5-sonnet'
     },
-    popularModels: [
-      { id: 'openai/gpt-4o-mini', name: 'GPT-4o Mini', desc: 'แนะนำ: เร็ว ฉลาด ประหยัด' },
-      { id: 'google/gemini-2.0-flash-exp:free', name: 'Gemini 2.0 Flash (Free)', desc: 'ฟรี: ประมวลผลไว' },
-      { id: 'anthropic/claude-3.5-haiku', name: 'Claude 3.5 Haiku', desc: 'วิเคราะห์เฉียบคม' },
-      { id: 'deepseek/deepseek-chat', name: 'DeepSeek V3', desc: 'แม่นยำสูง' }
+    defaultModelList: [
+      'google/gemini-2.0-flash-001',
+      'google/gemini-2.5-flash',
+      'google/gemini-2.5-pro',
+      'openai/gpt-4o-mini',
+      'openai/gpt-4o',
+      'anthropic/claude-3.5-haiku',
+      'anthropic/claude-3.5-sonnet',
+      'deepseek/deepseek-chat',
+      'google/gemma-4-31b-it:free'
     ]
   },
   {
@@ -95,10 +111,14 @@ const PROVIDER_UI_LIST: ProviderUiMeta[] = [
       standard: 'gpt-4o',
       reasoning: 'o3-mini'
     },
-    popularModels: [
-      { id: 'gpt-4o-mini', name: 'GPT-4o Mini', desc: 'เร็วและประหยัดที่สุด' },
-      { id: 'gpt-4o', name: 'GPT-4o', desc: 'สมดุลความฉลาดและคุณภาพภาษาไทย' },
-      { id: 'o3-mini', name: 'o3-mini', desc: 'วิเคราะห์เชิงเหตุผลระดับสูง' }
+    defaultModelList: [
+      'gpt-4o-mini',
+      'gpt-4.1-mini',
+      'gpt-4o',
+      'gpt-4.1',
+      'o3-mini',
+      'o4-mini',
+      'text-embedding-3-small'
     ]
   },
   {
@@ -114,10 +134,12 @@ const PROVIDER_UI_LIST: ProviderUiMeta[] = [
       standard: 'claude-sonnet-4-5',
       reasoning: 'claude-opus-4-1'
     },
-    popularModels: [
-      { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5', desc: 'ตอบเร็ว ต้นทุนต่ำ' },
-      { id: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5', desc: 'แนะนำ: ฉลาดและเขียนภาษาไทยได้ดีเยี่ยม' },
-      { id: 'claude-opus-4-1', name: 'Claude Opus 4.1', desc: 'สังเคราะห์เชิงลึกและนโยบายระดับสูง' }
+    defaultModelList: [
+      'claude-haiku-4-5',
+      'claude-sonnet-4-5',
+      'claude-opus-4-1',
+      'claude-3-5-haiku-latest',
+      'claude-3-5-sonnet-latest'
     ]
   },
   {
@@ -133,10 +155,12 @@ const PROVIDER_UI_LIST: ProviderUiMeta[] = [
       standard: 'gemini-2.5-flash',
       reasoning: 'gemini-2.5-pro'
     },
-    popularModels: [
-      { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', desc: 'ประมวลผลไวมาก' },
-      { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', desc: 'แนะนำ: สมดุลความเร็วและคุณภาพ' },
-      { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', desc: 'วิเคราะห์เอกสารยาวและเชิงลึก' }
+    defaultModelList: [
+      'gemini-2.0-flash',
+      'gemini-2.5-flash',
+      'gemini-2.5-pro',
+      'gemini-2.0-flash-lite',
+      'text-embedding-004'
     ]
   },
   {
@@ -150,10 +174,13 @@ const PROVIDER_UI_LIST: ProviderUiMeta[] = [
       standard: 'gpt-4o',
       reasoning: 'claude-sonnet-4-5'
     },
-    popularModels: [
-      { id: 'gpt-4o-mini', name: 'gpt-4o-mini', desc: 'โมเดลเร็วผ่าน Gateway' },
-      { id: 'gpt-4o', name: 'gpt-4o', desc: 'โมเดลมาตรฐานผ่าน Gateway' },
-      { id: 'claude-sonnet-4-5', name: 'claude-sonnet-4-5', desc: 'โมเดลวิเคราะห์เชิงลึกผ่าน Gateway' }
+    defaultModelList: [
+      'gemma-4-31b-it',
+      'gpt-4o-mini',
+      'gpt-4o',
+      'claude-sonnet-4-5',
+      'qwen3-32b',
+      'embeded'
     ]
   }
 ];
@@ -292,7 +319,22 @@ export const AdminAiProviderPanel: React.FC = () => {
   const [keyPoolTestResult, setKeyPoolTestResult] = useState<AiKeyPoolTestResult | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
+  // Per-provider editable model list & AI Routing Recommender state
+  const [providerModelLists, setProviderModelLists] = useState<Partial<Record<AiProviderId, string[]>>>(() => {
+    const init: Partial<Record<AiProviderId, string[]>> = {};
+    for (const p of PROVIDER_UI_LIST) init[p.id] = [...p.defaultModelList];
+    return init;
+  });
+  const [newModelInput, setNewModelInput] = useState('');
+  const [selectedListModel, setSelectedListModel] = useState('');
+  const [selectedTargetTier, setSelectedTargetTier] = useState<ModelTier>('standard');
+  const [fetchingProviderModels, setFetchingProviderModels] = useState(false);
+  const [fetchModelsNotice, setFetchModelsNotice] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [recommendingRouting, setRecommendingRouting] = useState(false);
+  const [aiRecommendResult, setAiRecommendResult] = useState<AiRoutingRecommendationResult | null>(null);
+
   const currentMeta = PROVIDER_UI_MAP.get(activeProvider) || PROVIDER_UI_LIST[0];
+  const currentModelList = providerModelLists[activeProvider] ?? currentMeta.defaultModelList;
   const baseUrl = providerUrlDrafts[activeProvider] ?? currentMeta.defaultBaseUrl;
   const apiKeysInput = providerKeyDrafts[activeProvider] ?? '';
   const parsedKeys = parseApiKeyPool(apiKeysInput);
@@ -320,10 +362,14 @@ export const AdminAiProviderPanel: React.FC = () => {
         setActiveProvider(normalizedActive);
 
         const nextUrls: Partial<Record<AiProviderId, string>> = {};
+        const nextModels: Partial<Record<AiProviderId, string[]>> = {};
         for (const p of PROVIDER_UI_LIST) {
           nextUrls[p.id] = c.providerBaseUrls?.[p.id] || (p.id === normalizedActive && c.baseUrl ? c.baseUrl : p.defaultBaseUrl);
+          const storedList = c.providerModels?.[p.id];
+          nextModels[p.id] = Array.isArray(storedList) && storedList.length > 0 ? [...storedList] : [...p.defaultModelList];
         }
         setProviderUrlDrafts(nextUrls);
+        setProviderModelLists(nextModels);
 
         setFastModel(c.fastModel);
         setStandardModel(c.standardModel);
@@ -388,8 +434,154 @@ export const AdminAiProviderPanel: React.FC = () => {
         setReasoningModel(meta.defaults.reasoning);
       }
     }
+    setSelectedListModel('');
+    setFetchModelsNotice(null);
+    setAiRecommendResult(null);
     setKeyPoolTestResult(null);
     setFeedback(null);
+  };
+
+  const handleAddModelsToList = () => {
+    const tokens = newModelInput
+      .split(/[\r\n,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (tokens.length === 0) return;
+    setProviderModelLists((prev) => {
+      const existing = prev[activeProvider] ?? [...currentMeta.defaultModelList];
+      const next = [...existing];
+      const seen = new Set(existing);
+      for (const tok of tokens) {
+        if (!seen.has(tok)) {
+          seen.add(tok);
+          next.push(tok);
+        }
+      }
+      return { ...prev, [activeProvider]: next };
+    });
+    setSelectedListModel(tokens[tokens.length - 1]);
+    setNewModelInput('');
+    setFetchModelsNotice({ ok: true, msg: `เพิ่ม ${tokens.length} รายการลงใน List ของ ${currentMeta.title} แล้ว (กดบันทึกเพื่อจัดเก็บถาวร)` });
+  };
+
+  const handleRemoveModelFromList = (modelId: string) => {
+    setProviderModelLists((prev) => {
+      const existing = prev[activeProvider] ?? [...currentMeta.defaultModelList];
+      return { ...prev, [activeProvider]: existing.filter((m) => m !== modelId) };
+    });
+    if (selectedListModel === modelId) setSelectedListModel('');
+  };
+
+  const handleAssignModelToTier = (modelId: string, tier: ModelTier) => {
+    const clean = modelId.trim();
+    if (!clean) return;
+    if (tier === 'fast') setFastModel(clean);
+    else if (tier === 'reasoning') setReasoningModel(clean);
+    else setStandardModel(clean);
+    const tierLabel = tier === 'fast' ? 'Tier 1 (Fast)' : tier === 'reasoning' ? 'Tier 3 (Reasoning)' : 'Tier 2 (Standard)';
+    setFetchModelsNotice({ ok: true, msg: `นำ "${clean}" ไปใส่ใน ${tierLabel} แล้ว` });
+  };
+
+  const handleFetchModelsFromApi = async () => {
+    setFetchingProviderModels(true);
+    setFetchModelsNotice(null);
+    try {
+      const res = await fetchProviderAvailableModels({
+        provider: activeProvider,
+        baseUrl: baseUrl.trim() || currentMeta.defaultBaseUrl,
+        apiKeysPool: apiKeysInput.trim()
+      });
+      if (!res.ok || !res.models?.length) {
+        setFetchModelsNotice({ ok: false, msg: res.message || 'ไม่พบรายชื่อโมเดลจาก API' });
+        return;
+      }
+      let addedCount = 0;
+      setProviderModelLists((prev) => {
+        const existing = prev[activeProvider] ?? [...currentMeta.defaultModelList];
+        const next = [...existing];
+        const seen = new Set(existing);
+        for (const m of res.models) {
+          if (!seen.has(m)) {
+            seen.add(m);
+            next.push(m);
+            addedCount += 1;
+          }
+        }
+        return { ...prev, [activeProvider]: next };
+      });
+      setFetchModelsNotice({
+        ok: true,
+        msg: `${res.message} (เพิ่มโมเดลใหม่เข้า List จำนวน ${addedCount} รายการ)`
+      });
+    } catch (err: unknown) {
+      setFetchModelsNotice({ ok: false, msg: err instanceof Error ? err.message : 'ดึงรายชื่อโมเดลไม่สำเร็จ' });
+    } finally {
+      setFetchingProviderModels(false);
+    }
+  };
+
+  const handleRecommendWithAi = async () => {
+    if (currentModelList.length === 0) {
+      setFetchModelsNotice({ ok: false, msg: 'กรุณาเพิ่มรายชื่อโมเดลใน List ด้านซ้ายอย่างน้อย 1 โมเดลก่อนให้ AI คิดให้' });
+      return;
+    }
+    setRecommendingRouting(true);
+    setAiRecommendResult(null);
+    try {
+      const res = await recommendAiModelRouting({
+        provider: activeProvider,
+        baseUrl: baseUrl.trim() || currentMeta.defaultBaseUrl,
+        apiKeysPool: apiKeysInput.trim(),
+        models: currentModelList
+      });
+      setAiRecommendResult(res);
+      if (res.ok && res.recommendation) {
+        const rec = res.recommendation;
+        setFastModel(rec.fastModel);
+        setStandardModel(rec.standardModel);
+        setReasoningModel(rec.reasoningModel);
+        if (rec.embeddingModel) {
+          setSocialEyeEmbeddingModel(rec.embeddingModel);
+        }
+        const nextRouting: AiTaskRoutingMap = {
+          unstructured_ingest: { ...DEFAULT_AI_TASK_ROUTING.unstructured_ingest },
+          synergy_dashboard: { ...DEFAULT_AI_TASK_ROUTING.synergy_dashboard },
+          project_grant: { ...DEFAULT_AI_TASK_ROUTING.project_grant },
+          report_copilot: { ...DEFAULT_AI_TASK_ROUTING.report_copilot },
+          socialeye_nlp: { ...DEFAULT_AI_TASK_ROUTING.socialeye_nlp },
+          agentic_ai: { ...DEFAULT_AI_TASK_ROUTING.agentic_ai }
+        };
+        const nextCustom: Record<AiTaskKey, boolean> = {
+          unstructured_ingest: false,
+          synergy_dashboard: false,
+          project_grant: false,
+          report_copilot: false,
+          socialeye_nlp: false,
+          agentic_ai: false
+        };
+        (Object.keys(nextRouting) as AiTaskKey[]).forEach((k) => {
+          const item = rec.taskRouting?.[k];
+          if (item) {
+            const isCust = item.mode === 'custom' && Boolean(item.customModel?.trim());
+            nextRouting[k] = {
+              tier: item.tier,
+              customModel: isCust ? item.customModel.trim() : ''
+            };
+            nextCustom[k] = isCust;
+          }
+        });
+        setTaskRouting(nextRouting);
+        setCustomModeTasks(nextCustom);
+        setIsAdvanceOpen(true);
+      }
+    } catch (err: unknown) {
+      setAiRecommendResult({
+        ok: false,
+        error: err instanceof Error ? err.message : 'ไม่สามารถให้ AI แนะนำโมเดลได้'
+      });
+    } finally {
+      setRecommendingRouting(false);
+    }
   };
 
   const handleSave = async () => {
@@ -414,6 +606,7 @@ export const AdminAiProviderPanel: React.FC = () => {
         ...(cleanKey ? { apiKeysPool: cleanKey } : {}),
         providerKeysPools,
         providerBaseUrls: providerUrlDrafts,
+        providerModels: providerModelLists,
         fastModel: cleanFastModel,
         standardModel: cleanStandardModel,
         reasoningModel: cleanReasoningModel,
@@ -773,50 +966,442 @@ export const AdminAiProviderPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Section 2 (Full Width): 3-Tier Model Routing + Integrated Advance Panel */}
+      {/* Section 2 (Full Width): 2-Column Model List + 3-Tier Routing + AI Recommender + Advance Panel */}
       <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px' }}>
-        <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '7px' }}>
-          <Cpu size={16} color="#7c3aed" />
-          <span>2. Model Routing ตามความซับซ้อนของงาน (3-Tier)</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+          <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px' }}>
+            <Cpu size={16} color="#7c3aed" />
+            <span>2. Model Routing ตามความซับซ้อนของงาน (3-Tier)</span>
+          </div>
+          <button
+            type="button"
+            disabled={recommendingRouting}
+            onClick={() => void handleRecommendWithAi()}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '7px 14px',
+              borderRadius: '9px',
+              border: '1px solid #a78bfa',
+              background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
+              color: '#ffffff',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              cursor: recommendingRouting ? 'wait' : 'pointer',
+              boxShadow: '0 2px 6px rgba(124, 58, 237, 0.25)',
+              fontFamily: "'Kanit', sans-serif"
+            }}
+            title="ให้ AI วิเคราะห์รายชื่อโมเดลใน List ด้านซ้าย แล้วจัดสรรใส่ 3-Tier และทั้ง 6 กลุ่มงานใน Advance (รวม Custom) ให้อัตโนมัติ"
+          >
+            <Sparkles size={14} />
+            <span>{recommendingRouting ? 'กำลังให้ AI วิเคราะห์โมเดล...' : 'ให้ AI คิดให้'}</span>
+          </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px', alignItems: 'start' }}>
-          <div>
-            <label style={{ fontSize: '12px', fontWeight: 700, color: '#059669' }}>Tier 1: Fast Model (จำแนก NLP / สรุปสั้น / ต้นทุนต่ำ)</label>
-            <input value={fastModel} onChange={(e) => setFastModel(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontFamily: 'monospace', fontSize: '12.5px' }} />
+        {/* AI Recommendation Summary Banner */}
+        {aiRecommendResult && (
+          <div
+            style={{
+              marginBottom: '12px',
+              padding: '10px 14px',
+              borderRadius: '10px',
+              backgroundColor: aiRecommendResult.ok
+                ? (aiRecommendResult.source === 'ai' ? '#f5f3ff' : '#fffbeb')
+                : '#fef2f2',
+              border: `1px solid ${
+                aiRecommendResult.ok
+                  ? (aiRecommendResult.source === 'ai' ? '#c4b5fd' : '#fde68a')
+                  : '#fecaca'
+              }`,
+              fontSize: '12px',
+              color: aiRecommendResult.ok
+                ? (aiRecommendResult.source === 'ai' ? '#4c1d95' : '#92400e')
+                : '#991b1b',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px'
+            }}
+          >
+            {aiRecommendResult.ok && aiRecommendResult.recommendation ? (
+              <>
+                <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  <Sparkles size={13} />
+                  <span>
+                    {aiRecommendResult.source === 'ai'
+                      ? `AI (${aiRecommendResult.usedModel}) จัดสรรโมเดลเรียบร้อย — ยังไม่บันทึกจนกว่าจะกดปุ่ม "บันทึกการตั้งค่า AI ทั้งระบบ"`
+                      : 'จัดสรรด้วยกฎอัจฉริยะเบื้องต้นเรียบร้อย — ยังไม่บันทึกจนกว่าจะกดปุ่ม "บันทึกการตั้งค่า AI ทั้งระบบ"'}
+                  </span>
+                </div>
+                {aiRecommendResult.fallbackReason && (
+                  <div style={{ fontSize: '11.5px', opacity: 0.9 }}>หมายเหตุ: {aiRecommendResult.fallbackReason}</div>
+                )}
+                <div style={{ fontSize: '11.5px', lineHeight: 1.5 }}>{aiRecommendResult.recommendation.summary}</div>
+                {aiRecommendResult.recommendation.embeddingModel && (
+                  <div style={{ fontSize: '11px', color: '#0369a1', fontWeight: 700 }}>
+                    • คัดแยกโมเดล Embedding ไปใส่ช่อง Embedding Model ของ SocialEye (ข้อ 5): <code>{aiRecommendResult.recommendation.embeddingModel}</code>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div style={{ fontWeight: 700 }}>
+                {aiRecommendResult.error || 'ไม่สามารถให้ AI แนะนำการจัดสรรโมเดลได้'}
+              </div>
+            )}
           </div>
-          <div>
-            <label style={{ fontSize: '12px', fontWeight: 700, color: '#2563eb' }}>
-              Tier 2: Standard Model (โมเดลหลัก — ประเมินโครงการ, Hackathon, Dashboard & Report)
-            </label>
-            <input value={standardModel} onChange={(e) => setStandardModel(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #93c5fd', fontFamily: 'monospace', fontSize: '12.5px' }} />
-            {/* Quick Preset Pills for Selected Provider */}
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '7px' }}>
-              {currentMeta.popularModels.map((m) => (
+        )}
+
+        {/* 2-Column Layout: Left = Provider Model List / Right = 3-Tier Cards */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: '14px', alignItems: 'stretch' }}>
+          {/* LEFT: Provider Model List Manager */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '9px',
+              padding: '12px',
+              borderRadius: '11px',
+              backgroundColor: '#f8fafc',
+              border: '1px solid #cbd5e1'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+              <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>
+                รายชื่อโมเดลของ {currentMeta.title} ({currentModelList.length})
+              </div>
+              <div style={{ display: 'inline-flex', gap: '5px' }}>
                 <button
-                  key={m.id}
                   type="button"
-                  onClick={() => setStandardModel(m.id)}
+                  disabled={fetchingProviderModels}
+                  onClick={() => void handleFetchModelsFromApi()}
                   style={{
-                    padding: '3px 9px',
-                    borderRadius: '8px',
-                    border: `1.5px solid ${standardModel === m.id ? '#2563eb' : '#e2e8f0'}`,
-                    background: standardModel === m.id ? '#eff6ff' : '#ffffff',
-                    color: standardModel === m.id ? '#1d4ed8' : '#475569',
-                    fontSize: '11.5px',
-                    fontWeight: standardModel === m.id ? 700 : 500,
-                    cursor: 'pointer'
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 9px',
+                    borderRadius: '7px',
+                    border: '1px solid #93c5fd',
+                    backgroundColor: '#eff6ff',
+                    color: '#1d4ed8',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    cursor: fetchingProviderModels ? 'wait' : 'pointer',
+                    fontFamily: "'Kanit', sans-serif"
                   }}
-                  title={m.desc}
+                  title="ดึงรายชื่อโมเดลจาก API /models ของผู้ให้บริการที่เลือกเข้ามารวมใน List"
                 >
-                  {m.name}
+                  <Download size={12} />
+                  <span>{fetchingProviderModels ? 'กำลังดึง...' : 'ดึงจาก API'}</span>
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProviderModelLists((prev) => ({
+                      ...prev,
+                      [activeProvider]: [...currentMeta.defaultModelList]
+                    }));
+                    setSelectedListModel('');
+                    setFetchModelsNotice({ ok: true, msg: `คืนค่ารายชื่อโมเดลเริ่มต้นของ ${currentMeta.title} แล้ว` });
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 9px',
+                    borderRadius: '7px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#ffffff',
+                    color: '#475569',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    fontFamily: "'Kanit', sans-serif"
+                  }}
+                  title="คืนค่ารายชื่อโมเดล Default ของ Provider นี้"
+                >
+                  <RotateCcw size={11} />
+                  <span>ค่าเริ่มต้น</span>
+                </button>
+              </div>
             </div>
+
+            {/* Add Model Row */}
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <input
+                type="text"
+                value={newModelInput}
+                onChange={(e) => setNewModelInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddModelsToList();
+                  }
+                }}
+                placeholder="พิมพ์ชื่อโมเดล (คั่น , หรือ Enter เพื่อเพิ่ม)"
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '7px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  fontFamily: 'monospace',
+                  fontSize: '12px'
+                }}
+              />
+              <button
+                type="button"
+                onClick={handleAddModelsToList}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '7px 12px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: '#2563eb',
+                  color: '#ffffff',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  fontFamily: "'Kanit', sans-serif"
+                }}
+              >
+                <Plus size={14} />
+                <span>เพิ่ม</span>
+              </button>
+            </div>
+
+            {fetchModelsNotice && (
+              <div
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  color: fetchModelsNotice.ok ? '#047857' : '#b91c1c',
+                  backgroundColor: fetchModelsNotice.ok ? '#ecfdf5' : '#fef2f2',
+                  border: `1px solid ${fetchModelsNotice.ok ? '#a7f3d0' : '#fecaca'}`,
+                  padding: '5px 9px',
+                  borderRadius: '7px'
+                }}
+              >
+                {fetchModelsNotice.msg}
+              </div>
+            )}
+
+            {/* Scrollable List */}
+            <div
+              style={{
+                flex: 1,
+                minHeight: '170px',
+                maxHeight: '265px',
+                overflowY: 'auto',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '4px',
+                padding: '4px',
+                borderRadius: '8px',
+                backgroundColor: '#ffffff',
+                border: '1px solid #e2e8f0'
+              }}
+            >
+              {currentModelList.length === 0 ? (
+                <div style={{ padding: '20px', textAlign: 'center', fontSize: '12px', color: '#94a3b8' }}>
+                  ยังไม่มีรายชื่อโมเดล — พิมพ์เพิ่มด้านบนหรือกด "ดึงจาก API"
+                </div>
+              ) : (
+                currentModelList.map((mId) => {
+                  const isSelected = selectedListModel === mId;
+                  const isFast = fastModel.trim() === mId;
+                  const isStd = standardModel.trim() === mId;
+                  const isReas = reasoningModel.trim() === mId;
+                  const isEmbed = isLikelyEmbeddingModel(mId);
+
+                  return (
+                    <div
+                      key={mId}
+                      onClick={() => setSelectedListModel(mId)}
+                      onDoubleClick={() => {
+                        setSelectedListModel(mId);
+                        handleAssignModelToTier(mId, selectedTargetTier);
+                      }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '6px',
+                        padding: '6px 9px',
+                        borderRadius: '7px',
+                        backgroundColor: isSelected ? '#eff6ff' : 'transparent',
+                        border: isSelected ? '1.5px solid #3b82f6' : '1px solid transparent',
+                        cursor: 'pointer',
+                        transition: 'all 0.12s ease'
+                      }}
+                      title="คลิกเพื่อเลือก • ดับเบิลคลิกเพื่อใส่ลง Tier เป้าหมายทันที"
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flexWrap: 'wrap' }}>
+                        <code style={{ fontSize: '11.5px', fontWeight: isSelected ? 700 : 500, color: isSelected ? '#1d4ed8' : '#0f172a', wordBreak: 'break-all' }}>
+                          {mId}
+                        </code>
+                        {isFast && <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#047857', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '0 5px', borderRadius: '999px' }}>Fast</span>}
+                        {isStd && <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#1d4ed8', background: '#eff6ff', border: '1px solid #bfdbfe', padding: '0 5px', borderRadius: '999px' }}>Standard</span>}
+                        {isReas && <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#6d28d9', background: '#f5f3ff', border: '1px solid #ddd6fe', padding: '0 5px', borderRadius: '999px' }}>Reasoning</span>}
+                        {isEmbed && <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#0369a1', background: '#e0f2fe', border: '1px solid #bae6fd', padding: '0 5px', borderRadius: '999px' }}>Embed</span>}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRemoveModelFromList(mId);
+                        }}
+                        style={{
+                          padding: '3px',
+                          borderRadius: '5px',
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#94a3b8',
+                          cursor: 'pointer',
+                          flexShrink: 0
+                        }}
+                        title={`ลบ ${mId} ออกจาก List`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Assign Selected Model to Target Tier Button */}
+            <button
+              type="button"
+              disabled={!selectedListModel}
+              onClick={() => handleAssignModelToTier(selectedListModel, selectedTargetTier)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                padding: '8px 12px',
+                borderRadius: '9px',
+                border: selectedListModel ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                backgroundColor: selectedListModel ? '#2563eb' : '#e2e8f0',
+                color: selectedListModel ? '#ffffff' : '#64748b',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: selectedListModel ? 'pointer' : 'not-allowed',
+                fontFamily: "'Kanit', sans-serif"
+              }}
+            >
+              <span>
+                {selectedListModel
+                  ? `เลือก "${selectedListModel}"`
+                  : 'คลิกเลือกโมเดลจาก List'}
+              </span>
+              <ArrowRight size={14} />
+              <span>
+                {selectedTargetTier === 'fast'
+                  ? 'ใส่ใน Tier 1 (Fast)'
+                  : selectedTargetTier === 'reasoning'
+                    ? 'ใส่ใน Tier 3 (Reasoning)'
+                    : 'ใส่ใน Tier 2 (Standard)'}
+              </span>
+            </button>
           </div>
-          <div>
-            <label style={{ fontSize: '12px', fontWeight: 700, color: '#7c3aed' }}>Tier 3: Reasoning Model (Agentic AI / สังเคราะห์นโยบาย A1)</label>
-            <input value={reasoningModel} onChange={(e) => setReasoningModel(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontFamily: 'monospace', fontSize: '12.5px' }} />
+
+          {/* RIGHT: 3-Tier Selectable Target Cards */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', justifyContent: 'space-between' }}>
+            {([
+              {
+                tier: 'fast' as ModelTier,
+                title: 'Tier 1: Fast Model (จำแนก NLP / สรุปสั้น / ต้นทุนต่ำ)',
+                value: fastModel,
+                onChange: setFastModel,
+                accent: '#059669',
+                activeBg: '#ecfdf5',
+                activeBorder: '#059669'
+              },
+              {
+                tier: 'standard' as ModelTier,
+                title: 'Tier 2: Standard Model (โมเดลหลัก — ประเมินโครงการ, Hackathon, Dashboard & Report)',
+                value: standardModel,
+                onChange: setStandardModel,
+                accent: '#2563eb',
+                activeBg: '#eff6ff',
+                activeBorder: '#2563eb'
+              },
+              {
+                tier: 'reasoning' as ModelTier,
+                title: 'Tier 3: Reasoning Model (Agentic AI / สังเคราะห์นโยบาย A1)',
+                value: reasoningModel,
+                onChange: setReasoningModel,
+                accent: '#7c3aed',
+                activeBg: '#f5f3ff',
+                activeBorder: '#7c3aed'
+              }
+            ]).map((tc) => {
+              const isTarget = selectedTargetTier === tc.tier;
+              return (
+                <div
+                  key={tc.tier}
+                  onClick={() => setSelectedTargetTier(tc.tier)}
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    padding: '12px 14px',
+                    borderRadius: '11px',
+                    backgroundColor: isTarget ? tc.activeBg : '#f8fafc',
+                    border: isTarget ? `2px solid ${tc.activeBorder}` : '1px solid #cbd5e1',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                    <label style={{ fontSize: '12px', fontWeight: 700, color: tc.accent, cursor: 'pointer' }}>
+                      {tc.title}
+                    </label>
+                    {isTarget ? (
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: 800,
+                          color: '#ffffff',
+                          backgroundColor: tc.accent,
+                          padding: '1px 8px',
+                          borderRadius: '999px',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        เป้าหมายที่เลือก
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: '10px', fontWeight: 600, color: '#64748b', whiteSpace: 'nowrap' }}>
+                        คลิกเพื่อเลือกเป็นเป้าหมาย
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    value={tc.value}
+                    onFocus={() => setSelectedTargetTier(tc.tier)}
+                    onChange={(e) => tc.onChange(e.target.value)}
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      border: isTarget ? `1.5px solid ${tc.activeBorder}` : '1px solid #cbd5e1',
+                      backgroundColor: '#ffffff',
+                      fontFamily: 'monospace',
+                      fontSize: '12.5px'
+                    }}
+                  />
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -1150,6 +1735,22 @@ export const AdminAiProviderPanel: React.FC = () => {
                           {effectiveModel}
                         </code>
                       </div>
+
+                      {aiRecommendResult?.recommendation?.taskRouting?.[item.key]?.reason && (
+                        <div
+                          style={{
+                            fontSize: '11px',
+                            color: '#5b21b6',
+                            backgroundColor: '#f5f3ff',
+                            border: '1px solid #ddd6fe',
+                            padding: '4px 8px',
+                            borderRadius: '6px',
+                            lineHeight: 1.4
+                          }}
+                        >
+                          ✨ เหตุผลที่ AI เลือก: {aiRecommendResult.recommendation.taskRouting[item.key].reason}
+                        </div>
+                      )}
                     </div>
                     </div>
 
