@@ -301,6 +301,15 @@ export const AdminAiProviderPanel: React.FC = () => {
     agentic_ai: false
   });
   const [isAdvanceOpen, setIsAdvanceOpen] = useState(false);
+  const [openSections, setOpenSections] = useState({
+    provider: false,
+    routing: false,
+    privacy: false,
+    caching: false
+  });
+  const toggleSection = (key: 'provider' | 'routing' | 'privacy' | 'caching') => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
   const [socialEyeEmbeddingModel, setSocialEyeEmbeddingModel] = useState('');
 
   const [saving, setSaving] = useState(false);
@@ -467,7 +476,7 @@ export const AdminAiProviderPanel: React.FC = () => {
     if (!clean) return;
     if (slot === 'judge') {
       setAdvisorModel(clean);
-      setFetchModelsNotice({ ok: true, msg: `นำ "${clean}" ไปใส่ใน โมเดลสำหรับให้ AI คิดให้ แล้ว` });
+      setFetchModelsNotice({ ok: true, msg: `นำ "${clean}" ไปใส่ใน โมเดลสำหรับให้ AI เลือกโมเดลให้ แล้ว` });
       return;
     }
     if (slot === 'fast') setFastModel(clean);
@@ -517,7 +526,7 @@ export const AdminAiProviderPanel: React.FC = () => {
 
   const handleRecommendWithAi = async () => {
     if (currentModelList.length === 0) {
-      setFetchModelsNotice({ ok: false, msg: 'กรุณาเพิ่มรายชื่อโมเดลใน List ด้านซ้ายอย่างน้อย 1 โมเดลก่อนให้ AI คิดให้' });
+      setFetchModelsNotice({ ok: false, msg: 'กรุณาเพิ่มรายชื่อโมเดลใน List ด้านซ้ายอย่างน้อย 1 โมเดลก่อนให้ AI เลือกโมเดลให้' });
       return;
     }
     setRecommendingRouting(true);
@@ -708,8 +717,6 @@ export const AdminAiProviderPanel: React.FC = () => {
     }
   };
 
-  const preset = cfg?.presets?.[activeProvider];
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', fontFamily: "'Kanit', sans-serif" }}>
       <style>{`@keyframes mdcSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
@@ -735,37 +742,53 @@ export const AdminAiProviderPanel: React.FC = () => {
             ศูนย์กลางตั้งค่า AI ทั้งระบบ (Single Source of Truth) & No-Training Enforcement
           </div>
         </div>
-        {preset?.noTrainingPolicyUrl && (
-          <a
-            href={preset.noTrainingPolicyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+      </div>
+
+      {/* Section 1: Provider Selector + Base URL + Unified API Key Pool */}
+      <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px 18px' }}>
+        <div
+          onClick={() => toggleSection('provider')}
+          style={{
+            fontSize: '14px',
+            fontWeight: 800,
+            color: '#0f172a',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            cursor: 'pointer'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+            <Server size={16} color="#2563eb" />
+            <span>1. ผู้ให้บริการ AI หลัก (No Vendor Lock-in) และ API Key Pool</span>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleSection('provider');
+            }}
+            aria-label={openSections.provider ? 'ปิดส่วนที่ 1' : 'เปิดส่วนที่ 1'}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '5px',
-              padding: '7px 12px',
+              justifyContent: 'center',
+              width: '30px',
+              height: '30px',
               borderRadius: '8px',
-              backgroundColor: '#ffffff',
-              border: '1px solid #a7f3d0',
-              color: '#047857',
-              fontSize: '12px',
-              fontWeight: 700,
-              textDecoration: 'none'
+              border: '1px solid #cbd5e1',
+              backgroundColor: '#f8fafc',
+              color: '#334155',
+              cursor: 'pointer',
+              flexShrink: 0
             }}
           >
-            <span>ดู ToS / Privacy Policy</span>
-            <ExternalLink size={13} />
-          </a>
-        )}
-      </div>
-
-      {/* Section 1: Provider Selector (6 Providers) + Base URL + Unified API Key Pool */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px' }}>
-        <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '7px' }}>
-          <Server size={16} color="#2563eb" />
-          <span>1. ผู้ให้บริการ AI หลัก (No Vendor Lock-in) และ API Key Pool</span>
+            {openSections.provider ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
         </div>
+        {openSections.provider && (
+        <div style={{ marginTop: '14px' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '10px', marginBottom: '14px' }}>
           {PROVIDER_UI_LIST.map((p) => {
             const active = activeProvider === p.id;
@@ -1065,15 +1088,90 @@ export const AdminAiProviderPanel: React.FC = () => {
             </div>
           )}
         </div>
+        </div>
+        )}
       </div>
 
       {/* Section 2 (Full Width): 2-Column Model List + Advisor + 3-Tier Routing + Advance Panel */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px' }}>
-        <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '12px' }}>
-          <Cpu size={16} color="#7c3aed" />
-          <span>2. Model Routing ตามความซับซ้อนของงาน (3-Tier)</span>
+      <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px 18px' }}>
+        <div
+          onClick={() => toggleSection('routing')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px',
+            cursor: 'pointer'
+          }}
+        >
+          <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px' }}>
+            <Cpu size={16} color="#7c3aed" />
+            <span>2. Model Routing ตามความซับซ้อนของงาน (3-Tier)</span>
+          </div>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            {openSections.routing && (
+              <button
+                type="button"
+                disabled={recommendingRouting}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleRecommendWithAi();
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 13px',
+                  borderRadius: '9px',
+                  border: '1px solid #a78bfa',
+                  background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
+                  color: '#ffffff',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: recommendingRouting ? 'wait' : 'pointer',
+                  boxShadow: '0 2px 6px rgba(124, 58, 237, 0.25)',
+                  whiteSpace: 'nowrap',
+                  fontFamily: "'Kanit', sans-serif"
+                }}
+                title="ให้โมเดลที่ระบุวิเคราะห์รายชื่อโมเดลใน List ด้านซ้าย แล้วจัดสรรใส่ 3-Tier และทั้ง 6 กลุ่มงานใน Advance (รวม Custom) ให้อัตโนมัติ"
+              >
+                {recommendingRouting ? (
+                  <Loader2 size={14} style={{ animation: 'mdcSpin 0.85s linear infinite' }} />
+                ) : (
+                  <Sparkles size={14} />
+                )}
+                <span>{recommendingRouting ? 'กำลังเลือกโมเดลให้...' : 'ให้ AI เลือกโมเดลให้'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleSection('routing');
+              }}
+              aria-label={openSections.routing ? 'ปิดส่วนที่ 2' : 'เปิดส่วนที่ 2'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '30px',
+                height: '30px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#f8fafc',
+                color: '#334155',
+                cursor: 'pointer',
+                flexShrink: 0
+              }}
+            >
+              {openSections.routing ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
+          </div>
         </div>
 
+        {openSections.routing && (
+        <div style={{ marginTop: '14px' }}>
         {/* 2-Column Layout: Left = Provider Model List / Right = 3-Tier Cards */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: '14px', alignItems: 'stretch' }}>
           {/* LEFT: Provider Model List Manager */}
@@ -1267,7 +1365,7 @@ export const AdminAiProviderPanel: React.FC = () => {
                         <code style={{ fontSize: '11.5px', fontWeight: isSelected ? 700 : 500, color: isSelected ? '#1d4ed8' : '#0f172a', wordBreak: 'break-all' }}>
                           {mId}
                         </code>
-                        {isJudge && <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#6b21a8', background: '#faf5ff', border: '1px solid #d8b4fe', padding: '0 5px', borderRadius: '999px' }}>AI คิด</span>}
+                        {isJudge && <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#6b21a8', background: '#faf5ff', border: '1px solid #d8b4fe', padding: '0 5px', borderRadius: '999px' }}>AI เลือก</span>}
                         {isFast && <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#047857', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '0 5px', borderRadius: '999px' }}>Fast</span>}
                         {isStd && <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#1d4ed8', background: '#eff6ff', border: '1px solid #bfdbfe', padding: '0 5px', borderRadius: '999px' }}>Standard</span>}
                         {isReas && <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#6d28d9', background: '#f5f3ff', border: '1px solid #ddd6fe', padding: '0 5px', borderRadius: '999px' }}>Reasoning</span>}
@@ -1327,7 +1425,7 @@ export const AdminAiProviderPanel: React.FC = () => {
               <ArrowRight size={14} />
               <span>
                 {selectedTargetSlot === 'judge'
-                  ? 'ใส่ใน โมเดลให้ AI คิดให้'
+                  ? 'ใส่ใน โมเดลสำหรับให้ AI เลือกโมเดลให้'
                   : selectedTargetSlot === 'fast'
                     ? 'ใส่ใน Tier 1 (Fast)'
                     : selectedTargetSlot === 'reasoning'
@@ -1357,7 +1455,7 @@ export const AdminAiProviderPanel: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
                 <label style={{ fontSize: '12px', fontWeight: 800, color: '#6d28d9', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                   <Sparkles size={13} />
-                  <span>โมเดลสำหรับให้ AI คิดให้ (เลือกใส่จาก List ด้านซ้ายได้)</span>
+                  <span>โมเดลสำหรับให้ AI เลือกโมเดลให้</span>
                 </label>
                 {selectedTargetSlot === 'judge' ? (
                   <span style={{ fontSize: '10px', fontWeight: 800, color: '#ffffff', backgroundColor: '#7c3aed', padding: '1px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
@@ -1369,57 +1467,22 @@ export const AdminAiProviderPanel: React.FC = () => {
                   </span>
                 )}
               </div>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                <input
-                  value={advisorModel}
-                  onFocus={() => setSelectedTargetSlot('judge')}
-                  onChange={(e) => setAdvisorModel(e.target.value)}
-                  placeholder="ระบุชื่อโมเดลที่จะให้ AI คิดจัดสรร..."
-                  style={{
-                    flex: 1,
-                    minWidth: '180px',
-                    boxSizing: 'border-box',
-                    padding: '8px 10px',
-                    borderRadius: '8px',
-                    border: selectedTargetSlot === 'judge' ? '1.5px solid #7c3aed' : '1px solid #c4b5fd',
-                    backgroundColor: '#ffffff',
-                    fontFamily: 'monospace',
-                    fontSize: '12.5px'
-                  }}
-                />
-                <button
-                  type="button"
-                  disabled={recommendingRouting}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void handleRecommendWithAi();
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '8px 14px',
-                    borderRadius: '9px',
-                    border: '1px solid #a78bfa',
-                    background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
-                    color: '#ffffff',
-                    fontSize: '12.5px',
-                    fontWeight: 700,
-                    cursor: recommendingRouting ? 'wait' : 'pointer',
-                    boxShadow: '0 2px 6px rgba(124, 58, 237, 0.25)',
-                    whiteSpace: 'nowrap',
-                    fontFamily: "'Kanit', sans-serif"
-                  }}
-                  title="ให้โมเดลที่ระบุวิเคราะห์รายชื่อโมเดลใน List ด้านซ้าย แล้วจัดสรรใส่ 3-Tier และทั้ง 6 กลุ่มงานใน Advance (รวม Custom) ให้อัตโนมัติ"
-                >
-                  {recommendingRouting ? (
-                    <Loader2 size={14} style={{ animation: 'mdcSpin 0.85s linear infinite' }} />
-                  ) : (
-                    <Sparkles size={14} />
-                  )}
-                  <span>{recommendingRouting ? 'กำลังคิดให้...' : 'ให้ AI คิดให้'}</span>
-                </button>
-              </div>
+              <input
+                value={advisorModel}
+                onFocus={() => setSelectedTargetSlot('judge')}
+                onChange={(e) => setAdvisorModel(e.target.value)}
+                placeholder="ระบุชื่อโมเดลที่จะใช้ให้ AI เลือกโมเดลให้..."
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '8px 10px',
+                  borderRadius: '8px',
+                  border: selectedTargetSlot === 'judge' ? '1.5px solid #7c3aed' : '1px solid #c4b5fd',
+                  backgroundColor: '#ffffff',
+                  fontFamily: 'monospace',
+                  fontSize: '12.5px'
+                }}
+              />
             </div>
 
             {([
@@ -1869,17 +1932,55 @@ export const AdminAiProviderPanel: React.FC = () => {
             </div>
           </div>
         )}
+        </div>
+        )}
       </div>
 
-      {/* Section 3 & Section 4 (Separate Frames, Side-by-Side on Desktop) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '14px', alignItems: 'stretch' }}>
-        {/* Section 3: Privacy (No-Training) */}
-        <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px' }}>
+      {/* Section 3: Privacy (No-Training) — Full Width Row */}
+      <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px 18px' }}>
+        <div
+          onClick={() => toggleSection('privacy')}
+          style={{
+            fontSize: '14px',
+            fontWeight: 800,
+            color: '#0f172a',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            cursor: 'pointer'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
             <Lock size={16} color="#059669" />
             <span>3. ความเป็นส่วนตัว (No-Training)</span>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleSection('privacy');
+            }}
+            aria-label={openSections.privacy ? 'ปิดส่วนที่ 3' : 'เปิดส่วนที่ 3'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '30px',
+              height: '30px',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              backgroundColor: '#f8fafc',
+              color: '#334155',
+              cursor: 'pointer',
+              flexShrink: 0
+            }}
+          >
+            {openSections.privacy ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
+        </div>
+        {openSections.privacy && (
+          <div style={{ marginTop: '14px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '9px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', cursor: 'pointer' }}>
               <input type="checkbox" checked={enforceNoTraining} onChange={(e) => setEnforceNoTraining(e.target.checked)} />
               <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>บังคับห้ามนำข้อมูลไปฝึกสอนโมเดล (data_collection: "deny")</span>
@@ -1889,16 +1990,55 @@ export const AdminAiProviderPanel: React.FC = () => {
               <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>เปิด Zero Data Retention (ZDR) เมื่อผู้ให้บริการรองรับ</span>
             </label>
           </div>
-        </div>
+        )}
+      </div>
 
-        {/* Section 4: Response Caching */}
-        <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px' }}>
+      {/* Section 4: Response Caching — Full Width Row */}
+      <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px 18px' }}>
+        <div
+          onClick={() => toggleSection('caching')}
+          style={{
+            fontSize: '14px',
+            fontWeight: 800,
+            color: '#0f172a',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            cursor: 'pointer'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
             <Zap size={16} color="#2563eb" />
             <span>4. Response Caching</span>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '9px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', cursor: 'pointer' }}>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleSection('caching');
+            }}
+            aria-label={openSections.caching ? 'ปิดส่วนที่ 4' : 'เปิดส่วนที่ 4'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '30px',
+              height: '30px',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              backgroundColor: '#f8fafc',
+              color: '#334155',
+              cursor: 'pointer',
+              flexShrink: 0
+            }}
+          >
+            {openSections.caching ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
+        </div>
+        {openSections.caching && (
+          <div style={{ marginTop: '14px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '9px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', cursor: 'pointer', flex: '1 1 280px' }}>
               <input type="checkbox" checked={cacheEnabled} onChange={(e) => setCacheEnabled(e.target.checked)} />
               <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>เปิด AI Response Caching ลดการใช้ Token ซ้ำ</span>
             </label>
@@ -1917,7 +2057,7 @@ export const AdminAiProviderPanel: React.FC = () => {
               </div>
             )}
           </div>
-        </div>
+        )}
       </div>
 
       {/* Unified Save Bar (Outside Frames, Bottom-Right) */}
