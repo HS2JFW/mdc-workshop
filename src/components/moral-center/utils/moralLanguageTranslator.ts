@@ -522,6 +522,21 @@ const PHRASE_DICTIONARY: Array<{ th: string; en: string; zh: string }> = [
     zh: '提示词与评分标准 AI'
   },
   {
+    th: 'การดึงข้อมูลและรอบเวลา',
+    en: 'Ingestion & Schedule',
+    zh: '数据采集与调度'
+  },
+  {
+    th: 'รอบเวลาการดึงข้อมูลและน้ำหนักแหล่งข้อมูล',
+    en: 'Ingestion Schedule & Source Weights',
+    zh: '采集频率与来源权重'
+  },
+  {
+    th: 'โควตา Token และงบประมาณ — Social Eye',
+    en: 'Token Quota & Budget — Social Eye',
+    zh: '令牌配额与预算 — Social Eye'
+  },
+  {
     th: 'ดัชนีความพึงพอใจเฉลี่ย',
     en: 'Average Satisfaction Score',
     zh: '平均满意度评分'

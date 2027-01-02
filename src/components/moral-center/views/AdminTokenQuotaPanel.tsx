@@ -8,7 +8,8 @@ import {
   FileText,
   Download,
   Zap,
-  ShieldAlert
+  ShieldAlert,
+  Radio
 } from 'lucide-react';
 import {
   fetchTokenQuotaSummary,
@@ -16,6 +17,8 @@ import {
   fetchQuarterlyTokenReport,
   fetch15DayNoticeDraft,
   clearAiResponseCache,
+  fetchSocialEyeBudgetSettings,
+  saveSocialEyeBudgetSettings,
   type TokenQuotaSummary
 } from '../../../services/aiGovernanceService';
 
@@ -50,20 +53,43 @@ export const AdminTokenQuotaPanel: React.FC = () => {
   const [hourlyTokenLimit, setHourlyTokenLimit] = useState(250000);
   const [estUsers, setEstUsers] = useState(1200);
   const [estReqPerUser, setEstReqPerUser] = useState(8);
+  const [socialEyeSharePct, setSocialEyeSharePct] = useState(25);
+  const [socialEyeDailyTokenLimit, setSocialEyeDailyTokenLimit] = useState(250000);
+  const [socialEyeDailyBudgetThb, setSocialEyeDailyBudgetThb] = useState(500);
+  const [socialEyeUpdatedBy, setSocialEyeUpdatedBy] = useState('');
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [noticePreview, setNoticePreview] = useState<Record<string, unknown> | null>(null);
 
   const loadSummary = useCallback(async () => {
     try {
-      const s = await fetchTokenQuotaSummary();
+      const [s, seBudget] = await Promise.all([
+        fetchTokenQuotaSummary(),
+        fetchSocialEyeBudgetSettings()
+      ]);
       setSummary(s);
-      setMonthlyLimit(s.budget.monthlyTokenLimit);
+      const nextMonthly = s.budget.monthlyTokenLimit;
+      const rawShare = Number(s.budget.assumptions?.socialEyeTokenSharePct);
+      const nextShare = Number.isFinite(rawShare) ? Math.max(5, Math.min(80, Math.round(rawShare))) : 25;
+      const rawDailyTok = Number(s.budget.assumptions?.socialEyeDailyTokenLimit);
+      const fallbackDailyTok = Math.round(((nextMonthly * nextShare) / 100) / 30);
+
+      setMonthlyLimit(nextMonthly);
       setAlertPct(s.budget.alertThresholdPct);
       setRpmLimit(s.budget.perUserRpmLimit);
       setHourlyTokenLimit(s.budget.perUserHourlyTokenLimit);
       setEstUsers(Number(s.budget.assumptions?.estimatedMonthlyUsers || 1200));
       setEstReqPerUser(Number(s.budget.assumptions?.avgRequestsPerUserPerMonth || 8));
+      setSocialEyeSharePct(nextShare);
+      setSocialEyeDailyTokenLimit(Number.isFinite(rawDailyTok) && rawDailyTok >= 10000 ? rawDailyTok : fallbackDailyTok);
+
+      if (seBudget) {
+        setSocialEyeDailyBudgetThb(seBudget.dailyBudgetThb);
+        if (seBudget.updatedBy) setSocialEyeUpdatedBy(seBudget.updatedBy);
+      } else {
+        const fallbackBudget = Number(s.budget.assumptions?.socialEyeDailyBudgetThb);
+        setSocialEyeDailyBudgetThb(Number.isFinite(fallbackBudget) && fallbackBudget > 0 ? fallbackBudget : 500);
+      }
     } catch {}
   }, []);
 
@@ -71,25 +97,59 @@ export const AdminTokenQuotaPanel: React.FC = () => {
     void loadSummary();
   }, [loadSummary]);
 
+  const handleMonthlyLimitChange = (nextMonthly: number) => {
+    const clean = Math.max(100000, nextMonthly || 30000000);
+    setMonthlyLimit(clean);
+    setSocialEyeDailyTokenLimit(Math.round(((clean * socialEyeSharePct) / 100) / 30));
+  };
+
+  const handleSocialEyeShareChange = (nextShare: number) => {
+    const clamped = Math.max(5, Math.min(80, Math.round(nextShare || 25)));
+    setSocialEyeSharePct(clamped);
+    setSocialEyeDailyTokenLimit(Math.round(((monthlyLimit * clamped) / 100) / 30));
+  };
+
   const handleSave = async () => {
     setSaving(true);
     setFeedback(null);
+    const cleanShare = Math.max(5, Math.min(80, Math.round(socialEyeSharePct || 25)));
+    const cleanDailyTokens = Math.max(10000, Math.round(socialEyeDailyTokenLimit || 250000));
+    const cleanDailyBudget = Math.max(10, Number(socialEyeDailyBudgetThb) || 500);
     try {
-      const updated = await saveTokenQuotaBudget({
-        monthlyTokenLimit: monthlyLimit,
-        alertThresholdPct: alertPct,
-        perUserRpmLimit: rpmLimit,
-        perUserHourlyTokenLimit: hourlyTokenLimit,
-        assumptions: {
-          ...(summary?.budget.assumptions || {}),
-          estimatedMonthlyUsers: estUsers,
-          avgRequestsPerUserPerMonth: estReqPerUser
-        }
-      });
+      const [updated, seSync] = await Promise.all([
+        saveTokenQuotaBudget({
+          monthlyTokenLimit: monthlyLimit,
+          alertThresholdPct: alertPct,
+          perUserRpmLimit: rpmLimit,
+          perUserHourlyTokenLimit: hourlyTokenLimit,
+          assumptions: {
+            ...(summary?.budget.assumptions || {}),
+            estimatedMonthlyUsers: estUsers,
+            avgRequestsPerUserPerMonth: estReqPerUser,
+            socialEyeTokenSharePct: cleanShare,
+            socialEyeDailyTokenLimit: cleanDailyTokens,
+            socialEyeDailyBudgetThb: cleanDailyBudget
+          }
+        }),
+        saveSocialEyeBudgetSettings(cleanDailyBudget)
+      ]);
       setSummary(updated);
-      setFeedback('บันทึกโควตา Token, Rate Limit และสมมติฐานประจำเดือนเรียบร้อยแล้ว');
+      if (seSync.ok) {
+        setFeedback({
+          ok: true,
+          msg: 'บันทึกโควตา Token, Rate Limit และงบประมาณ Social Eye เรียบร้อยแล้ว (ซิงค์เข้าสู่ Social Eye ทันที)'
+        });
+      } else {
+        setFeedback({
+          ok: true,
+          msg: `บันทึกโควตา Token ระบบหลักแล้ว แต่ซิงค์งบ Social Eye ไม่สำเร็จ (${seSync.error || 'backend ไม่ตอบสนอง'})`
+        });
+      }
     } catch (err: unknown) {
-      setFeedback(`เกิดข้อผิดพลาด: ${err instanceof Error ? err.message : String(err)}`);
+      setFeedback({
+        ok: false,
+        msg: `เกิดข้อผิดพลาด: ${err instanceof Error ? err.message : String(err)}`
+      });
     } finally {
       setSaving(false);
     }
@@ -139,12 +199,17 @@ export const AdminTokenQuotaPanel: React.FC = () => {
 
   const handleClearCache = async () => {
     await clearAiResponseCache();
-    setFeedback('ล้างแคชผลลัพธ์ AI เรียบร้อยแล้ว');
+    setFeedback({ ok: true, msg: 'ล้างแคชผลลัพธ์ AI เรียบร้อยแล้ว' });
     await loadSummary();
   };
 
   const pct = summary?.usage.usagePct ?? 0;
   const barColor = pct >= alertPct ? '#dc2626' : pct >= 60 ? '#d97706' : '#059669';
+  const socialEyeMonthlyTokens = Math.round((monthlyLimit * socialEyeSharePct) / 100);
+  const coreMonthlyTokens = Math.max(0, monthlyLimit - socialEyeMonthlyTokens);
+  const coreSharePct = Math.max(0, 100 - socialEyeSharePct);
+  const socialEyeDailyPctOfMonth =
+    socialEyeMonthlyTokens > 0 ? Number(((socialEyeDailyTokenLimit / socialEyeMonthlyTokens) * 100).toFixed(1)) : 0;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', fontFamily: "'Kanit', sans-serif" }}>
@@ -245,7 +310,7 @@ export const AdminTokenQuotaPanel: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
           <div>
             <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>เพดาน Token สูงสุดต่อเดือน</label>
-            <input type="number" step={1000000} value={monthlyLimit} onChange={(e) => setMonthlyLimit(Number(e.target.value) || 30000000)} style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontWeight: 700 }} />
+            <input type="number" step={1000000} value={monthlyLimit} onChange={(e) => handleMonthlyLimitChange(Number(e.target.value) || 30000000)} style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontWeight: 700 }} />
           </div>
           <div>
             <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>ระดับแจ้งเตือนล่วงหน้า (% ของโควตา)</label>
@@ -269,24 +334,188 @@ export const AdminTokenQuotaPanel: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ marginTop: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+        <div style={{ marginTop: '10px', fontSize: '12px', color: '#64748b' }}>
+          ประมาณการตามสมมติฐาน: {(estUsers * estReqPerUser * 2700).toLocaleString()} tokens/เดือน (เผื่อ Buffer 20%)
+        </div>
+      </div>
+
+      {/* Dedicated Proportional Social Eye Token & Budget Allocation Card */}
+      <div style={{ backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '9px', flexWrap: 'wrap' }}>
+            <div style={{ width: 32, height: 32, borderRadius: '9px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <Radio size={16} />
+            </div>
+            <div>
+              <div style={{ fontSize: '14.5px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                <span>โควตา Token และงบประมาณ — Social Eye</span>
+                <span style={{ fontSize: '10.5px', fontWeight: 700, padding: '1px 8px', borderRadius: '999px', backgroundColor: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}>
+                  Social Eye
+                </span>
+              </div>
+              <div style={{ fontSize: '11.5px', color: '#64748b' }}>
+                จัดสรรสัดส่วน Token จากเพดานรวมของระบบหลัก และซิงค์งบประมาณประมวลผล LLM ต่อวันไปยังระบบ Social Eye อัตโนมัติ
+              </div>
+            </div>
+          </div>
+          {socialEyeUpdatedBy && (
+            <span style={{ fontSize: '11px', color: '#64748b', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', padding: '2px 9px', borderRadius: '999px' }}>
+              แก้ไขล่าสุดโดย: {socialEyeUpdatedBy}
+            </span>
+          )}
+        </div>
+
+        {/* Visual Allocation Bar */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '12px', fontWeight: 700 }}>
+            <span style={{ color: '#1d4ed8' }}>
+              ระบบหลัก (Synergy / โครงการ / รายงาน / Agents): {coreSharePct}% ({coreMonthlyTokens.toLocaleString()} tokens/เดือน)
+            </span>
+            <span style={{ color: '#047857' }}>
+              Social Eye (ดึงข่าว / NLP / ถาม-ตอบ / ร่างรายงาน): {socialEyeSharePct}% ({socialEyeMonthlyTokens.toLocaleString()} tokens/เดือน)
+            </span>
+          </div>
+          <div style={{ height: '14px', width: '100%', borderRadius: '999px', overflow: 'hidden', display: 'flex', backgroundColor: '#e2e8f0' }}>
+            <div
+              style={{
+                width: `${coreSharePct}%`,
+                height: '100%',
+                background: 'linear-gradient(90deg, #2563eb 0%, #3b82f6 100%)',
+                transition: 'width 0.2s ease'
+              }}
+              title={`ระบบหลัก ${coreSharePct}%`}
+            />
+            <div
+              style={{
+                width: `${socialEyeSharePct}%`,
+                height: '100%',
+                background: 'linear-gradient(90deg, #059669 0%, #10b981 100%)',
+                transition: 'width 0.2s ease'
+              }}
+              title={`Social Eye ${socialEyeSharePct}%`}
+            />
+          </div>
+        </div>
+
+        {/* 3-Column Social Eye Inputs */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '12px' }}>
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
+              สัดส่วนโควตา Token ของ Social Eye (% ของโควตารวม)
+            </label>
+            <input
+              type="number"
+              min={5}
+              max={80}
+              step={5}
+              value={socialEyeSharePct}
+              onChange={(e) => handleSocialEyeShareChange(Number(e.target.value))}
+              style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontWeight: 700 }}
+            />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '5px', marginTop: '6px' }}>
+              <div style={{ display: 'inline-flex', gap: '4px' }}>
+                {[15, 25, 35, 50].map((presetPct) => (
+                  <button
+                    key={presetPct}
+                    type="button"
+                    onClick={() => handleSocialEyeShareChange(presetPct)}
+                    style={{
+                      padding: '2px 7px',
+                      borderRadius: '6px',
+                      border: socialEyeSharePct === presetPct ? '1.5px solid #059669' : '1px solid #cbd5e1',
+                      backgroundColor: socialEyeSharePct === presetPct ? '#ecfdf5' : '#ffffff',
+                      color: socialEyeSharePct === presetPct ? '#047857' : '#475569',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {presetPct}%
+                  </button>
+                ))}
+              </div>
+              <span style={{ fontSize: '11px', color: '#047857', fontWeight: 700 }}>
+                = {socialEyeMonthlyTokens.toLocaleString()} tok/เดือน
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
+              เพดาน Token สูงสุดต่อวันของ Social Eye (tokens/วัน)
+            </label>
+            <input
+              type="number"
+              min={10000}
+              step={10000}
+              value={socialEyeDailyTokenLimit}
+              onChange={(e) => setSocialEyeDailyTokenLimit(Math.max(10000, Number(e.target.value) || 10000))}
+              style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontWeight: 700 }}
+            />
+            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '6px' }}>
+              คิดเป็น <strong>{socialEyeDailyPctOfMonth}%</strong> ของโควตา Social Eye รายเดือน ({Math.round(socialEyeMonthlyTokens / 30).toLocaleString()} tok/วันเฉลี่ย)
+            </div>
+          </div>
+
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
+              งบประมาณประมวลผล LLM ต่อวันของ Social Eye (บาท/วัน)
+            </label>
+            <input
+              type="number"
+              min={10}
+              step={10}
+              value={socialEyeDailyBudgetThb}
+              onChange={(e) => setSocialEyeDailyBudgetThb(Math.max(10, Number(e.target.value) || 10))}
+              style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontWeight: 700 }}
+            />
+            <div style={{ fontSize: '11px', color: '#047857', marginTop: '6px', fontWeight: 700 }}>
+              คาดการณ์ต่อเดือน: {(socialEyeDailyBudgetThb * 30).toLocaleString()} บาท/เดือน (ซิงค์กับ Social Eye)
+            </div>
+          </div>
+        </div>
+
+        {/* Unified Save Bar */}
+        <div style={{ paddingTop: '12px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
           {feedback ? (
-            <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#047857', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <CheckCircle2 size={15} /> {feedback}
+            <span
+              style={{
+                fontSize: '12.5px',
+                fontWeight: 700,
+                color: feedback.ok ? '#047857' : '#dc2626',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px'
+              }}
+            >
+              {feedback.ok ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
+              <span>{feedback.msg}</span>
             </span>
           ) : (
             <span style={{ fontSize: '12px', color: '#64748b' }}>
-              ประมาณการตามสมมติฐาน: {(estUsers * estReqPerUser * 2700).toLocaleString()} tokens/เดือน (เผื่อ Buffer 20%)
+              ปุ่มบันทึกนี้จะจัดเก็บทั้งโควตา Token ระบบหลัก สัดส่วน Social Eye และซิงค์งบประมาณต่อวัน (บาท) ไปยัง Social Eye พร้อมกัน
             </span>
           )}
           <button
             type="button"
             disabled={saving}
             onClick={() => void handleSave()}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 18px', borderRadius: '9px', border: 'none', backgroundColor: '#2563eb', color: '#ffffff', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '9px 18px',
+              borderRadius: '9px',
+              border: 'none',
+              backgroundColor: '#2563eb',
+              color: '#ffffff',
+              fontSize: '13px',
+              fontWeight: 700,
+              cursor: saving ? 'wait' : 'pointer'
+            }}
           >
             <Save size={14} />
-            <span>{saving ? 'กำลังบันทึก...' : 'บันทึกนโยบายโควตา Token'}</span>
+            <span>{saving ? 'กำลังบันทึก...' : 'บันทึกนโยบายโควตา Token & งบประมาณ (รวม Social Eye)'}</span>
           </button>
         </div>
       </div>

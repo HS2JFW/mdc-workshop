@@ -3724,7 +3724,7 @@ export default function App() {
               {[
                 { id: 'sources', label: 'แหล่งข้อมูลและคำค้น' },
                 { id: 'ai', label: 'Prompts & Rubrics AI' },
-                { id: 'ingestion', label: 'การดึงข้อมูลและงบ AI' },
+                { id: 'ingestion', label: 'การดึงข้อมูลและรอบเวลา' },
                 { id: 'alerts', label: 'การแจ้งเตือนและช่องทาง' },
                 { id: 'system', label: 'PDPA ผู้ใช้ และระบบ' },
                 { id: 'audit', label: 'Audit Log' },
@@ -4317,8 +4317,8 @@ export default function App() {
             {activeSettingsTab === 'ingestion' && (
               <form onSubmit={handleSaveSettings} className="bg-white rounded-xl p-6 border border-[#e4eafc] space-y-5">
                 <div className="border-b border-[#e4eafc] pb-3">
-                  <h3 className="text-sm font-bold text-[#3a3a5e]">รอบเวลาการดึงข้อมูลและงบประมาณ AI</h3>
-                  <p className="text-xs text-[#6b7588]">ปรับความถี่การทำงานอัตโนมัติและจำนวนข่าวต่อฟีด</p>
+                  <h3 className="text-sm font-bold text-[#3a3a5e]">รอบเวลาการดึงข้อมูลและน้ำหนักแหล่งข้อมูล</h3>
+                  <p className="text-xs text-[#6b7588]">ปรับความถี่การทำงานอัตโนมัติ จำนวนข่าวต่อฟีด และน้ำหนักแหล่งข้อมูล</p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -4342,18 +4342,6 @@ export default function App() {
                       max="100"
                       value={sysSettings.max_items_per_feed ?? 15}
                       onChange={(e) => setSysSettings({ ...sysSettings, max_items_per_feed: Number(e.target.value) })}
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-[#e4eafc] focus:outline-none focus:ring-2 focus:ring-[#3f62d3]/25 focus:border-[#3f62d3]"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#3a3a3c]">งบประมาณประมวลผล LLM ต่อวัน (บาท)</label>
-                    <input
-                      type="number"
-                      min="10"
-                      step="10"
-                      value={sysSettings.daily_budget_thb ?? 500}
-                      onChange={(e) => setSysSettings({ ...sysSettings, daily_budget_thb: Number(e.target.value) })}
                       className="w-full px-3 py-2 text-xs rounded-lg border border-[#e4eafc] focus:outline-none focus:ring-2 focus:ring-[#3f62d3]/25 focus:border-[#3f62d3]"
                     />
                   </div>

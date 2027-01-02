@@ -492,6 +492,45 @@ export async function testSocialEyeLlmConnection(): Promise<{
   return r.json();
 }
 
+export async function fetchSocialEyeBudgetSettings(): Promise<{
+  dailyBudgetThb: number;
+  updatedBy?: string;
+} | null> {
+  try {
+    const r = await fetch('/socialeye-api/admin/settings', { cache: 'no-store' });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const s = j?.settings || {};
+    const val = Number(s.daily_budget_thb);
+    return {
+      dailyBudgetThb: Number.isFinite(val) && val > 0 ? val : 500,
+      updatedBy: j?.meta?.daily_budget_thb?.updated_by || undefined
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveSocialEyeBudgetSettings(dailyBudgetThb: number): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  try {
+    const r = await fetch('/socialeye-api/admin/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ settings: { daily_budget_thb: dailyBudgetThb } })
+    });
+    if (!r.ok) {
+      const txt = await r.text().catch(() => '');
+      return { ok: false, error: txt.slice(0, 180) || `HTTP ${r.status}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 // --- 2. Token Quota, Caching & Cost Governance ---
 export async function fetchTokenQuotaSummary(monthKey?: string): Promise<TokenQuotaSummary> {
   const qs = monthKey ? `?month=${encodeURIComponent(monthKey)}` : '';
