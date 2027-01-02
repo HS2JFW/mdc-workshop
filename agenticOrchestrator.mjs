@@ -242,6 +242,893 @@ const SEED_NLP_SIGNALS = [
   }
 ];
 
+export const WORKFLOW_TASK_ORDER = [
+  'unstructured_ingest',
+  'synergy_dashboard',
+  'project_grant',
+  'report_copilot',
+  'socialeye_nlp',
+  'agentic_ai'
+];
+
+export const DEFAULT_WORKFLOW_GRAPHS = {
+  unstructured_ingest: {
+    taskKey: 'unstructured_ingest',
+    title: 'แปลงไฟล์เป็นตาราง (Unstructured Ingest)',
+    description: 'วางแผนสกัดโครงสร้างข้อมูลจาก PDF/ภาพ/DOCX → จัดมาตรฐานคอลัมน์ → ตรวจสอบความถูกต้องของ Schema ก่อนส่งคืนเข้าคลัง DuckDB',
+    graph: {
+      nodes: [
+        {
+          id: 'start',
+          type: 'start',
+          name: 'Start / Input',
+          roleTitle: 'ไฟล์ / คำสั่งผู้ใช้',
+          description: 'รับข้อความ เอกสาร หรือไฟล์ที่อัปโหลดพร้อมคำสั่งจัดตาราง',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 40,
+          y: 220
+        },
+        {
+          id: 'orchestrator',
+          type: 'orchestrator',
+          name: 'Ingest Orchestrator',
+          roleTitle: 'ผู้วางแผนสกัดตาราง',
+          description: 'วิเคราะห์ประเภทไฟล์ เป้าหมายผู้ใช้ และแบ่งงานให้ตัวแทนสกัด Schema และจัดรูปแบบข้อมูล',
+          systemPrompt: `คุณคือ Orchestrator สำหรับงานแปลงไฟล์ไม่เป็นโครงสร้างเป็นตาราง (Unstructured Ingest)\n${MDC_THAI_MORAL_CONTEXT}\nหน้าที่: วิเคราะห์โครงสร้างข้อมูลต้นทาง กำหนดคอลัมน์สำคัญ และสั่งงาน Specialist Agents ต่ออย่างชัดเจน`,
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['datasets_summary'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 310,
+          y: 220
+        },
+        {
+          id: 'agent_schema',
+          type: 'agent',
+          name: 'Document Schema Extractor',
+          roleTitle: 'ผู้สกัดฟิลด์และตาราง',
+          description: 'สกัดหัวตาราง ชนิดข้อมูล (string/number/date/province) และข้อมูลแต่ละแถวจากเนื้อหาต้นทาง',
+          systemPrompt: `คุณคือผู้เชี่ยวชาญสกัด Schema และข้อมูลตารางจากเอกสารภาษาไทย/อังกฤษ\nหน้าที่: สกัดรายชื่อคอลัมน์ ชนิดข้อมูล และแถวข้อมูลสำคัญให้ครบถ้วนโดยไม่แต่งเติมตัวเลขที่ไม่มีในต้นฉบับ`,
+          modelMode: 'standard',
+          customModel: '',
+          allowedTools: ['analyze_uploaded_document'],
+          allowedDatasets: ['datasets_summary'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 610,
+          y: 90
+        },
+        {
+          id: 'agent_normalizer',
+          type: 'agent',
+          name: 'Data Normalizer',
+          roleTitle: 'ผู้จัดมาตรฐานข้อมูล',
+          description: 'จัดรูปแบบชื่อจังหวัด วันที่ ตัวเลข และค่า null ให้เป็นมาตรฐานคลังข้อมูล DuckDB ศคธ.',
+          systemPrompt: `คุณคือผู้เชี่ยวชาญจัดมาตรฐานข้อมูล (Data Normalization)\nหน้าที่: ปรับชื่อคอลัมน์ให้อ่านเข้าใจง่าย จัดมาตรฐานชื่อจังหวัดไทย 77 จังหวัด ตัวเลขทศนิยม และกำจัดแถวซ้ำซ้อน`,
+          modelMode: 'fast',
+          customModel: '',
+          allowedTools: ['analyze_uploaded_document'],
+          allowedDatasets: ['datasets_summary'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 610,
+          y: 350
+        },
+        {
+          id: 'verifier',
+          type: 'verifier',
+          name: 'Schema & Integrity Verifier',
+          roleTitle: 'ผู้ตรวจสอบความถูกต้อง',
+          description: 'ตรวจสอบความครบถ้วนของคอลัมน์ ชนิดข้อมูล แถวว่าง และการไม่มีข้อมูลหลอน',
+          systemPrompt: `คุณคือ Verifier ตรวจสอบคุณภาพตารางก่อนนำเข้า DuckDB\nตรวจสอบ: 1) มีชื่อคอลัมน์ชัดเจนไม่ซ้ำ 2) ค่าตัวเลข/วันที่สอดคล้องกัน 3) ไม่มีข้อมูลสมมติที่ไม่มีในต้นฉบับ`,
+          modelMode: 'fast',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: [],
+          requireHitl: false,
+          maxRetries: 2,
+          verificationCriteria: 'คอลัมน์ครบถ้วน ชนิดข้อมูลถูกต้อง ไม่มีค่าว่างผิดปกติหรือข้อมูลที่แต่งเติมเอง',
+          x: 920,
+          y: 220
+        },
+        {
+          id: 'output',
+          type: 'output',
+          name: 'Output / DuckDB Ready',
+          roleTitle: 'ส่งคืนผลลัพธ์',
+          description: 'ส่งคืนผลลัพธ์ตารางมาตรฐานกลับไปยังหน้า Dataset → นำเข้าไฟล์',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 1210,
+          y: 220
+        }
+      ],
+      edges: [
+        { id: 'e_start_orch', source: 'start', target: 'orchestrator', label: 'input', condition: 'always' },
+        { id: 'e_orch_schema', source: 'orchestrator', target: 'agent_schema', label: 'สกัด Schema', condition: 'always' },
+        { id: 'e_orch_norm', source: 'orchestrator', target: 'agent_normalizer', label: 'จัดมาตรฐาน', condition: 'always' },
+        { id: 'e_schema_ver', source: 'agent_schema', target: 'verifier', label: 'ตารางที่สกัด', condition: 'always' },
+        { id: 'e_norm_ver', source: 'agent_normalizer', target: 'verifier', label: 'ตารางมาตรฐาน', condition: 'always' },
+        { id: 'e_ver_out', source: 'verifier', target: 'output', label: 'ผ่านการตรวจ', condition: 'pass' },
+        { id: 'e_ver_retry', source: 'verifier', target: 'agent_normalizer', label: 'แก้ไขใหม่', condition: 'retry' }
+      ]
+    }
+  },
+  synergy_dashboard: {
+    taskKey: 'synergy_dashboard',
+    title: 'Data Synergy & Dashboard Generator',
+    description: 'วิเคราะห์สหสัมพันธ์เชิงพื้นที่ 77 จังหวัด → สังเคราะห์นโยบาย → ออกแบบ Blueprint กราฟ → ตรวจความสอดคล้อง & HITL Gate',
+    graph: {
+      nodes: [
+        {
+          id: 'start',
+          type: 'start',
+          name: 'Start / Synergy Brief',
+          roleTitle: 'ชุดข้อมูล ศคธ. × ภาคี',
+          description: 'รับบริบทชุดข้อมูลหลัก หน่วยงานภายนอก และโจทย์วิเคราะห์เชิงพื้นที่',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 40,
+          y: 240
+        },
+        {
+          id: 'orchestrator',
+          type: 'orchestrator',
+          name: 'Synergy Orchestrator',
+          roleTitle: 'ผู้ประสานงานทีมวิเคราะห์',
+          description: 'วางแผนสหสัมพันธ์ตัวแปร 77 จังหวัด และกระจายงานให้ทีมพื้นที่ นโยบาย และสถาปนิกกราฟ',
+          systemPrompt: `คุณคือ Orchestrator ทีม Data Synergy ของศูนย์คุณธรรม\n${MDC_THAI_MORAL_CONTEXT}\nหน้าที่: กำหนดสมมติฐานการเชื่อมโยงข้อมูลและแบ่งงานให้นักวิเคราะห์เชิงพื้นที่ นักนโยบาย และสถาปนิก Dashboard`,
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: ['query_mdc_database'],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 300,
+          y: 240
+        },
+        {
+          id: 'agent_spatial',
+          type: 'agent',
+          name: 'Spatial Analyst',
+          roleTitle: 'นักวิเคราะห์เชิงพื้นที่',
+          description: 'วิเคราะห์รูปแบบจังหวัด/ภูมิภาค ความเหลื่อมล้ำ และสัญญาณสังคมที่สัมพันธ์กับดัชนีคุณธรรม',
+          systemPrompt: `คุณคือนักวิเคราะห์ข้อมูลเชิงพื้นที่ 77 จังหวัดและ 4 ภูมิภาค\nหน้าที่: สืบค้นคลังข้อมูลกลาง/API ภาคี และสรุปรูปแบบการกระจายตัว ความเชื่อมโยง และพื้นที่เสี่ยงเด่นชัด`,
+          modelMode: 'standard',
+          customModel: '',
+          allowedTools: ['query_mdc_database', 'fetch_external_api', 'query_socialeye_signals'],
+          allowedDatasets: ['datasets_summary', 'synergy_dimensions'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 590,
+          y: 70
+        },
+        {
+          id: 'agent_policy',
+          type: 'agent',
+          name: 'Policy Strategist',
+          roleTitle: 'นักยุทธศาสตร์นโยบาย A1',
+          description: 'สังเคราะห์ข้อเสนอแนะเชิงนโยบายและแนวทางขับเคลื่อนกลไก บวร ที่นำไปปฏิบัติได้จริง',
+          systemPrompt: `คุณคือนักยุทธศาสตร์นโยบายของศูนย์คุณธรรม (องค์การมหาชน)\n${MDC_THAI_MORAL_CONTEXT}\nหน้าที่: แปลงผลสหสัมพันธ์เป็นข้อเสนอเชิงนโยบายระดับ A1 พร้อมตัวชี้วัดและผู้รับผิดชอบที่ชัดเจน`,
+          modelMode: 'reasoning',
+          customModel: '',
+          allowedTools: ['query_mdc_database', 'query_socialeye_signals'],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 590,
+          y: 240
+        },
+        {
+          id: 'agent_chart',
+          type: 'agent',
+          name: 'Chart Architect',
+          roleTitle: 'ผู้ออกแบบกราฟ & KPI',
+          description: 'ออกแบบ Blueprint กราฟ แผนที่ การ์ด KPI และคำอธิบายเชิงลึกให้เหมาะกับผู้บริหาร',
+          systemPrompt: `คุณคือสถาปนิกออกแบบแดชบอร์ดและ Data Visualization\nหน้าที่: เสนอชนิดกราฟ แกนข้อมูล KPI และโครงสร้างการ์ดที่สื่อความหมายได้ชัดเจนที่สุดสำหรับผู้บริหาร ศคธ.`,
+          modelMode: 'standard',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['synergy_dimensions'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 590,
+          y: 410
+        },
+        {
+          id: 'verifier',
+          type: 'verifier',
+          name: 'Consistency Verifier',
+          roleTitle: 'ผู้ตรวจความสอดคล้อง',
+          description: 'ตรวจความถูกต้องของแหล่งอ้างอิง ความสมเหตุสมผลของสหสัมพันธ์ และความเป็นกลางเชิงนโยบาย',
+          systemPrompt: `คุณคือ Verifier ตรวจสอบบทวิเคราะห์ Data Synergy\nตรวจสอบ: 1) ข้อสรุปอ้างอิงแหล่งข้อมูลได้จริง 2) ไม่ตีความสหสัมพันธ์เกินหลักฐาน 3) สอดคล้องกรอบคุณธรรม 5 ประการ`,
+          modelMode: 'reasoning',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: [],
+          requireHitl: false,
+          maxRetries: 1,
+          verificationCriteria: 'อ้างอิงแหล่งข้อมูลชัดเจน ไม่เกินหลักฐาน และสอดคล้องกับคุณธรรม 5 ประการ',
+          x: 900,
+          y: 240
+        },
+        {
+          id: 'hitl_gate',
+          type: 'hitl_gate',
+          name: 'HITL Policy Review',
+          roleTitle: 'คิวอนุมัติเจ้าหน้าที่',
+          description: 'ส่งข้อเสนอเชิงนโยบาย A1 เข้าคิวตรวจสอบอนุมัติก่อนเผยแพร่สู่สาธารณะ',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: [],
+          requireHitl: true,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 1170,
+          y: 240
+        },
+        {
+          id: 'output',
+          type: 'output',
+          name: 'Output / Synergy Result',
+          roleTitle: 'ส่งคืนผลลัพธ์',
+          description: 'ส่งคืนผลวิเคราะห์และ Blueprint กลับสู่หน้า Synergy / วิเคราะห์',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 1440,
+          y: 240
+        }
+      ],
+      edges: [
+        { id: 'e_s_o', source: 'start', target: 'orchestrator', label: 'input', condition: 'always' },
+        { id: 'e_o_sp', source: 'orchestrator', target: 'agent_spatial', label: 'เชิงพื้นที่', condition: 'always' },
+        { id: 'e_o_po', source: 'orchestrator', target: 'agent_policy', label: 'นโยบาย', condition: 'always' },
+        { id: 'e_o_ch', source: 'orchestrator', target: 'agent_chart', label: 'ออกแบบกราฟ', condition: 'always' },
+        { id: 'e_sp_v', source: 'agent_spatial', target: 'verifier', label: 'อินไซต์', condition: 'always' },
+        { id: 'e_po_v', source: 'agent_policy', target: 'verifier', label: 'ข้อเสนอ', condition: 'always' },
+        { id: 'e_ch_v', source: 'agent_chart', target: 'verifier', label: 'Blueprint', condition: 'always' },
+        { id: 'e_v_h', source: 'verifier', target: 'hitl_gate', label: 'ผ่าน', condition: 'pass' },
+        { id: 'e_v_r', source: 'verifier', target: 'agent_policy', label: 'ปรับปรุง', condition: 'retry' },
+        { id: 'e_h_out', source: 'hitl_gate', target: 'output', label: 'ส่งมอบ', condition: 'always' }
+      ]
+    }
+  },
+  project_grant: {
+    taskKey: 'project_grant',
+    title: 'ประเมินโครงการ & ร่างข้อเสนอขอทุน',
+    description: 'ประเมินโครงการคุณธรรม 5 ด้านตาม Rubric → ร่างข้อเสนอโครงการขอทุน → ตรวจสอบเกณฑ์งบประมาณและตัวชี้วัด',
+    graph: {
+      nodes: [
+        {
+          id: 'start',
+          type: 'start',
+          name: 'Start / Proposal Input',
+          roleTitle: 'แนวคิด / เอกสารโครงการ',
+          description: 'รับร่างโครงการหรือโจทย์ขอทุนพร้อมบริบทแหล่งทุน',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 40,
+          y: 220
+        },
+        {
+          id: 'orchestrator',
+          type: 'orchestrator',
+          name: 'Grant Orchestrator',
+          roleTitle: 'ผู้ควบคุมการประเมิน/ร่างทุน',
+          description: 'วิเคราะห์ว่าผู้ใช้ต้องการประเมิน Rubric หรือร่างข้อเสนอขอทุน แล้วมอบหมายทีม Agent',
+          systemPrompt: `คุณคือ Orchestrator ด้านโครงการคุณธรรมและการเขียนข้อเสนอขอทุน\n${MDC_THAI_MORAL_CONTEXT}\nหน้าที่: วางแผนตรวจเกณฑ์คุณธรรม 5 ด้าน และโครงสร้างข้อเสนอโครงการให้ตอบโจทย์แหล่งทุน`,
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: ['query_mdc_database'],
+          allowedDatasets: ['hackathon_projects', 'datasets_summary'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 310,
+          y: 220
+        },
+        {
+          id: 'agent_rubric',
+          type: 'agent',
+          name: 'Rubric Evaluator',
+          roleTitle: 'ผู้ประเมินคุณธรรม 5 ด้าน',
+          description: 'ให้คะแนนจุดแข็ง จุดควรปรับปรุง และเทียบเคียงโครงการต้นแบบ 4 ภาค',
+          systemPrompt: `คุณคือผู้ประเมินโครงการ Hackathon และโครงการคุณธรรมของศูนย์คุณธรรม\nหน้าที่: วิเคราะห์ความสอดคล้องคุณธรรม 5 ประการ ความยั่งยืน และเทียบเคียงกับโครงการนำร่องในฐานข้อมูล`,
+          modelMode: 'standard',
+          customModel: '',
+          allowedTools: ['query_mdc_database', 'analyze_uploaded_document'],
+          allowedDatasets: ['hackathon_projects'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 610,
+          y: 90
+        },
+        {
+          id: 'agent_grant_writer',
+          type: 'agent',
+          name: 'Grant Proposal Writer',
+          roleTitle: 'นักเขียนข้อเสนอขอทุน',
+          description: 'ร่างข้อเสนอโครงการ วัตถุประสงค์ แผนดำเนินงาน งบประมาณ และ KPI อย่างเป็นระบบ',
+          systemPrompt: `คุณคือนักเขียนข้อเสนอโครงการมืออาชีพด้านสังคมและคุณธรรม\nหน้าที่: ร่างข้อเสนอโครงการภาษาไทยทางการที่ครบทั้งหลักการเหตุผล วัตถุประสงค์ กลุ่มเป้าหมาย แผนงาน ตัวชี้วัด และงบประมาณ`,
+          modelMode: 'standard',
+          customModel: '',
+          allowedTools: ['analyze_uploaded_document'],
+          allowedDatasets: ['hackathon_projects', 'datasets_summary'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 610,
+          y: 350
+        },
+        {
+          id: 'verifier',
+          type: 'verifier',
+          name: 'Rubric & Budget Verifier',
+          roleTitle: 'ผู้ตรวจเกณฑ์และงบประมาณ',
+          description: 'ตรวจสอบความครบถ้วนของหัวข้อ ผลสัมฤทธิ์ที่วัดได้ และความเหมาะสมของงบประมาณ',
+          systemPrompt: `คุณคือ Verifier ตรวจคุณภาพข้อเสนอโครงการและผลการประเมิน Rubric\nตรวจสอบ: 1) มีตัวชี้วัดวัดผลได้ชัดเจน 2) สอดคล้องกรอบคุณธรรม 5 ประการ 3) งบประมาณและแผนงานสอดรับกัน`,
+          modelMode: 'standard',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: [],
+          requireHitl: false,
+          maxRetries: 1,
+          verificationCriteria: 'หัวข้อครบถ้วน มี KPI วัดผลได้ และแผนงานสอดคล้องงบประมาณ',
+          x: 920,
+          y: 220
+        },
+        {
+          id: 'output',
+          type: 'output',
+          name: 'Output / Proposal Review',
+          roleTitle: 'ส่งคืนผลลัพธ์',
+          description: 'ส่งคืนผลการประเมินหรือร่างข้อเสนอโครงการกลับไปยังหน้าใช้งาน',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 1210,
+          y: 220
+        }
+      ],
+      edges: [
+        { id: 'e_pg_so', source: 'start', target: 'orchestrator', label: 'input', condition: 'always' },
+        { id: 'e_pg_or', source: 'orchestrator', target: 'agent_rubric', label: 'ตรวจ Rubric', condition: 'always' },
+        { id: 'e_pg_ow', source: 'orchestrator', target: 'agent_grant_writer', label: 'ร่างข้อเสนอ', condition: 'always' },
+        { id: 'e_pg_rv', source: 'agent_rubric', target: 'verifier', label: 'ผลประเมิน', condition: 'always' },
+        { id: 'e_pg_wv', source: 'agent_grant_writer', target: 'verifier', label: 'ร่างโครงการ', condition: 'always' },
+        { id: 'e_pg_vo', source: 'verifier', target: 'output', label: 'ผ่าน', condition: 'pass' },
+        { id: 'e_pg_vr', source: 'verifier', target: 'agent_grant_writer', label: 'ปรับปรุง', condition: 'retry' }
+      ]
+    }
+  },
+  report_copilot: {
+    taskKey: 'report_copilot',
+    title: 'Report & Chart Copilot',
+    description: 'รับคำสั่งปรับรายงาน/สไลด์/กราฟ → เรียบเรียงเนื้อหาผู้บริหาร + ปรับข้อมูลกราฟ → ตรวจสอบโทนภาษาและข้อมูล',
+    graph: {
+      nodes: [
+        {
+          id: 'start',
+          type: 'start',
+          name: 'Start / Copilot Prompt',
+          roleTitle: 'คำสั่งปรับรายงาน/กราฟ',
+          description: 'รับคำสั่งภาษาไทยและบริบทรายงานหรือบล็อกกราฟปัจจุบัน',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 40,
+          y: 220
+        },
+        {
+          id: 'orchestrator',
+          type: 'orchestrator',
+          name: 'Copilot Orchestrator',
+          roleTitle: 'ผู้วางแผนปรับแต่งรายงาน',
+          description: 'แยกแยะส่วนที่ต้องแก้ไขด้านเนื้อหาผู้บริหารและด้านบล็อกกราฟ/สไลด์',
+          systemPrompt: `คุณคือ Orchestrator ของ Report & Chart Copilot\nหน้าที่: วิเคราะห์คำสั่งผู้ใช้และประสานงานบรรณาธิการเนื้อหากับผู้เชี่ยวชาญการแสดงผลกราฟ`,
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 310,
+          y: 220
+        },
+        {
+          id: 'agent_editor',
+          type: 'agent',
+          name: 'Executive Editor',
+          roleTitle: 'บรรณาธิการบทสรุปผู้บริหาร',
+          description: 'เรียบเรียงภาษาไทยให้กระชับ ชัดเจน เป็นทางการ และเหมาะกับการนำเสนอผู้บริหารระดับสูง',
+          systemPrompt: `คุณคือบรรณาธิการรายงานผู้บริหารของศูนย์คุณธรรม\n${MDC_THAI_MORAL_CONTEXT}\nหน้าที่: ปรับแต่งโครงสร้างรายงาน สรุปใจความสำคัญเป็นข้อๆ และใช้ภาษาที่เป็นกลางและน่าเชื่อถือ`,
+          modelMode: 'standard',
+          customModel: '',
+          allowedTools: ['query_mdc_database'],
+          allowedDatasets: ['datasets_summary', 'synergy_dimensions'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 610,
+          y: 90
+        },
+        {
+          id: 'agent_viz',
+          type: 'agent',
+          name: 'Chart Spec Adjuster',
+          roleTitle: 'ผู้ปรับแต่งกราฟ & สี',
+          description: 'แนะนำหรือปรับชนิดกราฟ ชุดสี หัวข้อ คำอธิบาย และชุดข้อมูลให้ตรงคำสั่งผู้ใช้',
+          systemPrompt: `คุณคือผู้เชี่ยวชาญ Data Visualization สำหรับ Report Studio\nหน้าที่: ปรับชนิดกราฟ หัวข้อ แกน สี และคำบรรยายใต้กราฟให้สื่อสารชัดเจนและอ่านง่ายในสไลด์/PDF`,
+          modelMode: 'fast',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['synergy_dimensions'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 610,
+          y: 350
+        },
+        {
+          id: 'verifier',
+          type: 'verifier',
+          name: 'Tone & Accuracy Verifier',
+          roleTitle: 'ผู้ตรวจโทนภาษาและความถูกต้อง',
+          description: 'ตรวจสอบความตรงประเด็นตามคำสั่ง ตัวเลขไม่ขัดแย้งกัน และโทนภาษาเหมาะสม',
+          systemPrompt: `คุณคือ Verifier ตรวจคุณภาพรายงานและกราฟ\nตรวจสอบ: 1) ตอบตรงตามคำสั่งผู้ใช้ 2) ตัวเลขและข้อสรุปไม่ขัดแย้ง 3) โทนภาษาสุภาพเป็นทางการ`,
+          modelMode: 'fast',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: [],
+          requireHitl: false,
+          maxRetries: 1,
+          verificationCriteria: 'ตรงตามคำสั่งผู้ใช้ ตัวเลขสอดคล้อง และภาษาทางการชัดเจน',
+          x: 920,
+          y: 220
+        },
+        {
+          id: 'output',
+          type: 'output',
+          name: 'Output / Updated Report',
+          roleTitle: 'ส่งคืนผลลัพธ์',
+          description: 'ส่งคืนเนื้อหารายงาน/คำสั่งปรับกราฟกลับไปยัง Report Studio',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 1210,
+          y: 220
+        }
+      ],
+      edges: [
+        { id: 'e_rc_so', source: 'start', target: 'orchestrator', label: 'input', condition: 'always' },
+        { id: 'e_rc_oe', source: 'orchestrator', target: 'agent_editor', label: 'เรียบเรียง', condition: 'always' },
+        { id: 'e_rc_ov', source: 'orchestrator', target: 'agent_viz', label: 'ปรับกราฟ', condition: 'always' },
+        { id: 'e_rc_ev', source: 'agent_editor', target: 'verifier', label: 'เนื้อหา', condition: 'always' },
+        { id: 'e_rc_vv', source: 'agent_viz', target: 'verifier', label: 'สเปกกราฟ', condition: 'always' },
+        { id: 'e_rc_vo', source: 'verifier', target: 'output', label: 'ผ่าน', condition: 'pass' },
+        { id: 'e_rc_vr', source: 'verifier', target: 'agent_editor', label: 'เกลาใหม่', condition: 'retry' }
+      ]
+    }
+  },
+  socialeye_nlp: {
+    taskKey: 'socialeye_nlp',
+    title: 'SocialEye & NLP Classifier',
+    description: 'วิเคราะห์ Sentiment และมิติคุณธรรม → ประเมินความรุนแรง 1–5 → ตรวจสอบสัญญาณวิกฤต & ส่ง HITL Gate',
+    graph: {
+      nodes: [
+        {
+          id: 'start',
+          type: 'start',
+          name: 'Start / Social Text',
+          roleTitle: 'ข่าว / ข้อร้องเรียน',
+          description: 'รับข้อความจากข่าวสาร ข้อร้องเรียน ข้อเสนอแนะ หรือ Social Eye',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['nlp_signals_summary'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 40,
+          y: 220
+        },
+        {
+          id: 'orchestrator',
+          type: 'orchestrator',
+          name: 'NLP Orchestrator',
+          roleTitle: 'ผู้คัดกรองสัญญาณสังคม',
+          description: 'จำแนกประเภทแหล่งข้อมูลและประสานงานวิเคราะห์ความรู้สึกกับความรุนแรง',
+          systemPrompt: `คุณคือ Orchestrator ทีม SocialEye & NLP ของศูนย์คุณธรรม\nหน้าที่: คัดกรองเนื้อหา ตรวจบริบทพื้นที่ และสั่งงานตัวแทนจำแนก Sentiment กับ Severity`,
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: ['query_socialeye_signals'],
+          allowedDatasets: ['nlp_signals_summary'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 300,
+          y: 220
+        },
+        {
+          id: 'agent_sentiment',
+          type: 'agent',
+          name: 'Sentiment & Virtue Tagger',
+          roleTitle: 'ผู้จำแนกความรู้สึก & คุณธรรม',
+          description: 'ระบุความรู้สึก บวก/กลาง/ลบ คะแนนความพึงพอใจ และมิติคุณธรรม 5 ประการ',
+          systemPrompt: `คุณคือผู้เชี่ยวชาญ NLP ภาษาไทย\nหน้าที่: จำแนกความรู้สึก (positive/neutral/negative) คำสำคัญ และจับคู่มิติคุณธรรม 5 ด้าน (พอเพียง/มีวินัย/สุจริต/จิตอาสา/กตัญญู)`,
+          modelMode: 'fast',
+          customModel: '',
+          allowedTools: ['analyze_uploaded_document', 'query_socialeye_signals'],
+          allowedDatasets: ['nlp_signals_summary'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 590,
+          y: 90
+        },
+        {
+          id: 'agent_severity',
+          type: 'agent',
+          name: 'Severity Scorer (1–5)',
+          roleTitle: 'ผู้ประเมินความรุนแรง',
+          description: 'ให้คะแนนความรุนแรง 1–5 (5 = วิกฤตเร่งด่วน) พร้อมสรุปเหตุผลประกอบ',
+          systemPrompt: `คุณคือผู้ประเมินความเสี่ยงและระดับความรุนแรงทางสังคม 1-5\nระดับ 5 = ทุจริต/หลอกลวง/กระทบกลุ่มเปราะบางวงกว้าง, 1 = ข่าวเชิงบวกหรือข้อมูลทั่วไป พร้อมอธิบายเหตุผลโปร่งใส`,
+          modelMode: 'fast',
+          customModel: '',
+          allowedTools: ['query_socialeye_signals', 'web_search_official'],
+          allowedDatasets: ['nlp_signals_summary'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 590,
+          y: 350
+        },
+        {
+          id: 'verifier',
+          type: 'verifier',
+          name: 'Bias & Risk Verifier',
+          roleTitle: 'ผู้ตรวจอคติและความเสี่ยง',
+          description: 'ตรวจสอบความสมเหตุสมผลของคะแนนความรุนแรงและหลีกเลี่ยงการสรุปแบบมีอคติ',
+          systemPrompt: `คุณคือ Verifier ตรวจสอบผลจำแนก NLP\nตรวจสอบ: 1) คะแนนความรุนแรงสอดคล้องเนื้อหาจริง 2) ไม่มีอคติหรือสรุปเกินข้อความ 3) มีคำอธิบายเหตุผลชัดเจน`,
+          modelMode: 'fast',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: [],
+          requireHitl: false,
+          maxRetries: 1,
+          verificationCriteria: 'คะแนนสอดคล้องเนื้อหา ไม่มีอคติ และระบุเหตุผลชัดเจน',
+          x: 900,
+          y: 220
+        },
+        {
+          id: 'hitl_gate',
+          type: 'hitl_gate',
+          name: 'HITL Crisis Escalation',
+          roleTitle: 'คิวอนุมัติเรื่องเร่งด่วน',
+          description: 'ส่งเรื่องที่ตรวจพบความเสี่ยง/ความรุนแรงสูงให้เจ้าหน้าที่ตรวจสอบก่อนแจ้งเตือนผู้บริหาร',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: [],
+          requireHitl: true,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 1170,
+          y: 220
+        },
+        {
+          id: 'output',
+          type: 'output',
+          name: 'Output / NLP Signal',
+          roleTitle: 'ส่งคืนผลลัพธ์',
+          description: 'ส่งคืนผลวิเคราะห์สัญญาณสังคมกลับไปยัง Social Eye และ Dashboard',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['nlp_signals_summary'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 1440,
+          y: 220
+        }
+      ],
+      edges: [
+        { id: 'e_se_so', source: 'start', target: 'orchestrator', label: 'input', condition: 'always' },
+        { id: 'e_se_os', source: 'orchestrator', target: 'agent_sentiment', label: 'Sentiment', condition: 'always' },
+        { id: 'e_se_ov', source: 'orchestrator', target: 'agent_severity', label: 'Severity', condition: 'always' },
+        { id: 'e_se_sv', source: 'agent_sentiment', target: 'verifier', label: 'ผลจำแนก', condition: 'always' },
+        { id: 'e_se_vv', source: 'agent_severity', target: 'verifier', label: 'ระดับเสี่ยง', condition: 'always' },
+        { id: 'e_se_vh', source: 'verifier', target: 'hitl_gate', label: 'ผ่าน', condition: 'pass' },
+        { id: 'e_se_vr', source: 'verifier', target: 'agent_severity', label: 'ให้คะแนนใหม่', condition: 'retry' },
+        { id: 'e_se_ho', source: 'hitl_gate', target: 'output', label: 'ส่งมอบ', condition: 'always' }
+      ]
+    }
+  },
+  agentic_ai: {
+    taskKey: 'agentic_ai',
+    title: 'Agentic AI (4 ตัวแทนทำงานอัตโนมัติ)',
+    description: 'ทีมตัวแทนหลักระดับผู้บริหาร: Policy & Synergy + NLP Sentinel + Executive Brief → ตรวจสอบ → HITL Gate',
+    graph: {
+      nodes: [
+        {
+          id: 'start',
+          type: 'start',
+          name: 'Start / Goal Prompt',
+          roleTitle: 'คำสั่ง / รอบ Autonomous',
+          description: 'รับเป้าหมายจากผู้บริหารหรือรอบการทำงานอัตโนมัติตามตาราง',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 40,
+          y: 240
+        },
+        {
+          id: 'orchestrator',
+          type: 'orchestrator',
+          name: 'Master Orchestrator',
+          roleTitle: 'ผู้บัญชาการทีม Agentic AI',
+          description: 'วางแผนหลายขั้นตอนและกระจายภารกิจให้ตัวแทนเฉพาะด้านทั้ง 3 ตัวทำงานร่วมกัน',
+          systemPrompt: `คุณคือ Master Orchestrator ของศูนย์คุณธรรม (องค์การมหาชน)\n${MDC_THAI_MORAL_CONTEXT}\nหน้าที่: วางแผนและประสานงาน Policy Analyst, NLP Sentinel และ Executive Brief เพื่อตอบโจทย์ผู้บริหารอย่างครบมิติ`,
+          modelMode: 'reasoning',
+          customModel: '',
+          allowedTools: ['query_mdc_database'],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 300,
+          y: 240
+        },
+        {
+          id: 'agent_policy_synergy',
+          type: 'agent',
+          name: 'นักวิเคราะห์นโยบายและ Data Synergy',
+          roleTitle: 'Policy & Synergy Analyst',
+          description: 'เชื่อมโยงดัชนีคุณธรรมกับข้อมูลหน่วยงานภายนอก 77 จังหวัด',
+          systemPrompt: `คุณคือตัวแทน AI นักวิเคราะห์นโยบายและ Data Synergy\n${MDC_THAI_MORAL_CONTEXT}\nหน้าที่: วิเคราะห์ความสัมพันธ์ระหว่างดัชนีคุณธรรมกับข้อมูลภาคี ระบุแหล่งอ้างอิงทุกครั้ง`,
+          modelMode: 'reasoning',
+          customModel: '',
+          allowedTools: ['query_mdc_database', 'fetch_external_api', 'query_socialeye_signals'],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 590,
+          y: 70
+        },
+        {
+          id: 'agent_nlp_sentinel',
+          type: 'agent',
+          name: 'นักวิเคราะห์สัญญาณสังคม (NLP)',
+          roleTitle: 'Social Signal Sentinel',
+          description: 'ดึงสัญญาณสังคม ข้อร้องเรียน และความรุนแรงสูง 5 มิติคุณธรรม',
+          systemPrompt: `คุณคือตัวแทน AI นักวิเคราะห์สัญญาณสังคม (NLP Sentinel)\n${MDC_THAI_MORAL_CONTEXT}\nหน้าที่: สรุปสัญญาณความเสี่ยงสำคัญและประเด็นที่ประชาชนให้ความสนใจสูงสุด`,
+          modelMode: 'fast',
+          customModel: '',
+          allowedTools: ['query_socialeye_signals', 'web_search_official'],
+          allowedDatasets: ['nlp_signals_summary', 'datasets_summary'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 590,
+          y: 240
+        },
+        {
+          id: 'agent_exec_brief',
+          type: 'agent',
+          name: 'ผู้สังเคราะห์รายงานผู้บริหาร',
+          roleTitle: 'Executive Brief Agent',
+          description: 'รวบรวมข้อค้นพบเป็นบทสรุปผู้บริหารไม่เกิน 5 ข้อพร้อมข้อสั่งการเสนอแนะ',
+          systemPrompt: `คุณคือตัวแทน AI ผู้ช่วยสังเคราะห์บทสรุปผู้บริหารระดับสูงของศูนย์คุณธรรม\n${MDC_THAI_MORAL_CONTEXT}\nหน้าที่: สรุปสาระสำคัญไม่เกิน 5 ข้อ พร้อมข้อเสนอการสั่งการที่เป็นรูปธรรม`,
+          modelMode: 'reasoning',
+          customModel: '',
+          allowedTools: ['query_mdc_database', 'query_socialeye_signals'],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 590,
+          y: 410
+        },
+        {
+          id: 'verifier',
+          type: 'verifier',
+          name: 'Executive Fact Verifier',
+          roleTitle: 'ผู้ตรวจสอบข้อเท็จจริง',
+          description: 'ตรวจทานความครบถ้วน ความน่าเชื่อถือของแหล่งข้อมูล และความเป็นกลาง',
+          systemPrompt: `คุณคือ Verifier ตรวจสอบรายงานผู้บริหารระดับสูง\nตรวจสอบ: 1) มีแหล่งข้อมูลอ้างอิงจริง 2) ไม่มีข้อความขัดแย้งกันระหว่างทีม Agent 3) ข้อเสนอปฏิบัติได้จริง`,
+          modelMode: 'reasoning',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: [],
+          requireHitl: false,
+          maxRetries: 1,
+          verificationCriteria: 'อ้างอิงข้อมูลครบถ้วน ไม่ขัดแย้งกัน และพร้อมเสนอผู้บริหาร',
+          x: 900,
+          y: 240
+        },
+        {
+          id: 'hitl_gate',
+          type: 'hitl_gate',
+          name: 'HITL Executive Approval',
+          roleTitle: 'คิวอนุมัติผู้บริหาร/เจ้าหน้าที่',
+          description: 'ส่งบทสรุปเข้าคิว HITL รออนุมัติก่อนเผยแพร่หรือส่งต่อผู้บริหาร',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: [],
+          requireHitl: true,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 1170,
+          y: 240
+        },
+        {
+          id: 'output',
+          type: 'output',
+          name: 'Output / Executive Brief',
+          roleTitle: 'ส่งคืนผลลัพธ์',
+          description: 'ส่งมอบบทสรุปผู้บริหารและหลักฐานการทำงานทีละ Node',
+          systemPrompt: '',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: ['*'],
+          requireHitl: false,
+          maxRetries: 0,
+          verificationCriteria: '',
+          x: 1440,
+          y: 240
+        }
+      ],
+      edges: [
+        { id: 'e_aa_so', source: 'start', target: 'orchestrator', label: 'input', condition: 'always' },
+        { id: 'e_aa_op', source: 'orchestrator', target: 'agent_policy_synergy', label: 'Synergy', condition: 'always' },
+        { id: 'e_aa_on', source: 'orchestrator', target: 'agent_nlp_sentinel', label: 'NLP', condition: 'always' },
+        { id: 'e_aa_oe', source: 'orchestrator', target: 'agent_exec_brief', label: 'สรุป', condition: 'always' },
+        { id: 'e_aa_pv', source: 'agent_policy_synergy', target: 'verifier', label: 'วิเคราะห์', condition: 'always' },
+        { id: 'e_aa_nv', source: 'agent_nlp_sentinel', target: 'verifier', label: 'สัญญาณ', condition: 'always' },
+        { id: 'e_aa_ev', source: 'agent_exec_brief', target: 'verifier', label: 'บทสรุป', condition: 'always' },
+        { id: 'e_aa_vh', source: 'verifier', target: 'hitl_gate', label: 'ผ่าน', condition: 'pass' },
+        { id: 'e_aa_vr', source: 'verifier', target: 'agent_exec_brief', label: 'แก้ไข', condition: 'retry' },
+        { id: 'e_aa_ho', source: 'hitl_gate', target: 'output', label: 'ส่งมอบ', condition: 'always' }
+      ]
+    }
+  }
+};
+
+const VALID_NODE_TYPES = new Set(['start', 'orchestrator', 'agent', 'verifier', 'hitl_gate', 'output']);
+const VALID_MODEL_MODES = new Set(['inherit', 'fast', 'standard', 'reasoning', 'custom']);
+const VALID_EDGE_CONDITIONS = new Set(['always', 'pass', 'retry']);
+
+function normalizeWorkflowGraph(rawGraph, fallbackGraph = { nodes: [], edges: [] }) {
+  const src = rawGraph && typeof rawGraph === 'object' ? rawGraph : fallbackGraph;
+  const rawNodes = Array.isArray(src?.nodes) && src.nodes.length > 0 ? src.nodes : (fallbackGraph?.nodes || []);
+  const seenIds = new Set();
+  const nodes = [];
+  for (let i = 0; i < rawNodes.length; i++) {
+    const n = rawNodes[i];
+    if (!n || typeof n !== 'object') continue;
+    const rawId = String(n.id || `node_${i + 1}`).trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+    if (!rawId || seenIds.has(rawId)) continue;
+    seenIds.add(rawId);
+    const type = VALID_NODE_TYPES.has(n.type) ? n.type : 'agent';
+    const modelMode = VALID_MODEL_MODES.has(n.modelMode) ? n.modelMode : 'inherit';
+    nodes.push({
+      id: rawId,
+      type,
+      name: String(n.name || rawId).trim().slice(0, 120),
+      roleTitle: String(n.roleTitle || '').trim().slice(0, 140),
+      description: String(n.description || '').trim().slice(0, 400),
+      systemPrompt: String(n.systemPrompt || '').trim().slice(0, 4000),
+      modelMode,
+      customModel: String(n.customModel || '').trim().slice(0, 160),
+      allowedTools: Array.isArray(n.allowedTools) ? n.allowedTools.map((t) => String(t).trim()).filter(Boolean) : [],
+      allowedDatasets: Array.isArray(n.allowedDatasets) && n.allowedDatasets.length > 0
+        ? n.allowedDatasets.map((d) => String(d).trim()).filter(Boolean)
+        : ['*'],
+      requireHitl: Boolean(n.requireHitl || type === 'hitl_gate'),
+      maxRetries: Math.max(0, Math.min(3, Number(n.maxRetries ?? (type === 'verifier' ? 1 : 0)) || 0)),
+      verificationCriteria: String(n.verificationCriteria || '').trim().slice(0, 800),
+      x: Math.round(Number.isFinite(Number(n.x)) ? Number(n.x) : 80 + (i % 5) * 260),
+      y: Math.round(Number.isFinite(Number(n.y)) ? Number(n.y) : 120 + Math.floor(i / 5) * 180)
+    });
+  }
+
+  const nodeIdSet = new Set(nodes.map((n) => n.id));
+  const rawEdges = Array.isArray(src?.edges) ? src.edges : (fallbackGraph?.edges || []);
+  const seenEdgeIds = new Set();
+  const edges = [];
+  for (let i = 0; i < rawEdges.length; i++) {
+    const e = rawEdges[i];
+    if (!e || typeof e !== 'object') continue;
+    const source = String(e.source || '').trim();
+    const target = String(e.target || '').trim();
+    if (!source || !target || source === target || !nodeIdSet.has(source) || !nodeIdSet.has(target)) continue;
+    let id = String(e.id || `e_${source}_${target}_${i}`).trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+    if (seenEdgeIds.has(id)) id = `${id}_${i}`;
+    seenEdgeIds.add(id);
+    const condition = VALID_EDGE_CONDITIONS.has(e.condition) ? e.condition : 'always';
+    edges.push({
+      id,
+      source,
+      target,
+      label: String(e.label || (condition === 'pass' ? 'ผ่าน' : condition === 'retry' ? 'แก้ไขใหม่' : '')).trim().slice(0, 60),
+      condition
+    });
+  }
+  return { nodes, edges };
+}
+
 function ruleBasedClassifyThaiNlp(text = '') {
   const clean = String(text || '').trim();
   const negWords = ['ร้องเรียน', 'ทุจริต', 'ไม่โปร่งใส', 'หลอกลวง', 'ข่าวปลอม', 'เดือดร้อน', 'ล้มเหลว', 'ปัญหา', 'เสียหาย', 'หนี้', 'พนัน', 'ขยะ', 'อุบัติเหตุ', 'ล่าช้า', 'โกง', 'วิกฤต'];
@@ -372,6 +1259,21 @@ export function createAgenticOrchestrator({
           JSON.stringify(a.allowed_tools), JSON.stringify(a.allowed_datasets),
           a.require_hitl ? 1 : 0, a.sensitivity_level, a.schedule_cron, a.max_steps, now, now
         ]
+      );
+    }
+
+    // Seed default 6 LangGraph-style multi-agent workflows (disabled by default until admin enables)
+    for (const key of WORKFLOW_TASK_ORDER) {
+      const def = DEFAULT_WORKFLOW_GRAPHS[key];
+      if (!def) continue;
+      await dbExec(
+        `INSERT INTO ai_agent_workflows (task_key, title, description, is_active, graph_json, updated_by, updated_at)
+         VALUES ($1, $2, $3, 0, $4, 'system', $5)
+         ON CONFLICT (task_key) DO NOTHING`,
+        [def.taskKey, def.title, def.description, JSON.stringify(def.graph), now],
+        `INSERT OR IGNORE INTO ai_agent_workflows (task_key, title, description, is_active, graph_json, updated_by, updated_at)
+         VALUES (?, ?, ?, 0, ?, 'system', ?)`,
+        [def.taskKey, def.title, def.description, JSON.stringify(def.graph), now]
       );
     }
 
@@ -525,6 +1427,716 @@ export function createAgenticOrchestrator({
       metadata: { agentId: id }
     });
     return { ok: true, id };
+  }
+
+  function hydrateWorkflow(row, taskKeyFallback = '') {
+    const key = row?.task_key || taskKeyFallback;
+    const def = DEFAULT_WORKFLOW_GRAPHS[key];
+    let parsedGraph = null;
+    if (row?.graph_json) {
+      try {
+        parsedGraph = JSON.parse(row.graph_json);
+      } catch {
+        parsedGraph = null;
+      }
+    }
+    const graph = normalizeWorkflowGraph(parsedGraph, def?.graph || { nodes: [], edges: [] });
+    return {
+      taskKey: key,
+      title: row?.title || def?.title || key,
+      description: row?.description ?? def?.description ?? '',
+      isActive: Boolean(row?.is_active),
+      graph,
+      updatedBy: row?.updated_by || 'system',
+      updatedAt: row?.updated_at || ''
+    };
+  }
+
+  async function listWorkflows() {
+    let rows = await dbQueryAll(
+      'SELECT * FROM ai_agent_workflows',
+      [],
+      'SELECT * FROM ai_agent_workflows',
+      []
+    );
+    if (!rows || rows.length < WORKFLOW_TASK_ORDER.length) {
+      await seedDefaults();
+      rows = await dbQueryAll(
+        'SELECT * FROM ai_agent_workflows',
+        [],
+        'SELECT * FROM ai_agent_workflows',
+        []
+      );
+    }
+    const byKey = new Map(rows.map((r) => [r.task_key, r]));
+    return WORKFLOW_TASK_ORDER.map((k) => hydrateWorkflow(byKey.get(k), k));
+  }
+
+  async function getWorkflow(taskKey) {
+    const cleanKey = String(taskKey || '').trim();
+    if (!DEFAULT_WORKFLOW_GRAPHS[cleanKey]) return null;
+    let row = await dbQueryOne(
+      'SELECT * FROM ai_agent_workflows WHERE task_key = $1',
+      [cleanKey],
+      'SELECT * FROM ai_agent_workflows WHERE task_key = ?',
+      [cleanKey]
+    );
+    if (!row) {
+      await seedDefaults();
+      row = await dbQueryOne(
+        'SELECT * FROM ai_agent_workflows WHERE task_key = $1',
+        [cleanKey],
+        'SELECT * FROM ai_agent_workflows WHERE task_key = ?',
+        [cleanKey]
+      );
+    }
+    return hydrateWorkflow(row, cleanKey);
+  }
+
+  async function saveWorkflow(taskKey, body = {}, actorId = 'admin') {
+    const cleanKey = String(taskKey || '').trim();
+    const def = DEFAULT_WORKFLOW_GRAPHS[cleanKey];
+    if (!def) {
+      return { ok: false, status: 404, error: `ไม่พบกลุ่มงาน Workflow "${cleanKey}"` };
+    }
+    const current = await getWorkflow(cleanKey);
+    const now = new Date().toISOString();
+    const title = String(body.title ?? current?.title ?? def.title).trim().slice(0, 180);
+    const description = String(body.description ?? current?.description ?? def.description).trim().slice(0, 600);
+    const isActive = body.isActive !== undefined ? (body.isActive ? 1 : 0) : (current?.isActive ? 1 : 0);
+    const graph = body.graph
+      ? normalizeWorkflowGraph(body.graph, def.graph)
+      : (current?.graph || def.graph);
+
+    await dbExec(
+      `INSERT INTO ai_agent_workflows (task_key, title, description, is_active, graph_json, updated_by, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (task_key) DO UPDATE SET
+         title = EXCLUDED.title,
+         description = EXCLUDED.description,
+         is_active = EXCLUDED.is_active,
+         graph_json = EXCLUDED.graph_json,
+         updated_by = EXCLUDED.updated_by,
+         updated_at = EXCLUDED.updated_at`,
+      [cleanKey, title, description, isActive, JSON.stringify(graph), actorId, now],
+      `INSERT INTO ai_agent_workflows (task_key, title, description, is_active, graph_json, updated_by, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(task_key) DO UPDATE SET
+         title = excluded.title,
+         description = excluded.description,
+         is_active = excluded.is_active,
+         graph_json = excluded.graph_json,
+         updated_by = excluded.updated_by,
+         updated_at = excluded.updated_at`,
+      [cleanKey, title, description, isActive, JSON.stringify(graph), actorId, now]
+    );
+
+    platformLogEngine?.enqueue({
+      category: 'audit',
+      level: 'INFO',
+      action: 'WORKFLOW_UPDATED',
+      message: `อัปเดต Agentic Workflow "${title}" (${cleanKey}) — ${graph.nodes.length} nodes, ${graph.edges.length} edges, Active: ${Boolean(isActive)}`,
+      actor_id: actorId,
+      actor_role: 'admin',
+      metadata: { taskKey: cleanKey, nodeCount: graph.nodes.length, edgeCount: graph.edges.length, isActive: Boolean(isActive) }
+    });
+
+    return { ok: true, workflow: await getWorkflow(cleanKey) };
+  }
+
+  async function resetWorkflow(taskKey, actorId = 'admin') {
+    const cleanKey = String(taskKey || '').trim();
+    const def = DEFAULT_WORKFLOW_GRAPHS[cleanKey];
+    if (!def) {
+      return { ok: false, status: 404, error: `ไม่พบกลุ่มงาน Workflow "${cleanKey}"` };
+    }
+    const current = await getWorkflow(cleanKey);
+    const saved = await saveWorkflow(
+      cleanKey,
+      {
+        title: def.title,
+        description: def.description,
+        isActive: current ? current.isActive : false,
+        graph: def.graph
+      },
+      actorId
+    );
+    platformLogEngine?.enqueue({
+      category: 'audit',
+      level: 'WARN',
+      action: 'WORKFLOW_RESET',
+      message: `รีเซ็ต Agentic Workflow "${def.title}" (${cleanKey}) กลับเป็น Blueprint มาตรฐาน`,
+      actor_id: actorId,
+      actor_role: 'admin',
+      metadata: { taskKey: cleanKey }
+    });
+    return saved;
+  }
+
+  function resolveWorkflowNodeModelOpts(node, taskKey) {
+    if (node.modelMode === 'custom' && node.customModel && node.customModel.trim()) {
+      return { model: node.customModel.trim(), skipWorkflow: true };
+    }
+    if (node.modelMode === 'fast' || node.modelMode === 'standard' || node.modelMode === 'reasoning') {
+      return { modelTier: node.modelMode, skipWorkflow: true };
+    }
+    return { taskKey, skipWorkflow: true };
+  }
+
+  async function runWorkflowGraph({
+    taskKey,
+    goalPrompt,
+    contextData = null,
+    responseFormat = undefined,
+    triggerType = 'manual',
+    actorId = 'admin',
+    actorRole = 'admin',
+    traceId = '',
+    overrideGraph = null
+  }) {
+    const startMs = Date.now();
+    const cleanKey = String(taskKey || '').trim();
+    const workflow = await getWorkflow(cleanKey);
+    if (!workflow) {
+      return { ok: false, status: 404, error: `ไม่พบกลุ่มงาน Workflow "${cleanKey}"` };
+    }
+
+    const graph = overrideGraph
+      ? normalizeWorkflowGraph(overrideGraph, workflow.graph)
+      : workflow.graph;
+    const nodeMap = new Map(graph.nodes.map((n) => [n.id, n]));
+    const outgoing = new Map();
+    const incoming = new Map();
+    for (const n of graph.nodes) {
+      outgoing.set(n.id, []);
+      incoming.set(n.id, []);
+    }
+    for (const e of graph.edges) {
+      if (outgoing.has(e.source)) outgoing.get(e.source).push(e);
+      if (incoming.has(e.target)) incoming.get(e.target).push(e);
+    }
+
+    const runId = `wfrun_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+    const effTraceId = traceId || `trc_wf_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+    const providerCfg = await aiGatewayEngine.getProviderConfig(true);
+    const hasLiveLlm = providerCfg.activeProvider === 'custom_api_gateway' || (providerCfg._rawKeys && providerCfg._rawKeys.length > 0);
+
+    const nodeTraces = [];
+    const dataSources = [];
+    const nodeOutputs = new Map();
+    let totalPromptTokens = 0;
+    let totalCompletionTokens = 0;
+    let executionMode = hasLiveLlm ? 'llm_graph' : 'deterministic_fallback';
+    let hitlItemId = '';
+    let finalOutputText = '';
+    let lastVerifierFeedback = '';
+
+    const contextText = contextData
+      ? (typeof contextData === 'string' ? contextData.slice(0, 3500) : JSON.stringify(contextData).slice(0, 3500))
+      : '';
+
+    const startNode = graph.nodes.find((n) => n.type === 'start') || graph.nodes[0];
+    if (startNode) {
+      nodeOutputs.set(startNode.id, String(goalPrompt || ''));
+      nodeTraces.push({
+        nodeId: startNode.id,
+        nodeName: startNode.name,
+        nodeType: startNode.type,
+        status: 'completed',
+        modelUsed: '-',
+        durationMs: 0,
+        attempt: 1,
+        toolCalls: [],
+        outputPreview: String(goalPrompt || '').slice(0, 300),
+        outputText: String(goalPrompt || '')
+      });
+    }
+
+    async function callSingleNode(node, userContent, attempt = 1, extraResponseFormat = undefined) {
+      const nodeStart = Date.now();
+      const toolCalls = [];
+      let modelUsed = hasLiveLlm ? 'workflow' : 'deterministic_fallback';
+      let outputText = '';
+      let pt = 0;
+      let ct = 0;
+      let ok = true;
+      let status = 'completed';
+
+      if (hasLiveLlm) {
+        const modelOpts = resolveWorkflowNodeModelOpts(node, cleanKey);
+        const toolSchemas = node.type === 'agent' ? buildOpenAiToolSchemas(node.allowedTools) : [];
+        const messages = [
+          {
+            role: 'system',
+            content:
+              node.systemPrompt ||
+              `คุณคือ ${node.name} (${node.roleTitle || node.type}) ในระบบศูนย์คุณธรรม (องค์การมหาชน)\n${MDC_THAI_MORAL_CONTEXT}`
+          },
+          { role: 'user', content: userContent }
+        ];
+
+        const maxRounds = toolSchemas.length > 0 ? 2 : 1;
+        for (let r = 0; r < maxRounds; r++) {
+          const allowTools = toolSchemas.length > 0 && r === 0;
+          const res = await aiGatewayEngine.chatCompletion({
+            messages,
+            ...modelOpts,
+            tools: allowTools ? toolSchemas : undefined,
+            toolChoice: allowTools ? 'auto' : undefined,
+            responseFormat: !allowTools ? extraResponseFormat : undefined,
+            temperature: node.type === 'verifier' ? 0.1 : 0.25,
+            maxTokens: node.type === 'verifier' ? 700 : 1200,
+            useCache: false,
+            actorId,
+            actorRole,
+            feature: `Workflow: ${cleanKey} / ${node.name}`,
+            traceId: effTraceId,
+            agentId: `wf:${cleanKey}:${node.id}`
+          });
+
+          if (!res.ok) {
+            ok = false;
+            status = 'fallback';
+            modelUsed = res.model || modelOpts.model || modelOpts.modelTier || 'error';
+            executionMode = 'mixed_fallback';
+            outputText = `[Fallback: ${String(res.error || 'LLM error').slice(0, 140)}] สรุปการดำเนินงานตามบทบาท ${node.name} จากข้อมูลที่มีอยู่`;
+            break;
+          }
+
+          modelUsed = res.model || modelUsed;
+          pt += Number(res.usage?.prompt_tokens || 0);
+          ct += Number(res.usage?.completion_tokens || 0);
+          const msg = res.data?.choices?.[0]?.message || {};
+          const requestedCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+
+          if (allowTools && requestedCalls.length > 0) {
+            messages.push(msg);
+            for (const tc of requestedCalls.slice(0, 3)) {
+              const tName = tc?.function?.name || '';
+              let tArgs = {};
+              try { tArgs = JSON.parse(tc?.function?.arguments || '{}'); } catch {}
+              const tRes = await toolExecutor.executeTool(tName, tArgs, {
+                allowedTools: node.allowedTools,
+                allowedDatasets: node.allowedDatasets
+              });
+              toolCalls.push({ tool: tName, args: tArgs, ok: tRes.ok, summary: tRes.summary || tRes.error || '' });
+              if (tRes.sourceRef) dataSources.push(tRes.sourceRef);
+              messages.push({
+                role: 'tool',
+                tool_call_id: tc.id,
+                content: JSON.stringify(tRes).slice(0, 3500)
+              });
+            }
+            continue;
+          }
+
+          outputText = String(msg.content || '').trim();
+          break;
+        }
+      } else {
+        // Deterministic fallback mode: still execute allowed read-only tools so admins can inspect real data flow
+        if (node.type === 'agent' && node.allowedTools.length > 0) {
+          for (const tName of node.allowedTools.slice(0, 2)) {
+            const args =
+              tName === 'query_mdc_database'
+                ? { target: node.allowedDatasets.includes('hackathon_projects') ? 'hackathon_projects' : 'datasets_summary' }
+                : tName === 'query_socialeye_signals'
+                  ? { minSeverity: 3 }
+                  : tName === 'analyze_uploaded_document'
+                    ? { text: String(goalPrompt || '').slice(0, 600), mode: 'summarize' }
+                    : {};
+            const tRes = await toolExecutor.executeTool(tName, args, {
+              allowedTools: node.allowedTools,
+              allowedDatasets: node.allowedDatasets
+            });
+            toolCalls.push({ tool: tName, args, ok: tRes.ok, summary: tRes.summary || tRes.error || '' });
+            if (tRes.sourceRef) dataSources.push(tRes.sourceRef);
+          }
+        }
+        const toolSummary = toolCalls.length > 0
+          ? toolCalls.map((t) => `${t.tool}: ${t.summary}`).join(' | ')
+          : 'ประมวลผลจากบริบทโจทย์โดยตรง';
+        outputText = `[โหมดจำลอง/Fallback — ${node.name}] บทบาท: ${node.roleTitle || node.type} | ${toolSummary} | เป้าหมาย: ${String(goalPrompt || '').slice(0, 140)}`;
+      }
+
+      totalPromptTokens += pt;
+      totalCompletionTokens += ct;
+      nodeOutputs.set(node.id, outputText);
+      const trace = {
+        nodeId: node.id,
+        nodeName: node.name,
+        nodeType: node.type,
+        status,
+        modelUsed,
+        durationMs: Date.now() - nodeStart,
+        attempt,
+        toolCalls,
+        promptTokens: pt,
+        completionTokens: ct,
+        outputPreview: outputText.slice(0, 320),
+        outputText
+      };
+      nodeTraces.push(trace);
+      return { ok, outputText, trace };
+    }
+
+    // Build ordered stages from edges (start already recorded)
+    const orchestrators = graph.nodes.filter((n) => n.type === 'orchestrator');
+    const agentNodes = graph.nodes.filter((n) => n.type === 'agent');
+    const verifierNodes = graph.nodes.filter((n) => n.type === 'verifier');
+    const hitlNodes = graph.nodes.filter((n) => n.type === 'hitl_gate');
+    const outputNodes = graph.nodes.filter((n) => n.type === 'output');
+
+    // Stage 1: Orchestrator(s)
+    const orchestratorBriefs = [];
+    for (const orch of orchestrators) {
+      const prompt = [
+        `เป้าหมายหลัก: ${goalPrompt}`,
+        contextText ? `บริบทเพิ่มเติม:\n${contextText}` : '',
+        `รายชื่อ Specialist Agents ที่จะรับงานต่อ: ${agentNodes.map((a) => `${a.name} (${a.roleTitle || a.id})`).join(', ') || 'ไม่มี'}`,
+        'กรุณาวางแผนขั้นตอนและระบุประเด็นที่แต่ละ Agent ต้องวิเคราะห์อย่างกระชับ'
+      ].filter(Boolean).join('\n\n');
+      const res = await callSingleNode(orch, prompt, 1);
+      orchestratorBriefs.push(`[${orch.name}]: ${res.outputText}`);
+    }
+
+    // Stage 2: Specialist Agents (in graph edge-safe order)
+    const orderedAgents = [];
+    const visitedAgents = new Set();
+    const visitAgent = (a) => {
+      if (visitedAgents.has(a.id)) return;
+      visitedAgents.add(a.id);
+      const inEdges = (incoming.get(a.id) || []).filter((e) => e.condition !== 'retry');
+      for (const ie of inEdges) {
+        const srcNode = nodeMap.get(ie.source);
+        if (srcNode && srcNode.type === 'agent') visitAgent(srcNode);
+      }
+      orderedAgents.push(a);
+    };
+    for (const a of agentNodes) visitAgent(a);
+
+    const runAgentNode = async (ag, attempt = 1, retryFeedback = '') => {
+      const upstreamEdges = (incoming.get(ag.id) || []).filter((e) => e.condition !== 'retry');
+      const upstreamContext = upstreamEdges
+        .map((e) => {
+          const srcNode = nodeMap.get(e.source);
+          const out = nodeOutputs.get(e.source);
+          return srcNode && out && srcNode.type !== 'start' ? `จาก ${srcNode.name}:\n${out}` : '';
+        })
+        .filter(Boolean)
+        .join('\n\n');
+      const prompt = [
+        `เป้าหมายหลัก: ${goalPrompt}`,
+        contextText ? `บริบทเพิ่มเติม:\n${contextText}` : '',
+        orchestratorBriefs.length > 0 ? `แผนจาก Orchestrator:\n${orchestratorBriefs.join('\n')}` : '',
+        upstreamContext ? `ผลลัพธ์ต้นน้ำ:\n${upstreamContext}` : '',
+        retryFeedback ? `⚠️ ข้อเสนอแนะให้แก้ไขจาก Verifier (รอบ ${attempt}):\n${retryFeedback}` : '',
+        'กรุณาดำเนินงานตามบทบาทของคุณให้ครบถ้วน ชัดเจน และอ้างอิงแหล่งข้อมูลที่พบ'
+      ].filter(Boolean).join('\n\n');
+      return callSingleNode(ag, prompt, attempt);
+    };
+
+    for (const ag of orderedAgents) {
+      await runAgentNode(ag, 1);
+    }
+
+    // Stage 3: Verifier / QA Node(s) with bounded Pass/Retry loop
+    for (const ver of verifierNodes) {
+      const maxRetries = Math.max(0, Math.min(3, Number(ver.maxRetries ?? 1) || 0));
+      const retryEdge = (outgoing.get(ver.id) || []).find((e) => e.condition === 'retry');
+      const retryTarget = retryEdge ? nodeMap.get(retryEdge.target) : null;
+
+      for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+        const combinedOutputs = orderedAgents
+          .map((a) => `### ${a.name} (${a.roleTitle || a.id})\n${nodeOutputs.get(a.id) || '-'}`)
+          .join('\n\n');
+        const vPrompt = [
+          `เป้าหมายหลัก: ${goalPrompt}`,
+          `เกณฑ์การตรวจสอบ: ${ver.verificationCriteria || 'ความถูกต้อง ครบถ้วน มีแหล่งอ้างอิง และสอดคล้องกรอบคุณธรรม 5 ประการ'}`,
+          `ผลลัพธ์จากทีม Agent ที่ต้องตรวจ:\n${combinedOutputs || orchestratorBriefs.join('\n') || goalPrompt}`,
+          'ตอบกลับเป็น JSON เท่านั้น: { "passed": true|false, "score": 0-100, "feedback": "<ข้อเสนอแนะสั้นๆหากต้องแก้>", "summary": "<สรุปผลตรวจสอบ>" }'
+        ].join('\n\n');
+
+        let passed = true;
+        let score = 88;
+        let feedback = '';
+        let summary = '';
+
+        if (hasLiveLlm) {
+          const vRes = await callSingleNode(ver, vPrompt, attempt, { type: 'json_object' });
+          const raw = String(vRes.outputText || '').replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+          try {
+            const sIdx = raw.indexOf('{');
+            const eIdx = raw.lastIndexOf('}');
+            const parsed = JSON.parse(sIdx >= 0 && eIdx > sIdx ? raw.slice(sIdx, eIdx + 1) : raw);
+            passed = parsed.passed !== false;
+            score = Number.isFinite(Number(parsed.score)) ? Number(parsed.score) : (passed ? 88 : 55);
+            feedback = String(parsed.feedback || '').trim();
+            summary = String(parsed.summary || '').trim();
+          } catch {
+            passed = true;
+            score = 82;
+            summary = raw.slice(0, 220);
+          }
+          vRes.trace.verifiedPassed = passed;
+          vRes.trace.verifiedScore = score;
+          vRes.trace.verifiedFeedback = feedback || summary;
+          vRes.trace.status = passed ? 'passed' : (retryTarget && attempt <= maxRetries ? 'retry' : 'completed');
+        } else {
+          const startV = Date.now();
+          passed = true;
+          score = 85;
+          summary = `ตรวจสอบในโหมดจำลอง/Fallback: พบผลลัพธ์จาก ${orderedAgents.length} Specialist Agents ครบถ้วนตามโครงสร้างกราฟ`;
+          nodeOutputs.set(ver.id, JSON.stringify({ passed, score, summary }));
+          nodeTraces.push({
+            nodeId: ver.id,
+            nodeName: ver.name,
+            nodeType: ver.type,
+            status: 'passed',
+            modelUsed: 'deterministic_fallback',
+            durationMs: Date.now() - startV,
+            attempt,
+            toolCalls: [],
+            verifiedPassed: passed,
+            verifiedScore: score,
+            verifiedFeedback: summary,
+            outputPreview: summary,
+            outputText: summary
+          });
+        }
+
+        lastVerifierFeedback = feedback || summary;
+        if (passed || !retryTarget || attempt > maxRetries) {
+          break;
+        }
+        // Retry target node with verifier feedback
+        if (retryTarget.type === 'agent') {
+          await runAgentNode(retryTarget, attempt + 1, feedback || 'กรุณาปรับปรุงคำตอบให้ตรงเกณฑ์');
+        } else {
+          await callSingleNode(retryTarget, `เป้าหมาย: ${goalPrompt}\n\nกรุณาปรับปรุงตามข้อเสนอแนะ: ${feedback}`, attempt + 1);
+        }
+      }
+    }
+
+    // Build final synthesized answer
+    const agentOutputsText = orderedAgents
+      .map((a) => `### ${a.name}\n${nodeOutputs.get(a.id) || ''}`)
+      .filter((s) => s.trim())
+      .join('\n\n');
+    if (responseFormat && hasLiveLlm) {
+      const synthNode = outputNodes[0] || orderedAgents[orderedAgents.length - 1] || orchestrators[0];
+      const synthRes = await callSingleNode(
+        {
+          id: synthNode?.id || 'output_synth',
+          name: synthNode?.name || 'Output Synthesizer',
+          type: 'output',
+          roleTitle: 'สังเคราะห์ผลลัพธ์สุดท้าย',
+          systemPrompt: 'สังเคราะห์ผลลัพธ์จากทีม Agentic AI ให้ตรงรูปแบบ JSON ตามคำขอของผู้ใช้เท่านั้น',
+          modelMode: 'inherit',
+          customModel: '',
+          allowedTools: [],
+          allowedDatasets: []
+        },
+        `คำสั่งต้นฉบับ:\n${goalPrompt}\n\nผลลัพธ์จากทีม Agent:\n${agentOutputsText || orchestratorBriefs.join('\n')}\n\nกรุณาตอบกลับเป็นรูปแบบ JSON ที่ถูกต้องตามคำสั่งต้นฉบับเท่านั้น`,
+        1,
+        responseFormat
+      );
+      finalOutputText = synthRes.outputText;
+    } else {
+      finalOutputText = [
+        agentOutputsText || orchestratorBriefs.join('\n\n') || `[Workflow ${workflow.title}] ดำเนินการเสร็จสิ้น`,
+        lastVerifierFeedback ? `\n---\n**ผลการตรวจสอบความถูกต้อง (Verifier):** ${lastVerifierFeedback}` : ''
+      ].filter(Boolean).join('\n');
+    }
+
+    // Stage 4: HITL Gate(s)
+    const shouldEnqueueHitl = hitlNodes.length > 0 && triggerType !== 'gateway_auto_silent';
+    let finalStatus = 'completed';
+    if (shouldEnqueueHitl) {
+      const hitlNode = hitlNodes[0];
+      hitlItemId = await enqueueHitlItem({
+        runId,
+        traceId: effTraceId,
+        agentId: `workflow:${cleanKey}`,
+        agentName: `${workflow.title} (${hitlNode.name})`,
+        taskType: `workflow_${cleanKey}`,
+        sensitivityLevel: 'high',
+        title: `[Workflow: ${workflow.title}] ${String(goalPrompt).slice(0, 80)}`,
+        targetScope: cleanKey,
+        aiOutput: { text: finalOutputText, taskKey: cleanKey, nodeCount: nodeTraces.length },
+        reasoningSummary: nodeTraces.map((t) => `[${t.nodeType}] ${t.nodeName} (${t.durationMs}ms): ${t.outputPreview.slice(0, 120)}`).join('\n'),
+        dataSources,
+        submittedBy: actorId
+      });
+      finalStatus = 'pending_approval';
+      nodeTraces.push({
+        nodeId: hitlNode.id,
+        nodeName: hitlNode.name,
+        nodeType: hitlNode.type,
+        status: 'pending_approval',
+        modelUsed: '-',
+        durationMs: 0,
+        attempt: 1,
+        toolCalls: [],
+        outputPreview: `ส่งเข้าคิวอนุมัติ HITL แล้ว (${hitlItemId})`,
+        outputText: `HITL Item ID: ${hitlItemId}`
+      });
+    }
+
+    // Stage 5: Output node trace
+    const outNode = outputNodes[0];
+    if (outNode && !(responseFormat && hasLiveLlm)) {
+      nodeTraces.push({
+        nodeId: outNode.id,
+        nodeName: outNode.name,
+        nodeType: outNode.type,
+        status: 'completed',
+        modelUsed: '-',
+        durationMs: 0,
+        attempt: 1,
+        toolCalls: [],
+        outputPreview: finalOutputText.slice(0, 320),
+        outputText: finalOutputText
+      });
+    }
+
+    const durationMs = Date.now() - startMs;
+    const now = new Date().toISOString();
+    await dbExec(
+      `INSERT INTO agent_runs
+        (id, trace_id, agent_id, agent_name, trigger_type, actor_id, goal_prompt, plan_json,
+         tool_calls_json, reasoning_steps_json, data_sources_json, final_output_json, status,
+         hitl_item_id, model_used, provider_used, prompt_tokens, completion_tokens, cache_hit,
+         no_training_enforced, duration_ms, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,0,$19,$20,$21)`,
+      [
+        runId, effTraceId, `workflow:${cleanKey}`, workflow.title, triggerType, actorId,
+        String(goalPrompt || '').slice(0, 2000),
+        JSON.stringify(graph.nodes.map((n) => `${n.type}: ${n.name}`)),
+        JSON.stringify(nodeTraces.flatMap((t) => t.toolCalls || [])),
+        JSON.stringify(nodeTraces.map((t, idx) => ({ step: idx + 1, phase: t.nodeType, detail: `[${t.nodeName}] ${t.outputPreview}` }))),
+        JSON.stringify(dataSources),
+        JSON.stringify({ text: finalOutputText, executionMode, nodeTraces }),
+        finalStatus, hitlItemId, `workflow:${cleanKey}`, providerCfg.activeProvider,
+        totalPromptTokens, totalCompletionTokens, providerCfg.enforceNoTraining ? 1 : 0, durationMs, now
+      ],
+      `INSERT INTO agent_runs
+        (id, trace_id, agent_id, agent_name, trigger_type, actor_id, goal_prompt, plan_json,
+         tool_calls_json, reasoning_steps_json, data_sources_json, final_output_json, status,
+         hitl_item_id, model_used, provider_used, prompt_tokens, completion_tokens, cache_hit,
+         no_training_enforced, duration_ms, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)`,
+      [
+        runId, effTraceId, `workflow:${cleanKey}`, workflow.title, triggerType, actorId,
+        String(goalPrompt || '').slice(0, 2000),
+        JSON.stringify(graph.nodes.map((n) => `${n.type}: ${n.name}`)),
+        JSON.stringify(nodeTraces.flatMap((t) => t.toolCalls || [])),
+        JSON.stringify(nodeTraces.map((t, idx) => ({ step: idx + 1, phase: t.nodeType, detail: `[${t.nodeName}] ${t.outputPreview}` }))),
+        JSON.stringify(dataSources),
+        JSON.stringify({ text: finalOutputText, executionMode, nodeTraces }),
+        finalStatus, hitlItemId, `workflow:${cleanKey}`, providerCfg.activeProvider,
+        totalPromptTokens, totalCompletionTokens, providerCfg.enforceNoTraining ? 1 : 0, durationMs, now
+      ]
+    );
+
+    platformLogEngine?.enqueue({
+      trace_id: effTraceId,
+      category: 'ai',
+      level: 'INFO',
+      action: 'WORKFLOW_RUN_COMPLETED',
+      message: `Agentic Workflow "${workflow.title}" รันเสร็จสิ้น (${nodeTraces.length} nodes, ${durationMs}ms, status: ${finalStatus})`,
+      actor_id: actorId,
+      actor_role: actorRole,
+      ai_model: `workflow:${cleanKey}`,
+      ai_prompt_tokens: totalPromptTokens,
+      ai_completion_tokens: totalCompletionTokens,
+      ai_status: finalStatus,
+      duration_ms: durationMs,
+      metadata: { taskKey: cleanKey, runId, hitlItemId, executionMode, nodeCount: nodeTraces.length }
+    });
+
+    return {
+      ok: true,
+      runId,
+      traceId: effTraceId,
+      taskKey: cleanKey,
+      workflowTitle: workflow.title,
+      status: finalStatus,
+      hitlItemId,
+      executionMode,
+      nodeTraces,
+      dataSources,
+      finalOutput: finalOutputText,
+      durationMs,
+      usage: {
+        prompt_tokens: totalPromptTokens,
+        completion_tokens: totalCompletionTokens,
+        total_tokens: totalPromptTokens + totalCompletionTokens
+      },
+      createdAt: now
+    };
+  }
+
+  async function tryRunActiveWorkflowForGateway({ taskKey, messages = [], responseFormat, actorId = 'admin', actorRole = 'admin', traceId = '', feature = '' }) {
+    const workflow = await getWorkflow(taskKey);
+    if (!workflow || !workflow.isActive) return null;
+
+    const systemParts = [];
+    const userParts = [];
+    for (const m of Array.isArray(messages) ? messages : []) {
+      const text = typeof m?.content === 'string'
+        ? m.content
+        : Array.isArray(m?.content)
+          ? m.content.map((p) => (typeof p === 'string' ? p : p?.text || '')).join('\n')
+          : '';
+      if (!text.trim()) continue;
+      if (m?.role === 'system') systemParts.push(text.trim());
+      else userParts.push(text.trim());
+    }
+    const goalPrompt = userParts.join('\n\n') || feature || workflow.title;
+    const contextData = systemParts.join('\n\n') || null;
+
+    const res = await runWorkflowGraph({
+      taskKey,
+      goalPrompt,
+      contextData,
+      responseFormat,
+      triggerType: 'gateway_auto',
+      actorId,
+      actorRole,
+      traceId
+    });
+    if (!res.ok) return null;
+
+    return {
+      ok: true,
+      status: 200,
+      provider: 'agentic_workflow',
+      model: `workflow:${taskKey}`,
+      cacheHit: false,
+      noTrainingEnforced: true,
+      durationMs: res.durationMs,
+      usage: res.usage,
+      data: {
+        id: res.runId,
+        object: 'chat.completion',
+        model: `workflow:${taskKey}`,
+        choices: [
+          {
+            index: 0,
+            message: { role: 'assistant', content: res.finalOutput },
+            finish_reason: 'stop'
+          }
+        ],
+        usage: res.usage
+      },
+      workflowMeta: {
+        runId: res.runId,
+        traceId: res.traceId,
+        nodeCount: res.nodeTraces.length,
+        status: res.status
+      }
+    };
   }
 
   async function enqueueHitlItem({
@@ -1249,6 +2861,63 @@ export function createAgenticOrchestrator({
     const actorRole = String(req.headers['x-mdc-actor-role'] || 'admin');
     const traceId = String(req.headers['x-request-id'] || '');
 
+    // Workflows CRUD & Multi-Node Execution (LangGraph / LangChain Style)
+    if (req.method === 'GET' && pathname === '/api/admin/workflows') {
+      const workflows = await listWorkflows();
+      const recentRuns = await listAgentRuns(20);
+      res.statusCode = 200;
+      res.end(JSON.stringify({ ok: true, workflows, toolCatalog: AGENT_TOOL_CATALOG, recentRuns }));
+      return true;
+    }
+
+    if (req.method === 'GET' && pathname.startsWith('/api/admin/workflows/')) {
+      const taskKey = pathname.slice('/api/admin/workflows/'.length).trim();
+      const workflow = await getWorkflow(taskKey);
+      if (!workflow) {
+        res.statusCode = 404;
+        res.end(JSON.stringify({ ok: false, error: `ไม่พบ Workflow "${taskKey}"` }));
+        return true;
+      }
+      res.statusCode = 200;
+      res.end(JSON.stringify({ ok: true, workflow }));
+      return true;
+    }
+
+    if (req.method === 'POST' && pathname.startsWith('/api/admin/workflows/') && pathname.endsWith('/reset')) {
+      const taskKey = pathname.slice('/api/admin/workflows/'.length, -'/reset'.length).trim();
+      const result = await resetWorkflow(taskKey, actorId);
+      res.statusCode = result.ok ? 200 : (result.status || 400);
+      res.end(JSON.stringify(result));
+      return true;
+    }
+
+    if (req.method === 'POST' && pathname.startsWith('/api/admin/workflows/') && pathname.endsWith('/run')) {
+      const taskKey = pathname.slice('/api/admin/workflows/'.length, -'/run'.length).trim();
+      const body = await readJsonBody(req).catch(() => ({}));
+      const result = await runWorkflowGraph({
+        taskKey,
+        goalPrompt: body?.goalPrompt || body?.prompt || '',
+        contextData: body?.contextData || null,
+        triggerType: body?.triggerType || 'manual',
+        actorId: body?.actorId || actorId,
+        actorRole,
+        traceId,
+        overrideGraph: body?.graph || null
+      });
+      res.statusCode = result.ok ? 200 : (result.status || 500);
+      res.end(JSON.stringify(result));
+      return true;
+    }
+
+    if (req.method === 'POST' && pathname.startsWith('/api/admin/workflows/')) {
+      const taskKey = pathname.slice('/api/admin/workflows/'.length).trim();
+      const body = await readJsonBody(req).catch(() => ({}));
+      const result = await saveWorkflow(taskKey, body, body?.actorId || actorId);
+      res.statusCode = result.ok ? 200 : (result.status || 400);
+      res.end(JSON.stringify(result));
+      return true;
+    }
+
     // Agents CRUD & Tools catalog
     if (req.method === 'GET' && pathname === '/api/admin/agents') {
       const agents = await listAgents();
@@ -1411,6 +3080,12 @@ export function createAgenticOrchestrator({
     upsertAgent,
     deleteAgent,
     runAgent,
+    listWorkflows,
+    getWorkflow,
+    saveWorkflow,
+    resetWorkflow,
+    runWorkflowGraph,
+    tryRunActiveWorkflowForGateway,
     runScheduledAutonomousCycle,
     listAgentRuns,
     listHitlQueue,

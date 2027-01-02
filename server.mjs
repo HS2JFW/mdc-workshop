@@ -1291,7 +1291,8 @@ const aiGatewayEngine = createAiGatewayEngine({
   platformLogEngine,
   sendAdminAlertNotification: (...args) => sendAdminAlertNotification(...args),
   onSyncLegacyAiConfig: syncLegacyPilotAiConfig,
-  onSyncSocialEyeAiConfig: syncSocialEyeAiConfig
+  onSyncSocialEyeAiConfig: syncSocialEyeAiConfig,
+  getWorkflowRunner: () => agenticOrchestrator?.tryRunActiveWorkflowForGateway
 });
 
 const agenticOrchestrator = createAgenticOrchestrator({
@@ -6838,6 +6839,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (
+      pathname.startsWith('/api/admin/workflows') ||
       pathname.startsWith('/api/admin/agents') ||
       pathname.startsWith('/api/admin/hitl') ||
       pathname.startsWith('/api/nlp-signals')

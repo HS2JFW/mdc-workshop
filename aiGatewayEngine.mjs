@@ -616,6 +616,16 @@ export const AI_GOVERNANCE_DDL_PG = `
     updated_by TEXT DEFAULT 'system'
   );
 
+  CREATE TABLE IF NOT EXISTS ai_agent_workflows (
+    task_key TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    is_active INTEGER NOT NULL DEFAULT 0,
+    graph_json TEXT NOT NULL DEFAULT '{}',
+    updated_by TEXT DEFAULT 'system',
+    updated_at TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS agent_runs (
     id TEXT PRIMARY KEY,
     trace_id TEXT NOT NULL,
@@ -753,13 +763,27 @@ function parseKeyPool(raw = '') {
     .filter(Boolean);
 }
 
+export function inferTaskKeyFromFeature(feature = '') {
+  const f = String(feature || '').toLowerCase();
+  if (!f || f.includes('diagnostic') || f.includes('key pool') || f.includes('recommender') || f.includes('agentic ai:') || f.includes('workflow:')) {
+    return '';
+  }
+  if (f.includes('unstructured') || f.includes('table') || f.includes('แปลงไฟล์')) return 'unstructured_ingest';
+  if (f.includes('synergy') || f.includes('dashboard') || f.includes('blueprint')) return 'synergy_dashboard';
+  if (f.includes('hackathon') || f.includes('grant') || f.includes('proposal') || f.includes('project') || f.includes('โครงการ') || f.includes('ขอทุน')) return 'project_grant';
+  if (f.includes('report') || f.includes('copilot') || f.includes('chart') || f.includes('slide') || f.includes('รายงาน')) return 'report_copilot';
+  if (f.includes('socialeye') || f.includes('nlp') || f.includes('sentiment')) return 'socialeye_nlp';
+  return '';
+}
+
 export function createAiGatewayEngine({
   getPgPool,
   sqliteDb,
   platformLogEngine,
   sendAdminAlertNotification,
   onSyncLegacyAiConfig,
-  onSyncSocialEyeAiConfig
+  onSyncSocialEyeAiConfig,
+  getWorkflowRunner
 }) {
   const isPg = () => Boolean(typeof getPgPool === 'function' && getPgPool());
 
@@ -1657,6 +1681,7 @@ export function createAiGatewayEngine({
     messages,
     modelTier = 'standard',
     taskKey = '',
+    skipWorkflow = false,
     model = '',
     temperature = 0.2,
     maxTokens = 1800,
@@ -1674,6 +1699,33 @@ export function createAiGatewayEngine({
     overrideApiKey = ''
   }) {
     const startMs = Date.now();
+
+    // Optional Agentic AI Multi-Node Workflow interception when enabled for this taskKey
+    if (!skipWorkflow && (!tools || tools.length === 0) && typeof getWorkflowRunner === 'function') {
+      const effectiveTaskKey = String(taskKey || inferTaskKeyFromFeature(feature) || '').trim();
+      if (effectiveTaskKey) {
+        try {
+          const runner = getWorkflowRunner();
+          if (typeof runner === 'function') {
+            const wfResult = await runner({
+              taskKey: effectiveTaskKey,
+              messages,
+              responseFormat,
+              actorId,
+              actorRole,
+              traceId,
+              feature
+            });
+            if (wfResult && wfResult.ok && wfResult.data) {
+              return wfResult;
+            }
+          }
+        } catch (wfErr) {
+          console.warn('[AiGateway] Workflow runner fallback to single-shot:', wfErr?.message || wfErr);
+        }
+      }
+    }
+
     const cfg = await getProviderConfig(true);
     const budget = await getMonthlyBudget();
     const resolvedModel = resolveModelForTask(cfg, taskKey, modelTier, model);
@@ -2484,6 +2536,8 @@ export function createAiGatewayEngine({
         const result = await chatCompletion({
           messages: Array.isArray(body?.messages) ? body.messages : [],
           modelTier: body?.modelTier || 'standard',
+          taskKey: typeof body?.taskKey === 'string' ? body.taskKey.trim() : '',
+          skipWorkflow: Boolean(body?.skipWorkflow),
           model: body?.model || '',
           temperature: body?.temperature ?? 0.2,
           maxTokens: body?.maxTokens ?? 1800,

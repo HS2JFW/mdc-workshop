@@ -60,6 +60,163 @@ export const DEFAULT_AI_TASK_ROUTING: AiTaskRoutingMap = {
   agentic_ai: { tier: 'reasoning', customModel: '' }
 };
 
+export interface AiTaskMetaItem {
+  key: AiTaskKey;
+  num: string;
+  title: string;
+  location: string;
+  detail: string;
+  defaultTier: ModelTier;
+  subItems?: string[];
+  note?: string;
+  samplePrompt: string;
+}
+
+export const AI_TASK_META_LIST: AiTaskMetaItem[] = [
+  {
+    key: 'unstructured_ingest',
+    num: '1',
+    title: 'แปลงไฟล์เป็นตาราง (Unstructured Ingest)',
+    location: 'Dataset → นำเข้าไฟล์',
+    detail: 'Multimodal AI อ่านไฟล์ PDF, รูปภาพ (PNG/JPG/WebP), DOCX, TXT และ HTML ร่วมกับคำสั่งผู้ใช้ แล้วสกัดเป็นคอลัมน์และแถวข้อมูลมาตรฐานเข้าคลัง DuckDB อัตโนมัติ',
+    defaultTier: 'standard',
+    samplePrompt: 'สกัดตารางสรุปโครงการชุมชนคุณธรรมแยกตามจังหวัด (เชียงราย, ลำปาง, อุดรธานี) พร้อมคอลัมน์: จังหวัด, ชื่อโครงการ, มิติคุณธรรม, จำนวนผู้เข้าร่วม, สถานะ'
+  },
+  {
+    key: 'synergy_dashboard',
+    num: '2',
+    title: 'Data Synergy & Dashboard Generator',
+    location: 'Dataset → Synergy / วิเคราะห์',
+    detail: 'วิเคราะห์สหสัมพันธ์ระหว่างข้อมูลเชิงพื้นที่ ศคธ. × หน่วยงานภายนอก 77 จังหวัด สังเคราะห์ข้อเสนอแนะเชิงนโยบาย และออกแบบ Blueprint กราฟ แผนที่ และ KPI บนหน้าวิเคราะห์',
+    defaultTier: 'reasoning',
+    samplePrompt: 'วิเคราะห์สหสัมพันธ์ระหว่างดัชนีคุณธรรมกับสัญญาณสังคมความรุนแรงสูง 77 จังหวัด พร้อมเสนอ Blueprint กราฟและข้อเสนอแนะเชิงนโยบายระดับ A1 จำนวน 3 ข้อ'
+  },
+  {
+    key: 'project_grant',
+    num: '3',
+    title: 'ประเมินโครงการ & ร่างข้อเสนอขอทุน',
+    location: 'กิจกรรม / Hackathon / เขียนโครงการ',
+    detail: 'ประเมินผลกระทบคุณธรรม 5 ด้าน (ก่อน/หลัง), แนะนำแนวคิดโครงการ, ตรวจข้อเสนอ Hackathon ตามเกณฑ์ Rubric และดึงบริบทแหล่งทุนมาร่างข้อเสนอโครงการ 16 หัวข้อ',
+    defaultTier: 'standard',
+    samplePrompt: 'ช่วยประเมินและร่างข้อเสนอโครงการ "เยาวชนจิตอาสาวินัยจราจร 100%" ในโรงเรียนนำร่อง 10 แห่ง พร้อม KPI และกรอบงบประมาณเบื้องต้น'
+  },
+  {
+    key: 'report_copilot',
+    num: '4',
+    title: 'Report & Chart Copilot',
+    location: 'รายงาน (Report Studio)',
+    detail: 'รับคำสั่งภาษาไทยเพื่อปรับแต่งโครงสร้างเนื้อหารายงาน สรุปผู้บริหาร สไลด์นำเสนอ รวมถึงปรับชนิดกราฟ หัวข้อ สี คำอธิบาย และชุดข้อมูลในแต่ละบล็อกกราฟ',
+    defaultTier: 'standard',
+    samplePrompt: 'ปรับบทสรุปผู้บริหารเรื่องแนวโน้มดัชนีคุณธรรมประจำไตรมาสให้กระชับไม่เกิน 5 ข้อ พร้อมแนะนำชนิดกราฟเปรียบเทียบรายภูมิภาค'
+  },
+  {
+    key: 'socialeye_nlp',
+    num: '5',
+    title: 'SocialEye & NLP Classifier',
+    location: 'Social Eye',
+    detail: 'จำแนกข่าวสาร ข้อร้องเรียน และข้อเสนอแนะเป็นความรู้สึกบวก/กลาง/ลบ ให้คะแนนความรุนแรง 1–5 คะแนนความพึงพอใจ และระบุมิติคุณธรรม 5 ด้านอัตโนมัติ',
+    defaultTier: 'fast',
+    note: 'System Prompts (3 Agents) และเกณฑ์ Rubric ของ SocialEye ยังปรับแต่งได้ที่แท็บ "5. ตั้งค่า Social Eye → Prompts & Rubrics AI"',
+    samplePrompt: 'วิเคราะห์ข้อความร้องเรียน: "ประชาชนร้องเรียนความไม่โปร่งใสในการจัดซื้อจัดจ้างโครงการชุมชนและขอให้เปิดเผยรายละเอียดงบประมาณออนไลน์"'
+  },
+  {
+    key: 'agentic_ai',
+    num: '6',
+    title: 'Agentic AI (4 ตัวแทนทำงานอัตโนมัติ)',
+    location: 'ตั้งค่า → 2. จัดการตัวแทน AI',
+    detail: 'วางแผนหลายขั้นตอนและเรียกใช้เครื่องมือเองได้ (สืบค้น DB ศคธ., External API, SocialEye, เอกสารแนบ) ส่งงานอ่อนไหวเข้าคิวอนุมัติ HITL',
+    defaultTier: 'reasoning',
+    subItems: [
+      'นักวิเคราะห์นโยบายและ Data Synergy (Reasoning • จันทร์ 07:00)',
+      'นักวิเคราะห์สัญญาณสังคม & ข้อร้องเรียน NLP (Fast • ทุก 6 ชม.)',
+      'ผู้ประเมินและที่ปรึกษาโครงการคุณธรรม (Standard)',
+      'ผู้สังเคราะห์รายงานผู้บริหาร Executive Brief (Reasoning • ศุกร์ 08:00)'
+    ],
+    samplePrompt: 'วิเคราะห์ภาพรวมความสัมพันธ์ระหว่างดัชนีคุณธรรมกับสัญญาณสังคมความรุนแรงสูง พร้อมเสนอข้อเสนอแนะเชิงนโยบาย 3 ข้อสำหรับผู้บริหาร'
+  }
+];
+
+export type WorkflowNodeType = 'start' | 'orchestrator' | 'agent' | 'verifier' | 'hitl_gate' | 'output';
+export type WorkflowNodeModelMode = 'inherit' | 'fast' | 'standard' | 'reasoning' | 'custom';
+export type WorkflowEdgeCondition = 'always' | 'pass' | 'retry';
+
+export interface WorkflowGraphNode {
+  id: string;
+  type: WorkflowNodeType;
+  name: string;
+  roleTitle: string;
+  description: string;
+  systemPrompt: string;
+  modelMode: WorkflowNodeModelMode;
+  customModel: string;
+  allowedTools: string[];
+  allowedDatasets: string[];
+  requireHitl: boolean;
+  maxRetries: number;
+  verificationCriteria: string;
+  x: number;
+  y: number;
+}
+
+export interface WorkflowGraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  label: string;
+  condition: WorkflowEdgeCondition;
+}
+
+export interface WorkflowGraphData {
+  nodes: WorkflowGraphNode[];
+  edges: WorkflowGraphEdge[];
+}
+
+export interface AiAgentWorkflowConfig {
+  taskKey: AiTaskKey;
+  title: string;
+  description: string;
+  isActive: boolean;
+  graph: WorkflowGraphData;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface WorkflowNodeTrace {
+  nodeId: string;
+  nodeName: string;
+  nodeType: WorkflowNodeType;
+  status: string;
+  modelUsed: string;
+  durationMs: number;
+  attempt: number;
+  toolCalls: Array<{ tool: string; args: Record<string, unknown>; ok: boolean; summary: string }>;
+  promptTokens?: number;
+  completionTokens?: number;
+  verifiedPassed?: boolean;
+  verifiedScore?: number;
+  verifiedFeedback?: string;
+  outputPreview: string;
+  outputText: string;
+}
+
+export interface WorkflowRunResult {
+  ok: boolean;
+  runId: string;
+  traceId: string;
+  taskKey: AiTaskKey;
+  workflowTitle: string;
+  status: string;
+  hitlItemId?: string;
+  executionMode: string;
+  nodeTraces: WorkflowNodeTrace[];
+  dataSources: AgentDataSourceRef[];
+  finalOutput: string;
+  durationMs: number;
+  usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+  createdAt: string;
+  error?: string;
+}
+
 const TIER_MODELS_CACHE_KEY = 'mdc_ai_tier_models_v1';
 const TASK_ROUTING_CACHE_KEY = 'mdc_ai_task_routing_v1';
 
@@ -766,6 +923,73 @@ export async function analyzeNlpSignalsBatch(payload: {
 }): Promise<{ ok: boolean; processed: number; routedToHitlCount: number; signals: NlpSocialSignalItem[] }> {
   const actor = getCurrentActorSnapshot();
   const r = await fetch('/api/nlp-signals/analyze-batch', {
+    method: 'POST',
+    headers: actorHeaders(),
+    body: JSON.stringify({ ...payload, actorId: actor.actor_id })
+  });
+  const j = await r.json();
+  if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+
+// --- 6. Agentic AI Multi-Node Workflows (LangGraph / LangChain Style) ---
+export async function fetchAiWorkflows(): Promise<{
+  workflows: AiAgentWorkflowConfig[];
+  toolCatalog: AgentToolCatalogItem[];
+  recentRuns: Array<Record<string, unknown>>;
+}> {
+  const r = await fetch('/api/admin/workflows', { cache: 'no-store' });
+  const j = await r.json();
+  if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return {
+    workflows: j.workflows || [],
+    toolCatalog: j.toolCatalog || [],
+    recentRuns: j.recentRuns || []
+  };
+}
+
+export async function saveAiWorkflow(
+  taskKey: AiTaskKey,
+  payload: {
+    title?: string;
+    description?: string;
+    isActive?: boolean;
+    graph?: WorkflowGraphData;
+  }
+): Promise<AiAgentWorkflowConfig> {
+  const actor = getCurrentActorSnapshot();
+  const r = await fetch(`/api/admin/workflows/${encodeURIComponent(taskKey)}`, {
+    method: 'POST',
+    headers: actorHeaders(),
+    body: JSON.stringify({ ...payload, actorId: actor.actor_id })
+  });
+  const j = await r.json();
+  if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j.workflow;
+}
+
+export async function resetAiWorkflow(taskKey: AiTaskKey): Promise<AiAgentWorkflowConfig> {
+  const actor = getCurrentActorSnapshot();
+  const r = await fetch(`/api/admin/workflows/${encodeURIComponent(taskKey)}/reset`, {
+    method: 'POST',
+    headers: actorHeaders(),
+    body: JSON.stringify({ actorId: actor.actor_id })
+  });
+  const j = await r.json();
+  if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j.workflow;
+}
+
+export async function runAiWorkflow(
+  taskKey: AiTaskKey,
+  payload: {
+    goalPrompt: string;
+    contextData?: unknown;
+    graph?: WorkflowGraphData;
+  }
+): Promise<WorkflowRunResult> {
+  const actor = getCurrentActorSnapshot();
+  const r = await fetch(`/api/admin/workflows/${encodeURIComponent(taskKey)}/run`, {
     method: 'POST',
     headers: actorHeaders(),
     body: JSON.stringify({ ...payload, actorId: actor.actor_id })

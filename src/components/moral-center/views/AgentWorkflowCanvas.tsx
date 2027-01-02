@@ -1,0 +1,844 @@
+import React, { useState, useRef, useMemo, useEffect } from 'react';
+import {
+  Play,
+  Flag,
+  Cpu,
+  Bot,
+  ShieldCheck,
+  UserCheck,
+  Trash2,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  Link2,
+  CheckCircle2,
+  RotateCcw,
+  Clock,
+  AlertTriangle,
+  Wrench
+} from 'lucide-react';
+import type {
+  WorkflowGraphData,
+  WorkflowGraphNode,
+  WorkflowGraphEdge,
+  WorkflowNodeType,
+  WorkflowEdgeCondition,
+  WorkflowNodeTrace
+} from '../../../services/aiGovernanceService';
+
+export const NODE_WIDTH = 216;
+export const NODE_HEIGHT = 104;
+
+export const NODE_TYPE_STYLES: Record<
+  WorkflowNodeType,
+  { label: string; color: string; bg: string; border: string; headerBg: string; icon: React.FC<{ size?: number; color?: string }> }
+> = {
+  start: {
+    label: 'Start / Input',
+    color: '#047857',
+    bg: '#ffffff',
+    border: '#6ee7b7',
+    headerBg: '#ecfdf5',
+    icon: Play
+  },
+  orchestrator: {
+    label: 'Orchestrator',
+    color: '#6d28d9',
+    bg: '#ffffff',
+    border: '#c4b5fd',
+    headerBg: '#f5f3ff',
+    icon: Cpu
+  },
+  agent: {
+    label: 'Specialist Agent',
+    color: '#1d4ed8',
+    bg: '#ffffff',
+    border: '#93c5fd',
+    headerBg: '#eff6ff',
+    icon: Bot
+  },
+  verifier: {
+    label: 'Verifier / QA',
+    color: '#b45309',
+    bg: '#ffffff',
+    border: '#fcd34d',
+    headerBg: '#fffbeb',
+    icon: ShieldCheck
+  },
+  hitl_gate: {
+    label: 'HITL Gate',
+    color: '#be185d',
+    bg: '#ffffff',
+    border: '#f9a8d4',
+    headerBg: '#fdf2f8',
+    icon: UserCheck
+  },
+  output: {
+    label: 'Output',
+    color: '#0f766e',
+    bg: '#ffffff',
+    border: '#5eead4',
+    headerBg: '#f0fdfa',
+    icon: Flag
+  }
+};
+
+export interface AgentWorkflowCanvasProps {
+  graph: WorkflowGraphData;
+  selectedNodeId: string | null;
+  selectedEdgeId: string | null;
+  nodeTraces?: WorkflowNodeTrace[];
+  onSelectNode: (nodeId: string | null) => void;
+  onSelectEdge: (edgeId: string | null) => void;
+  onMoveNode: (nodeId: string, x: number, y: number) => void;
+  onDeleteNode: (nodeId: string) => void;
+  onAddEdge: (sourceId: string, targetId: string) => void;
+  onUpdateEdgeCondition: (edgeId: string, condition: WorkflowEdgeCondition) => void;
+  onDeleteEdge: (edgeId: string) => void;
+}
+
+const snap10 = (v: number) => Math.round(v / 10) * 10;
+
+export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
+  graph,
+  selectedNodeId,
+  selectedEdgeId,
+  nodeTraces = [],
+  onSelectNode,
+  onSelectEdge,
+  onMoveNode,
+  onDeleteNode,
+  onAddEdge,
+  onUpdateEdgeCondition,
+  onDeleteEdge
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [zoom, setZoom] = useState(0.86);
+  const [dragging, setDragging] = useState<{
+    nodeId: string;
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+  const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
+  const [pointerWorld, setPointerWorld] = useState<{ x: number; y: number } | null>(null);
+
+  const nodeMap = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph.nodes]);
+
+  const latestTraceByNode = useMemo(() => {
+    const m = new Map<string, WorkflowNodeTrace>();
+    for (const t of nodeTraces) {
+      m.set(t.nodeId, t);
+    }
+    return m;
+  }, [nodeTraces]);
+
+  const canvasSize = useMemo(() => {
+    let maxX = 1100;
+    let maxY = 520;
+    for (const n of graph.nodes) {
+      maxX = Math.max(maxX, n.x + NODE_WIDTH + 140);
+      maxY = Math.max(maxY, n.y + NODE_HEIGHT + 120);
+    }
+    return { width: maxX, height: maxY };
+  }, [graph.nodes]);
+
+  const toWorldCoords = (clientX: number, clientY: number) => {
+    const el = containerRef.current;
+    if (!el) return { x: 0, y: 0 };
+    const rect = el.getBoundingClientRect();
+    return {
+      x: (clientX - rect.left + el.scrollLeft) / zoom,
+      y: (clientY - rect.top + el.scrollTop) / zoom
+    };
+  };
+
+  useEffect(() => {
+    if (!dragging && !connectingFrom) return;
+    const handleMove = (e: MouseEvent) => {
+      if (dragging) {
+        const dx = (e.clientX - dragging.startClientX) / zoom;
+        const dy = (e.clientY - dragging.startClientY) / zoom;
+        onMoveNode(
+          dragging.nodeId,
+          Math.max(10, snap10(dragging.origX + dx)),
+          Math.max(10, snap10(dragging.origY + dy))
+        );
+      } else if (connectingFrom) {
+        setPointerWorld(toWorldCoords(e.clientX, e.clientY));
+      }
+    };
+    const handleUp = () => {
+      setDragging(null);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setConnectingFrom(null);
+        setPointerWorld(null);
+      }
+    };
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('mouseup', handleUp);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [dragging, connectingFrom, zoom, onMoveNode]);
+
+  const handleFitView = () => {
+    const el = containerRef.current;
+    if (!el) return;
+    const fitX = (el.clientWidth - 24) / canvasSize.width;
+    const fitY = (el.clientHeight - 24) / canvasSize.height;
+    const next = Math.max(0.45, Math.min(1.05, Number(Math.min(fitX, fitY).toFixed(2))));
+    setZoom(next);
+    el.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+  };
+
+  const buildEdgePath = (src: WorkflowGraphNode, tgt: WorkflowGraphNode, condition: WorkflowEdgeCondition) => {
+    const sx = src.x + NODE_WIDTH;
+    const sy = src.y + NODE_HEIGHT / 2;
+    const tx = tgt.x;
+    const ty = tgt.y + NODE_HEIGHT / 2;
+
+    // Retry / backward loop curves cleanly underneath nodes
+    if (condition === 'retry' || tx < sx - 20) {
+      const startX = src.x + NODE_WIDTH / 2;
+      const startY = src.y + NODE_HEIGHT;
+      const endX = tgt.x + NODE_WIDTH / 2;
+      const endY = tgt.y + NODE_HEIGHT;
+      const drop = Math.max(85, Math.abs(startX - endX) * 0.24);
+      const cy = Math.max(startY, endY) + drop;
+      const path = `M ${startX} ${startY} C ${startX} ${cy}, ${endX} ${cy}, ${endX} ${endY}`;
+      const labelX = (startX + endX) / 2;
+      const labelY = Math.max(startY, endY) + drop * 0.72;
+      return { path, labelX, labelY };
+    }
+
+    const dx = Math.max(60, (tx - sx) * 0.5);
+    const path = `M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}`;
+    const labelX = (sx + tx) / 2;
+    const labelY = (sy + ty) / 2 - 9;
+    return { path, labelX, labelY };
+  };
+
+  const selectedEdge: WorkflowGraphEdge | undefined = selectedEdgeId
+    ? graph.edges.find((e) => e.id === selectedEdgeId)
+    : undefined;
+
+  const modelBadgeText = (n: WorkflowGraphNode) => {
+    if (n.modelMode === 'custom' && n.customModel.trim()) {
+      return n.customModel.length > 20 ? `${n.customModel.slice(0, 18)}…` : n.customModel;
+    }
+    if (n.modelMode === 'fast') return 'Fast';
+    if (n.modelMode === 'standard') return 'Standard';
+    if (n.modelMode === 'reasoning') return 'Reasoning';
+    return 'ตามกลุ่มงาน';
+  };
+
+  const connectingSourceNode = connectingFrom ? nodeMap.get(connectingFrom) : null;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0, width: '100%' }}>
+      {/* Canvas Control Bar */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '8px',
+          padding: '6px 10px',
+          borderRadius: '10px',
+          backgroundColor: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          fontSize: '11.5px',
+          color: '#475569'
+        }}
+      >
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 700, color: '#334155' }}>
+            <Link2 size={13} color="#4f46e5" />
+            <span>
+              {connectingFrom
+                ? `กำลังเชื่อมเส้นจาก "${connectingSourceNode?.name || connectingFrom}" — คลิก Node ปลายทาง (กด Esc ยกเลิก)`
+                : 'ลากการ์ดเพื่อย้าย • คลิกจุดวงกลมด้านขวาของ Node เพื่อเชื่อมเส้น Edge'}
+            </span>
+          </span>
+          {connectingFrom && (
+            <button
+              type="button"
+              onClick={() => {
+                setConnectingFrom(null);
+                setPointerWorld(null);
+              }}
+              style={{
+                padding: '2px 8px',
+                borderRadius: '6px',
+                border: '1px solid #fecaca',
+                backgroundColor: '#fef2f2',
+                color: '#dc2626',
+                fontSize: '11px',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              ยกเลิกเชื่อมเส้น
+            </button>
+          )}
+        </div>
+
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.1).toFixed(2))))}
+            title="ซูมออก"
+            style={{ width: 26, height: 26, borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#334155' }}
+          >
+            <ZoomOut size={13} />
+          </button>
+          <span style={{ minWidth: '40px', textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.min(1.3, Number((z + 0.1).toFixed(2))))}
+            title="ซูมเข้า"
+            style={{ width: 26, height: 26, borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#334155' }}
+          >
+            <ZoomIn size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={handleFitView}
+            title="ปรับพอดีจอ (Fit)"
+            style={{ height: 26, padding: '0 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer', color: '#334155', fontSize: '11px', fontWeight: 700 }}
+          >
+            <Maximize2 size={12} />
+            <span>Fit</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Selected Edge Floating Editor Bar */}
+      {selectedEdge && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
+            padding: '7px 12px',
+            borderRadius: '9px',
+            backgroundColor: '#eef2ff',
+            border: '1px solid #a5b4fc',
+            fontSize: '12px'
+          }}
+        >
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <strong style={{ color: '#3730a3' }}>เส้นเชื่อม Edge:</strong>
+            <code style={{ background: '#fff', padding: '1px 6px', borderRadius: '5px', fontSize: '11px', border: '1px solid #c7d2fe' }}>
+              {nodeMap.get(selectedEdge.source)?.name || selectedEdge.source} → {nodeMap.get(selectedEdge.target)?.name || selectedEdge.target}
+            </code>
+          </div>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            {(['always', 'pass', 'retry'] as WorkflowEdgeCondition[]).map((cond) => {
+              const active = selectedEdge.condition === cond;
+              const label = cond === 'pass' ? '✓ ผ่าน (Pass)' : cond === 'retry' ? '↻ แก้ไขใหม่ (Retry)' : 'เสมอ (Always)';
+              const color = cond === 'pass' ? '#047857' : cond === 'retry' ? '#b45309' : '#4338ca';
+              return (
+                <button
+                  key={cond}
+                  type="button"
+                  onClick={() => onUpdateEdgeCondition(selectedEdge.id, cond)}
+                  style={{
+                    padding: '3px 9px',
+                    borderRadius: '6px',
+                    border: active ? `1.5px solid ${color}` : '1px solid #cbd5e1',
+                    backgroundColor: active ? '#ffffff' : '#f8fafc',
+                    color: active ? color : '#64748b',
+                    fontSize: '11px',
+                    fontWeight: active ? 800 : 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => onDeleteEdge(selectedEdge.id)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '3px 9px',
+                borderRadius: '6px',
+                border: '1px solid #fecaca',
+                backgroundColor: '#fef2f2',
+                color: '#dc2626',
+                fontSize: '11px',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              <Trash2 size={12} />
+              <span>ลบเส้น</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Scrollable Graph Viewport */}
+      <div
+        ref={containerRef}
+        onClick={() => {
+          if (connectingFrom) {
+            setConnectingFrom(null);
+            setPointerWorld(null);
+            return;
+          }
+          onSelectNode(null);
+          onSelectEdge(null);
+        }}
+        style={{
+          position: 'relative',
+          width: '100%',
+          height: '520px',
+          overflow: 'auto',
+          borderRadius: '12px',
+          border: '1.5px solid #cbd5e1',
+          backgroundColor: '#f8fafc',
+          backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)',
+          backgroundSize: '20px 20px',
+          userSelect: dragging || connectingFrom ? 'none' : 'auto'
+        }}
+      >
+        <div
+          style={{
+            position: 'relative',
+            width: `${canvasSize.width * zoom}px`,
+            height: `${canvasSize.height * zoom}px`
+          }}
+        >
+          <div
+            style={{
+              position: 'relative',
+              width: `${canvasSize.width}px`,
+              height: `${canvasSize.height}px`,
+              transform: `scale(${zoom})`,
+              transformOrigin: 'top left'
+            }}
+          >
+            {/* SVG Edges Layer */}
+            <svg
+              width={canvasSize.width}
+              height={canvasSize.height}
+              style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'visible' }}
+            >
+              <defs>
+                <marker id="wf-arrow-always" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+                  <path d="M0,1 L8,4.5 L0,8 Z" fill="#6366f1" />
+                </marker>
+                <marker id="wf-arrow-pass" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+                  <path d="M0,1 L8,4.5 L0,8 Z" fill="#059669" />
+                </marker>
+                <marker id="wf-arrow-retry" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+                  <path d="M0,1 L8,4.5 L0,8 Z" fill="#d97706" />
+                </marker>
+                <marker id="wf-arrow-sel" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+                  <path d="M0,1 L8,4.5 L0,8 Z" fill="#4f46e5" />
+                </marker>
+              </defs>
+
+              {graph.edges.map((edge) => {
+                const src = nodeMap.get(edge.source);
+                const tgt = nodeMap.get(edge.target);
+                if (!src || !tgt) return null;
+                const { path, labelX, labelY } = buildEdgePath(src, tgt, edge.condition);
+                const isSelected = selectedEdgeId === edge.id;
+                const stroke = isSelected
+                  ? '#4f46e5'
+                  : edge.condition === 'pass'
+                    ? '#059669'
+                    : edge.condition === 'retry'
+                      ? '#d97706'
+                      : '#6366f1';
+                const markerId = isSelected
+                  ? 'wf-arrow-sel'
+                  : edge.condition === 'pass'
+                    ? 'wf-arrow-pass'
+                    : edge.condition === 'retry'
+                      ? 'wf-arrow-retry'
+                      : 'wf-arrow-always';
+                const displayLabel =
+                  edge.label ||
+                  (edge.condition === 'pass' ? '✓ ผ่าน' : edge.condition === 'retry' ? '↻ แก้ไขใหม่' : '');
+
+                return (
+                  <g key={edge.id} style={{ pointerEvents: 'stroke', cursor: 'pointer' }}>
+                    {/* Invisible wide hitbox for easier clicking */}
+                    <path
+                      d={path}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth={14}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        onSelectNode(null);
+                        onSelectEdge(edge.id);
+                      }}
+                    />
+                    <path
+                      d={path}
+                      fill="none"
+                      stroke={stroke}
+                      strokeWidth={isSelected ? 3.2 : 2.1}
+                      strokeDasharray={edge.condition === 'retry' ? '7 5' : undefined}
+                      markerEnd={`url(#${markerId})`}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        onSelectNode(null);
+                        onSelectEdge(edge.id);
+                      }}
+                    />
+                    {displayLabel && (
+                      <g
+                        transform={`translate(${labelX}, ${labelY})`}
+                        style={{ pointerEvents: 'all', cursor: 'pointer' }}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          onSelectNode(null);
+                          onSelectEdge(edge.id);
+                        }}
+                      >
+                        <rect
+                          x={-38}
+                          y={-11}
+                          width={76}
+                          height={20}
+                          rx={10}
+                          fill="#ffffff"
+                          stroke={stroke}
+                          strokeWidth={isSelected ? 1.8 : 1.1}
+                        />
+                        <text
+                          textAnchor="middle"
+                          y={3}
+                          fontSize={10.5}
+                          fontWeight={700}
+                          fill={stroke}
+                          fontFamily="'Kanit', sans-serif"
+                        >
+                          {displayLabel.length > 11 ? `${displayLabel.slice(0, 10)}…` : displayLabel}
+                        </text>
+                      </g>
+                    )}
+                  </g>
+                );
+              })}
+
+              {/* Live connecting preview edge */}
+              {connectingSourceNode && pointerWorld && (
+                <path
+                  d={`M ${connectingSourceNode.x + NODE_WIDTH} ${connectingSourceNode.y + NODE_HEIGHT / 2} C ${connectingSourceNode.x + NODE_WIDTH + 60} ${connectingSourceNode.y + NODE_HEIGHT / 2}, ${pointerWorld.x - 60} ${pointerWorld.y}, ${pointerWorld.x} ${pointerWorld.y}`}
+                  fill="none"
+                  stroke="#7c3aed"
+                  strokeWidth={2.4}
+                  strokeDasharray="6 4"
+                  markerEnd="url(#wf-arrow-sel)"
+                />
+              )}
+            </svg>
+
+            {/* HTML Nodes Layer */}
+            {graph.nodes.map((node) => {
+              const st = NODE_TYPE_STYLES[node.type] || NODE_TYPE_STYLES.agent;
+              const Icon = st.icon;
+              const isSelected = selectedNodeId === node.id;
+              const isConnectSource = connectingFrom === node.id;
+              const canDelete = node.type !== 'start' && node.type !== 'output';
+              const trace = latestTraceByNode.get(node.id);
+
+              return (
+                <div
+                  key={node.id}
+                  onMouseDown={(e) => {
+                    if ((e.target as HTMLElement).closest('button, [data-port="true"]')) return;
+                    if (connectingFrom) return;
+                    e.stopPropagation();
+                    onSelectEdge(null);
+                    onSelectNode(node.id);
+                    setDragging({
+                      nodeId: node.id,
+                      startClientX: e.clientX,
+                      startClientY: e.clientY,
+                      origX: node.x,
+                      origY: node.y
+                    });
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (connectingFrom && connectingFrom !== node.id) {
+                      onAddEdge(connectingFrom, node.id);
+                      setConnectingFrom(null);
+                      setPointerWorld(null);
+                      return;
+                    }
+                    onSelectEdge(null);
+                    onSelectNode(node.id);
+                  }}
+                  style={{
+                    position: 'absolute',
+                    left: `${node.x}px`,
+                    top: `${node.y}px`,
+                    width: `${NODE_WIDTH}px`,
+                    minHeight: `${NODE_HEIGHT}px`,
+                    backgroundColor: st.bg,
+                    borderRadius: '12px',
+                    border: isConnectSource
+                      ? '2.5px dashed #7c3aed'
+                      : isSelected
+                        ? `2.5px solid ${st.color}`
+                        : `1.5px solid ${st.border}`,
+                    boxShadow: isSelected
+                      ? `0 8px 20px -4px ${st.color}38`
+                      : '0 3px 10px -2px rgba(15, 23, 42, 0.08)',
+                    cursor: connectingFrom && connectingFrom !== node.id ? 'crosshair' : dragging?.nodeId === node.id ? 'grabbing' : 'grab',
+                    transition: dragging?.nodeId === node.id ? 'none' : 'box-shadow 0.14s ease, border-color 0.14s ease',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    fontFamily: "'Kanit', sans-serif"
+                  }}
+                >
+                  {/* Input Port (Left) */}
+                  {node.type !== 'start' && (
+                    <div
+                      data-port="true"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (connectingFrom && connectingFrom !== node.id) {
+                          onAddEdge(connectingFrom, node.id);
+                          setConnectingFrom(null);
+                          setPointerWorld(null);
+                        }
+                      }}
+                      title="จุดรับเส้นเชื่อม (Input Port)"
+                      style={{
+                        position: 'absolute',
+                        left: '-8px',
+                        top: `${NODE_HEIGHT / 2 - 7}px`,
+                        width: '14px',
+                        height: '14px',
+                        borderRadius: '999px',
+                        backgroundColor: connectingFrom && connectingFrom !== node.id ? '#7c3aed' : '#ffffff',
+                        border: `2px solid ${connectingFrom && connectingFrom !== node.id ? '#4c1d95' : st.color}`,
+                        cursor: connectingFrom ? 'crosshair' : 'default',
+                        zIndex: 5
+                      }}
+                    />
+                  )}
+
+                  {/* Output Port (Right) */}
+                  {node.type !== 'output' && (
+                    <button
+                      type="button"
+                      data-port="true"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (connectingFrom === node.id) {
+                          setConnectingFrom(null);
+                          setPointerWorld(null);
+                        } else {
+                          setConnectingFrom(node.id);
+                          setPointerWorld({ x: node.x + NODE_WIDTH + 40, y: node.y + NODE_HEIGHT / 2 });
+                        }
+                      }}
+                      title="คลิกเพื่อลากเส้นเชื่อมไปยัง Node ถัดไป (Output Port)"
+                      style={{
+                        position: 'absolute',
+                        right: '-9px',
+                        top: `${NODE_HEIGHT / 2 - 8}px`,
+                        width: '16px',
+                        height: '16px',
+                        borderRadius: '999px',
+                        backgroundColor: isConnectSource ? '#7c3aed' : '#ffffff',
+                        border: `2.5px solid ${isConnectSource ? '#4c1d95' : st.color}`,
+                        cursor: 'pointer',
+                        padding: 0,
+                        zIndex: 6,
+                        boxShadow: '0 1px 4px rgba(15, 23, 42, 0.2)'
+                      }}
+                    />
+                  )}
+
+                  {/* Node Header */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '6px',
+                      padding: '6px 9px',
+                      borderTopLeftRadius: '10px',
+                      borderTopRightRadius: '10px',
+                      backgroundColor: st.headerBg,
+                      borderBottom: `1px solid ${st.border}`
+                    }}
+                  >
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>
+                      <Icon size={13} color={st.color} />
+                      <span style={{ fontSize: '10.5px', fontWeight: 800, color: st.color, textTransform: 'uppercase', letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
+                        {st.label}
+                      </span>
+                    </div>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteNode(node.id);
+                        }}
+                        title={`ลบ Node ${node.name}`}
+                        style={{
+                          width: '20px',
+                          height: '20px',
+                          borderRadius: '5px',
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#94a3b8',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                          padding: 0
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Node Body */}
+                  <div style={{ padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '5px', flex: 1 }}>
+                    <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a', lineHeight: 1.25 }}>
+                      {node.name}
+                    </div>
+                    {node.roleTitle && (
+                      <div style={{ fontSize: '10.5px', color: '#64748b', lineHeight: 1.2 }}>
+                        {node.roleTitle}
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: 'auto', paddingTop: '2px' }}>
+                      {node.type !== 'start' && node.type !== 'output' && node.type !== 'hitl_gate' && (
+                        <span
+                          style={{
+                            fontSize: '9.5px',
+                            fontWeight: 700,
+                            padding: '1px 6px',
+                            borderRadius: '999px',
+                            backgroundColor: '#f1f5f9',
+                            color: '#334155',
+                            border: '1px solid #cbd5e1',
+                            fontFamily: 'monospace'
+                          }}
+                        >
+                          {modelBadgeText(node)}
+                        </span>
+                      )}
+                      {node.type === 'agent' && node.allowedTools.length > 0 && (
+                        <span
+                          style={{
+                            fontSize: '9.5px',
+                            fontWeight: 700,
+                            padding: '1px 6px',
+                            borderRadius: '999px',
+                            backgroundColor: '#eef2ff',
+                            color: '#4338ca',
+                            border: '1px solid #c7d2fe',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '3px'
+                          }}
+                        >
+                          <Wrench size={9} /> {node.allowedTools.length}
+                        </span>
+                      )}
+                      {node.type === 'verifier' && (
+                        <span
+                          style={{
+                            fontSize: '9.5px',
+                            fontWeight: 700,
+                            padding: '1px 6px',
+                            borderRadius: '999px',
+                            backgroundColor: '#fffbeb',
+                            color: '#b45309',
+                            border: '1px solid #fde68a'
+                          }}
+                        >
+                          Retry ≤ {node.maxRetries}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Live Execution Status Badge Overlay */}
+                  {trace && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: '-10px',
+                        right: '6px',
+                        padding: '1px 7px',
+                        borderRadius: '999px',
+                        fontSize: '9.5px',
+                        fontWeight: 800,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '3px',
+                        boxShadow: '0 2px 5px rgba(15, 23, 42, 0.12)',
+                        backgroundColor:
+                          trace.status === 'passed' || trace.status === 'completed'
+                            ? '#059669'
+                            : trace.status === 'retry'
+                              ? '#d97706'
+                              : trace.status === 'pending_approval'
+                                ? '#be185d'
+                                : '#dc2626',
+                        color: '#ffffff'
+                      }}
+                    >
+                      {trace.status === 'passed' || trace.status === 'completed' ? (
+                        <CheckCircle2 size={10} />
+                      ) : trace.status === 'retry' ? (
+                        <RotateCcw size={10} />
+                      ) : trace.status === 'pending_approval' ? (
+                        <Clock size={10} />
+                      ) : (
+                        <AlertTriangle size={10} />
+                      )}
+                      <span>
+                        {trace.status === 'passed'
+                          ? `ผ่าน ${trace.verifiedScore ?? ''}`
+                          : trace.status === 'retry'
+                            ? `Retry #${trace.attempt}`
+                            : trace.status === 'pending_approval'
+                              ? 'HITL'
+                              : `${trace.durationMs}ms`}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

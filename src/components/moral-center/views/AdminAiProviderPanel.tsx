@@ -22,7 +22,8 @@ import {
   Plus,
   Trash2,
   ArrowRight,
-  Loader2
+  Loader2,
+  Workflow
 } from 'lucide-react';
 import {
   fetchAiProviderConfig,
@@ -31,6 +32,7 @@ import {
   testAiProviderKeyPool,
   recommendAiModelRouting,
   DEFAULT_AI_TASK_ROUTING,
+  AI_TASK_META_LIST,
   type AiProviderConfig,
   type AiProviderId,
   type AiProviderProtocol,
@@ -210,82 +212,17 @@ const BUILTIN_PROVIDER_UI_MAP = new Map<string, ProviderUiMeta>(
   BUILTIN_PROVIDER_UI_LIST.map((p) => [p.id, p])
 );
 
-interface AiTaskMetaItem {
-  key: AiTaskKey;
-  num: string;
-  title: string;
-  location: string;
-  detail: string;
-  defaultTier: ModelTier;
-  subItems?: string[];
-  note?: string;
-}
-
-const AI_TASK_META_LIST: AiTaskMetaItem[] = [
-  {
-    key: 'unstructured_ingest',
-    num: '1',
-    title: 'แปลงไฟล์เป็นตาราง (Unstructured Ingest)',
-    location: 'Dataset → นำเข้าไฟล์',
-    detail: 'Multimodal AI อ่านไฟล์ PDF, รูปภาพ (PNG/JPG/WebP), DOCX, TXT และ HTML ร่วมกับคำสั่งผู้ใช้ แล้วสกัดเป็นคอลัมน์และแถวข้อมูลมาตรฐานเข้าคลัง DuckDB อัตโนมัติ',
-    defaultTier: 'standard'
-  },
-  {
-    key: 'synergy_dashboard',
-    num: '2',
-    title: 'Data Synergy & Dashboard Generator',
-    location: 'Dataset → Synergy / วิเคราะห์',
-    detail: 'วิเคราะห์สหสัมพันธ์ระหว่างข้อมูลเชิงพื้นที่ ศคธ. × หน่วยงานภายนอก 77 จังหวัด สังเคราะห์ข้อเสนอแนะเชิงนโยบาย และออกแบบ Blueprint กราฟ แผนที่ และ KPI บนหน้าวิเคราะห์',
-    defaultTier: 'reasoning'
-  },
-  {
-    key: 'project_grant',
-    num: '3',
-    title: 'ประเมินโครงการ & ร่างข้อเสนอขอทุน',
-    location: 'กิจกรรม / Hackathon / เขียนโครงการ',
-    detail: 'ประเมินผลกระทบคุณธรรม 5 ด้าน (ก่อน/หลัง), แนะนำแนวคิดโครงการ, ตรวจข้อเสนอ Hackathon ตามเกณฑ์ Rubric และดึงบริบทแหล่งทุนมาร่างข้อเสนอโครงการ 16 หัวข้อ',
-    defaultTier: 'standard'
-  },
-  {
-    key: 'report_copilot',
-    num: '4',
-    title: 'Report & Chart Copilot',
-    location: 'รายงาน (Report Studio)',
-    detail: 'รับคำสั่งภาษาไทยเพื่อปรับแต่งโครงสร้างเนื้อหารายงาน สรุปผู้บริหาร สไลด์นำเสนอ รวมถึงปรับชนิดกราฟ หัวข้อ สี คำอธิบาย และชุดข้อมูลในแต่ละบล็อกกราฟ',
-    defaultTier: 'standard'
-  },
-  {
-    key: 'socialeye_nlp',
-    num: '5',
-    title: 'SocialEye & NLP Classifier',
-    location: 'Social Eye',
-    detail: 'จำแนกข่าวสาร ข้อร้องเรียน และข้อเสนอแนะเป็นความรู้สึกบวก/กลาง/ลบ ให้คะแนนความรุนแรง 1–5 คะแนนความพึงพอใจ และระบุมิติคุณธรรม 5 ด้านอัตโนมัติ',
-    defaultTier: 'fast',
-    note: 'System Prompts (3 Agents) และเกณฑ์ Rubric ของ SocialEye ยังปรับแต่งได้ที่แท็บ "5. ตั้งค่า Social Eye → Prompts & Rubrics AI"'
-  },
-  {
-    key: 'agentic_ai',
-    num: '6',
-    title: 'Agentic AI (4 ตัวแทนทำงานอัตโนมัติ)',
-    location: 'ตั้งค่า → 2. จัดการตัวแทน AI',
-    detail: 'วางแผนหลายขั้นตอนและเรียกใช้เครื่องมือเองได้ (สืบค้น DB ศคธ., External API, SocialEye, เอกสารแนบ) ส่งงานอ่อนไหวเข้าคิวอนุมัติ HITL',
-    defaultTier: 'reasoning',
-    subItems: [
-      'นักวิเคราะห์นโยบายและ Data Synergy (Reasoning • จันทร์ 07:00)',
-      'นักวิเคราะห์สัญญาณสังคม & ข้อร้องเรียน NLP (Fast • ทุก 6 ชม.)',
-      'ผู้ประเมินและที่ปรึกษาโครงการคุณธรรม (Standard)',
-      'ผู้สังเคราะห์รายงานผู้บริหาร Executive Brief (Reasoning • ศุกร์ 08:00)'
-    ]
-  }
-];
-
 const TIER_BADGE_STYLE: Record<ModelTier, { label: string; color: string; bg: string; border: string }> = {
   fast: { label: 'Fast', color: '#047857', bg: '#ecfdf5', border: '#a7f3d0' },
   standard: { label: 'Standard', color: '#1d4ed8', bg: '#eff6ff', border: '#bfdbfe' },
   reasoning: { label: 'Reasoning', color: '#6d28d9', bg: '#f5f3ff', border: '#ddd6fe' }
 };
 
-export const AdminAiProviderPanel: React.FC = () => {
+export interface AdminAiProviderPanelProps {
+  onOpenAgenticWorkflow?: (taskKey: AiTaskKey) => void;
+}
+
+export const AdminAiProviderPanel: React.FC<AdminAiProviderPanelProps> = ({ onOpenAgenticWorkflow }) => {
   const [cfg, setCfg] = useState<AiProviderConfig | null>(null);
   const [providers, setProviders] = useState<ProviderUiMeta[]>(BUILTIN_PROVIDER_UI_LIST);
   const [activeProvider, setActiveProvider] = useState<AiProviderId>('openrouter');
@@ -2209,6 +2146,42 @@ export const AdminAiProviderPanel: React.FC = () => {
                         >
                           {item.location}
                         </span>
+                        {onOpenAgenticWorkflow && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenAgenticWorkflow(item.key);
+                            }}
+                            title="Agentic AI"
+                            aria-label="Agentic AI"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              width: '26px',
+                              height: '26px',
+                              borderRadius: '7px',
+                              border: '1px solid #c4b5fd',
+                              backgroundColor: '#f5f3ff',
+                              color: '#6d28d9',
+                              cursor: 'pointer',
+                              padding: 0,
+                              flexShrink: 0,
+                              transition: 'all 0.14s ease'
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.backgroundColor = '#7c3aed';
+                              e.currentTarget.style.color = '#ffffff';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.backgroundColor = '#f5f3ff';
+                              e.currentTarget.style.color = '#6d28d9';
+                            }}
+                          >
+                            <Workflow size={14} />
+                          </button>
+                        )}
                         {isSelectedTask && (
                           <span style={{ fontSize: '10px', fontWeight: 800, color: '#ffffff', backgroundColor: '#7c3aed', padding: '1px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
                             เป้าหมายที่เลือก

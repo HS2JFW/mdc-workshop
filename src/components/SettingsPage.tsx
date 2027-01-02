@@ -15,7 +15,7 @@ import { AdminAiProviderPanel } from './moral-center/views/AdminAiProviderPanel'
 import { AdminAgentManagementPanel } from './moral-center/views/AdminAgentManagementPanel';
 import { AdminHitlApprovalPanel } from './moral-center/views/AdminHitlApprovalPanel';
 import { AdminTokenQuotaPanel } from './moral-center/views/AdminTokenQuotaPanel';
-import { fetchHitlQueue } from '../services/aiGovernanceService';
+import { fetchHitlQueue, type AiTaskKey } from '../services/aiGovernanceService';
 
 export type SettingsTabId = 'ai-provider' | 'agents' | 'hitl' | 'quota' | 'socialeye';
 
@@ -42,6 +42,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [socialEyeSettingsHeight, setSocialEyeSettingsHeight] = useState<number>(920);
   const [socialEyeSettingsLoaded, setSocialEyeSettingsLoaded] = useState<boolean>(false);
   const [hitlPendingCount, setHitlPendingCount] = useState<number>(0);
+  const [selectedWorkflowTaskKey, setSelectedWorkflowTaskKey] = useState<AiTaskKey>('unstructured_ingest');
 
   useEffect(() => {
     if (initialTab && VALID_SETTINGS_TABS.includes(initialTab)) {
@@ -271,9 +272,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           gap: '24px'
         }}
       >
-      {activeSettingsTab === 'ai-provider' && <AdminAiProviderPanel />}
+      {activeSettingsTab === 'ai-provider' && (
+        <AdminAiProviderPanel
+          onOpenAgenticWorkflow={(taskKey) => {
+            setSelectedWorkflowTaskKey(taskKey);
+            setActiveSettingsTab('agents');
+          }}
+        />
+      )}
       {activeSettingsTab === 'agents' && (
         <AdminAgentManagementPanel
+          initialTaskKey={selectedWorkflowTaskKey}
           onHitlQueued={() => {
             void fetchHitlQueue('pending_approval')
               .then((res) => setHitlPendingCount(res.pendingCount || 0))
