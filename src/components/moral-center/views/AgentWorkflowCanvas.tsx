@@ -114,6 +114,7 @@ export interface AgentWorkflowCanvasProps {
   onUpdateEdgeCondition: (edgeId: string, condition: WorkflowEdgeCondition) => void;
   onDeleteEdge: (edgeId: string) => void;
   renderNodePopover?: (node: WorkflowGraphNode) => React.ReactNode;
+  topRightActions?: React.ReactNode;
 }
 
 const snap10 = (v: number) => Math.round(v / 10) * 10;
@@ -135,7 +136,8 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
   onAddEdge,
   onUpdateEdgeCondition,
   onDeleteEdge,
-  renderNodePopover
+  renderNodePopover,
+  topRightActions
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 960, height: 580 });
@@ -1008,10 +1010,11 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
           zIndex: 40
         }}
       >
-        {/* TOP-LEFT: Subtle Status / Multi-Select / Connect Hint Pill */}
+        {/* TOP-LEFT: "+ เพิ่ม Node" Button + Dropdown Menu + Temporary Status Pill */}
         <div
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
+          onWheel={(e) => e.stopPropagation()}
           style={{
             position: 'absolute',
             top: '12px',
@@ -1020,190 +1023,198 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '8px',
-            padding: '5px 11px',
-            borderRadius: '999px',
-            backgroundColor: connectingFrom
-              ? '#eef2ff'
-              : selectedNodeIds.length > 1
-                ? '#f5f3ff'
-                : 'rgba(255, 255, 255, 0.92)',
-            border: connectingFrom
-              ? '1.5px solid #6366f1'
-              : selectedNodeIds.length > 1
-                ? '1.5px solid #8b5cf6'
-                : '1px solid #cbd5e1',
-            boxShadow: '0 4px 12px -2px rgba(15, 23, 42, 0.1)',
-            fontSize: '11px',
-            fontWeight: 700,
-            color: connectingFrom ? '#3730a3' : selectedNodeIds.length > 1 ? '#5b21b6' : '#475569',
-            fontFamily: "'Kanit', sans-serif",
-            backdropFilter: 'blur(4px)'
-          }}
-        >
-          <Link2 size={12} color={connectingFrom ? '#4f46e5' : selectedNodeIds.length > 1 ? '#7c3aed' : '#64748b'} />
-          <span>
-            {connectingFrom
-              ? `เลือก Node ปลายทางสำหรับ "${connectingSourceNode?.name || connectingFrom}"`
-              : selectedNodeIds.length > 1
-                ? `เลือกแล้ว ${selectedNodeIds.length} Nodes • ลากย้ายพร้อมกัน • กด Delete ลบ`
-                : 'ลากซ้ายเลื่อนฉาก • คลิกขวาครอบหลาย Node • ล้อเมาส์ซูม • คลิก Node แก้ไข'}
-          </span>
-          {connectingFrom && (
-            <button
-              type="button"
-              onClick={() => {
-                setConnectingFrom(null);
-                setPointerWorld(null);
-              }}
-              style={{
-                padding: '1px 7px',
-                borderRadius: '999px',
-                border: '1px solid #fecaca',
-                backgroundColor: '#fef2f2',
-                color: '#dc2626',
-                fontSize: '10.5px',
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              ยกเลิก
-            </button>
-          )}
-          {!connectingFrom && selectedNodeIds.length > 1 && (
-            <button
-              type="button"
-              onClick={() => onSelectNodes([])}
-              style={{
-                padding: '1px 7px',
-                borderRadius: '999px',
-                border: '1px solid #c4b5fd',
-                backgroundColor: '#ffffff',
-                color: '#6d28d9',
-                fontSize: '10.5px',
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              ล้างเลือก
-            </button>
-          )}
-        </div>
-
-        {/* TOP-RIGHT: Floating "+ เพิ่ม Node" Button & Dropdown Menu */}
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          onWheel={(e) => e.stopPropagation()}
-          style={{
-            position: 'absolute',
-            top: '12px',
-            right: '12px',
-            pointerEvents: 'auto',
+            flexWrap: 'wrap',
             fontFamily: "'Kanit', sans-serif"
           }}
         >
-          <button
-            type="button"
-            onClick={() => setIsAddMenuOpen((prev) => !prev)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '7px 13px',
-              borderRadius: '10px',
-              border: '1.5px solid #4f46e5',
-              backgroundColor: isAddMenuOpen ? '#4338ca' : '#4f46e5',
-              color: '#ffffff',
-              fontSize: '12.5px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              boxShadow: '0 6px 16px -4px rgba(79, 70, 229, 0.45)',
-              fontFamily: "'Kanit', sans-serif"
-            }}
-          >
-            <Plus size={15} />
-            <span>เพิ่ม Node</span>
-            <ChevronDown size={14} style={{ transform: isAddMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.14s ease' }} />
-          </button>
-
-          {isAddMenuOpen && (
-            <div
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              onClick={() => setIsAddMenuOpen((prev) => !prev)}
               style={{
-                position: 'absolute',
-                top: 'calc(100% + 6px)',
-                right: 0,
-                width: '238px',
-                backgroundColor: '#ffffff',
-                border: '1.5px solid #cbd5e1',
-                borderRadius: '12px',
-                boxShadow: '0 16px 36px -8px rgba(15, 23, 42, 0.24)',
-                padding: '6px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '3px',
-                zIndex: 60
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '7px 13px',
+                borderRadius: '10px',
+                border: '1.5px solid #4f46e5',
+                backgroundColor: isAddMenuOpen ? '#4338ca' : '#4f46e5',
+                color: '#ffffff',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                boxShadow: '0 6px 16px -4px rgba(79, 70, 229, 0.45)',
+                fontFamily: "'Kanit', sans-serif"
               }}
             >
-              {ADDABLE_NODE_OPTIONS.map((opt) => {
-                const st = NODE_TYPE_STYLES[opt.type];
-                const Icon = st.icon;
-                return (
-                  <button
-                    key={opt.type}
-                    type="button"
-                    onClick={() => handleAddNodeOption(opt.type)}
-                    style={{
-                      width: '100%',
-                      textAlign: 'left',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '9px',
-                      padding: '8px 9px',
-                      borderRadius: '8px',
-                      border: '1px solid transparent',
-                      backgroundColor: 'transparent',
-                      cursor: 'pointer',
-                      fontFamily: "'Kanit', sans-serif",
-                      transition: 'background-color 0.12s ease'
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.backgroundColor = st.headerBg;
-                      e.currentTarget.style.borderColor = st.border;
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.backgroundColor = 'transparent';
-                      e.currentTarget.style.borderColor = 'transparent';
-                    }}
-                  >
-                    <span
+              <Plus size={15} />
+              <span>เพิ่ม Node</span>
+              <ChevronDown size={14} style={{ transform: isAddMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.14s ease' }} />
+            </button>
+
+            {isAddMenuOpen && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 6px)',
+                  left: 0,
+                  width: '238px',
+                  backgroundColor: '#ffffff',
+                  border: '1.5px solid #cbd5e1',
+                  borderRadius: '12px',
+                  boxShadow: '0 16px 36px -8px rgba(15, 23, 42, 0.24)',
+                  padding: '6px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '3px',
+                  zIndex: 60
+                }}
+              >
+                {ADDABLE_NODE_OPTIONS.map((opt) => {
+                  const st = NODE_TYPE_STYLES[opt.type];
+                  const Icon = st.icon;
+                  return (
+                    <button
+                      key={opt.type}
+                      type="button"
+                      onClick={() => handleAddNodeOption(opt.type)}
                       style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: '8px',
-                        backgroundColor: st.headerBg,
-                        border: `1px solid ${st.border}`,
-                        display: 'inline-flex',
+                        width: '100%',
+                        textAlign: 'left',
+                        display: 'flex',
                         alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0
+                        gap: '9px',
+                        padding: '8px 9px',
+                        borderRadius: '8px',
+                        border: '1px solid transparent',
+                        backgroundColor: 'transparent',
+                        cursor: 'pointer',
+                        fontFamily: "'Kanit', sans-serif",
+                        transition: 'background-color 0.12s ease'
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = st.headerBg;
+                        e.currentTarget.style.borderColor = st.border;
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = 'transparent';
+                        e.currentTarget.style.borderColor = 'transparent';
                       }}
                     >
-                      <Icon size={14} color={st.color} />
-                    </span>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
-                        {opt.label}
+                      <span
+                        style={{
+                          width: 28,
+                          height: 28,
+                          borderRadius: '8px',
+                          backgroundColor: st.headerBg,
+                          border: `1px solid ${st.border}`,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0
+                        }}
+                      >
+                        <Icon size={14} color={st.color} />
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
+                          {opt.label}
+                        </div>
+                        <div style={{ fontSize: '10.5px', color: '#64748b', lineHeight: 1.2 }}>
+                          {opt.desc}
+                        </div>
                       </div>
-                      <div style={{ fontSize: '10.5px', color: '#64748b', lineHeight: 1.2 }}>
-                        {opt.desc}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {(connectingFrom || selectedNodeIds.length > 1) && (
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                padding: '6px 11px',
+                borderRadius: '999px',
+                backgroundColor: connectingFrom ? '#eef2ff' : '#f5f3ff',
+                border: connectingFrom ? '1.5px solid #6366f1' : '1.5px solid #8b5cf6',
+                boxShadow: '0 4px 12px -2px rgba(15, 23, 42, 0.1)',
+                fontSize: '11.5px',
+                fontWeight: 700,
+                color: connectingFrom ? '#3730a3' : '#5b21b6'
+              }}
+            >
+              <Link2 size={12} color={connectingFrom ? '#4f46e5' : '#7c3aed'} />
+              <span>
+                {connectingFrom
+                  ? `เลือก Node ปลายทางสำหรับ "${connectingSourceNode?.name || connectingFrom}"`
+                  : `เลือกแล้ว ${selectedNodeIds.length} Nodes`}
+              </span>
+              {connectingFrom ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConnectingFrom(null);
+                    setPointerWorld(null);
+                  }}
+                  style={{
+                    padding: '1px 7px',
+                    borderRadius: '999px',
+                    border: '1px solid #fecaca',
+                    backgroundColor: '#fef2f2',
+                    color: '#dc2626',
+                    fontSize: '10.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  ยกเลิก
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onSelectNodes([])}
+                  style={{
+                    padding: '1px 7px',
+                    borderRadius: '999px',
+                    border: '1px solid #c4b5fd',
+                    backgroundColor: '#ffffff',
+                    color: '#6d28d9',
+                    fontSize: '10.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  ล้างเลือก
+                </button>
+              )}
             </div>
           )}
         </div>
+
+        {/* TOP-RIGHT: Floating Action Buttons (รีเซ็ตค่าเริ่มต้น / บันทึก Workflow) */}
+        {topRightActions && (
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
+            style={{
+              position: 'absolute',
+              top: '12px',
+              right: '12px',
+              pointerEvents: 'auto',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              fontFamily: "'Kanit', sans-serif"
+            }}
+          >
+            {topRightActions}
+          </div>
+        )}
 
         {/* BOTTOM-LEFT: Floating Zoom In / Zoom Out / % / Fit Pill */}
         <div

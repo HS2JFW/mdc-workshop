@@ -11,7 +11,6 @@ import {
   Database,
   AlertTriangle,
   RotateCcw,
-  LayoutGrid,
   X,
   Power
 } from 'lucide-react';
@@ -41,42 +40,6 @@ const DATASET_OPTIONS = [
   { id: 'hackathon_projects', label: 'โครงการ Hackathon 4 ภาค' },
   { id: 'nlp_signals_summary', label: 'สัญญาณสังคม NLP & ข้อร้องเรียน' }
 ];
-
-function computeAutoLayout(graph: WorkflowGraphData): WorkflowGraphData {
-  const cols: Record<WorkflowNodeType, number> = {
-    start: 0,
-    orchestrator: 1,
-    agent: 2,
-    verifier: 3,
-    hitl_gate: 4,
-    output: 5
-  };
-  const activeCols = Array.from(new Set(graph.nodes.map((n) => cols[n.type] ?? 2))).sort((a, b) => a - b);
-  const colToX = new Map<number, number>();
-  activeCols.forEach((c, idx) => colToX.set(c, 40 + idx * 285));
-
-  const buckets = new Map<number, WorkflowGraphNode[]>();
-  for (const n of graph.nodes) {
-    const c = cols[n.type] ?? 2;
-    const arr = buckets.get(c) || [];
-    arr.push(n);
-    buckets.set(c, arr);
-  }
-
-  const nextNodes = graph.nodes.map((n) => {
-    const c = cols[n.type] ?? 2;
-    const arr = buckets.get(c) || [n];
-    const idx = arr.findIndex((x) => x.id === n.id);
-    const total = arr.length;
-    const x = colToX.get(c) ?? 40;
-    const centerY = 230;
-    const gap = 155;
-    const y = Math.max(40, Math.round(centerY - ((total - 1) * gap) / 2 + idx * gap));
-    return { ...n, x, y };
-  });
-
-  return { nodes: nextNodes, edges: graph.edges };
-}
 
 export interface AdminAgentManagementPanelProps {
   initialTaskKey?: AiTaskKey;
@@ -371,11 +334,6 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isNodeModalOpen, selectedNodeIds, selectedEdgeId, draftGraph.nodes, handleDeleteNodes, handleDeleteEdge]);
 
-  const handleAutoLayout = () => {
-    setDraftGraph((prev) => computeAutoLayout(prev));
-    setIsDirty(true);
-  };
-
   const handleSaveWorkflow = async () => {
     setSaving(true);
     setFeedback(null);
@@ -558,36 +516,6 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
               </label>
             </div>
 
-            {/* Graph Actions Toolbar (Add Node button moved inside Canvas top-right) */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', gap: '6px', paddingTop: '8px', borderTop: '1px solid #f1f5f9' }}>
-              <button
-                type="button"
-                onClick={handleAutoLayout}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 11px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#334155', fontSize: '12px', fontWeight: 700, cursor: 'pointer', fontFamily: "'Kanit', sans-serif" }}
-              >
-                <LayoutGrid size={13} />
-                <span>Auto Layout</span>
-              </button>
-              <button
-                type="button"
-                disabled={resetting}
-                onClick={() => void handleResetWorkflow()}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 11px', borderRadius: '8px', border: '1px solid #fed7aa', backgroundColor: '#fff7ed', color: '#c2410c', fontSize: '12px', fontWeight: 700, cursor: resetting ? 'wait' : 'pointer', fontFamily: "'Kanit', sans-serif" }}
-              >
-                <RotateCcw size={13} />
-                <span>{resetting ? 'กำลังรีเซ็ต...' : 'รีเซ็ตค่าเริ่มต้น'}</span>
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSaveWorkflow()}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 14px', borderRadius: '8px', border: 'none', backgroundColor: '#4f46e5', color: '#ffffff', fontSize: '12.5px', fontWeight: 700, cursor: saving ? 'wait' : 'pointer', fontFamily: "'Kanit', sans-serif" }}
-              >
-                <Save size={14} />
-                <span>{saving ? 'กำลังบันทึก...' : 'บันทึก Workflow'}</span>
-              </button>
-            </div>
-
             {feedback && (
               <div
                 style={{
@@ -621,6 +549,56 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
                 selectedEdgeId={selectedEdgeId}
                 isNodePopoverOpen={isNodeModalOpen}
                 nodeTraces={lastRun?.nodeTraces || []}
+                topRightActions={
+                  <>
+                    <button
+                      type="button"
+                      disabled={resetting}
+                      onClick={() => void handleResetWorkflow()}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        padding: '7px 12px',
+                        borderRadius: '10px',
+                        border: '1px solid #fed7aa',
+                        backgroundColor: 'rgba(255, 247, 237, 0.96)',
+                        color: '#c2410c',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: resetting ? 'wait' : 'pointer',
+                        boxShadow: '0 4px 12px -2px rgba(15, 23, 42, 0.12)',
+                        fontFamily: "'Kanit', sans-serif"
+                      }}
+                    >
+                      <RotateCcw size={13} />
+                      <span>{resetting ? 'กำลังรีเซ็ต...' : 'รีเซ็ตค่าเริ่มต้น'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleSaveWorkflow()}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        padding: '7px 14px',
+                        borderRadius: '10px',
+                        border: '1.5px solid #4f46e5',
+                        backgroundColor: '#4f46e5',
+                        color: '#ffffff',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        cursor: saving ? 'wait' : 'pointer',
+                        boxShadow: '0 6px 16px -4px rgba(79, 70, 229, 0.45)',
+                        fontFamily: "'Kanit', sans-serif"
+                      }}
+                    >
+                      <Save size={14} />
+                      <span>{saving ? 'กำลังบันทึก...' : 'บันทึก Workflow'}</span>
+                    </button>
+                  </>
+                }
                 onSelectNodes={(nids) => {
                   setSelectedNodeIds(nids);
                   if (nids.length !== 1) setIsNodeModalOpen(false);
