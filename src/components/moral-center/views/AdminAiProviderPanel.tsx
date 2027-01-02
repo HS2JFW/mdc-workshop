@@ -707,234 +707,155 @@ export const AdminAiProviderPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Section 2 & 3: 3-Tier Model Routing + No-Training + Cache + Unified Diagnostics */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '14px' }}>
-        <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
-            <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px' }}>
-              <Cpu size={16} color="#7c3aed" />
-              <span>2. Model Routing ตามความซับซ้อนของงาน (3-Tier)</span>
+      {/* Section 2 (Full Width): 3-Tier Model Routing + Integrated Advance Panel */}
+      <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px' }}>
+        <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '7px' }}>
+          <Cpu size={16} color="#7c3aed" />
+          <span>2. Model Routing ตามความซับซ้อนของงาน (3-Tier)</span>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px', alignItems: 'start' }}>
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 700, color: '#059669' }}>Tier 1: Fast Model (จำแนก NLP / สรุปสั้น / ต้นทุนต่ำ)</label>
+            <input value={fastModel} onChange={(e) => setFastModel(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontFamily: 'monospace', fontSize: '12.5px' }} />
+          </div>
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 700, color: '#2563eb' }}>
+              Tier 2: Standard Model (โมเดลหลัก — ประเมินโครงการ, Hackathon, Dashboard & Report)
+            </label>
+            <input value={standardModel} onChange={(e) => setStandardModel(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #93c5fd', fontFamily: 'monospace', fontSize: '12.5px' }} />
+            {/* Quick Preset Pills for Selected Provider */}
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '7px' }}>
+              {currentMeta.popularModels.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setStandardModel(m.id)}
+                  style={{
+                    padding: '3px 9px',
+                    borderRadius: '8px',
+                    border: `1.5px solid ${standardModel === m.id ? '#2563eb' : '#e2e8f0'}`,
+                    background: standardModel === m.id ? '#eff6ff' : '#ffffff',
+                    color: standardModel === m.id ? '#1d4ed8' : '#475569',
+                    fontSize: '11.5px',
+                    fontWeight: standardModel === m.id ? 700 : 500,
+                    cursor: 'pointer'
+                  }}
+                  title={m.desc}
+                >
+                  {m.name}
+                </button>
+              ))}
             </div>
+          </div>
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 700, color: '#7c3aed' }}>Tier 3: Reasoning Model (Agentic AI / สังเคราะห์นโยบาย A1)</label>
+            <input value={reasoningModel} onChange={(e) => setReasoningModel(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontFamily: 'monospace', fontSize: '12.5px' }} />
+          </div>
+        </div>
+
+        {/* Bottom Advance Toggle Bar (Inside the same Section 2 frame) */}
+        <div
+          style={{
+            marginTop: '14px',
+            paddingTop: '12px',
+            borderTop: '1px solid #e2e8f0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px'
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setIsAdvanceOpen((prev) => !prev)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '7px 14px',
+              borderRadius: '9px',
+              border: isAdvanceOpen ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+              backgroundColor: isAdvanceOpen ? '#f5f3ff' : '#f8fafc',
+              color: isAdvanceOpen ? '#6d28d9' : '#334155',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+              fontFamily: "'Kanit', sans-serif"
+            }}
+            title="เปิดดูรายละเอียดงาน AI ทั้ง 6 กลุ่ม และปรับโมเดลแยกเฉพาะแต่ละงาน"
+          >
+            <SlidersHorizontal size={14} />
+            <span>Advance</span>
+            {(() => {
+              const overrideCount = AI_TASK_META_LIST.filter((item) => {
+                const r = taskRouting[item.key];
+                return Boolean(r?.customModel?.trim()) || (r?.tier && r.tier !== item.defaultTier);
+              }).length;
+              if (overrideCount === 0) return null;
+              return (
+                <span
+                  style={{
+                    fontSize: '10.5px',
+                    padding: '0px 6px',
+                    borderRadius: '999px',
+                    backgroundColor: '#7c3aed',
+                    color: '#ffffff',
+                    fontWeight: 800
+                  }}
+                >
+                  {overrideCount}
+                </span>
+              );
+            })()}
+            {isAdvanceOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          </button>
+
+          {isAdvanceOpen && (
             <button
               type="button"
-              onClick={() => setIsAdvanceOpen((prev) => !prev)}
+              onClick={() => {
+                setTaskRouting({
+                  unstructured_ingest: { ...DEFAULT_AI_TASK_ROUTING.unstructured_ingest },
+                  synergy_dashboard: { ...DEFAULT_AI_TASK_ROUTING.synergy_dashboard },
+                  project_grant: { ...DEFAULT_AI_TASK_ROUTING.project_grant },
+                  report_copilot: { ...DEFAULT_AI_TASK_ROUTING.report_copilot },
+                  socialeye_nlp: { ...DEFAULT_AI_TASK_ROUTING.socialeye_nlp },
+                  agentic_ai: { ...DEFAULT_AI_TASK_ROUTING.agentic_ai }
+                });
+              }}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                padding: '5px 12px',
-                borderRadius: '9px',
-                border: isAdvanceOpen ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
-                backgroundColor: isAdvanceOpen ? '#f5f3ff' : '#f8fafc',
-                color: isAdvanceOpen ? '#6d28d9' : '#334155',
+                gap: '5px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#f8fafc',
+                color: '#475569',
                 fontSize: '12px',
                 fontWeight: 700,
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
                 fontFamily: "'Kanit', sans-serif"
               }}
-              title="เปิดดูรายละเอียดงาน AI ทั้ง 6 กลุ่ม และปรับโมเดลแยกเฉพาะแต่ละงาน"
             >
-              <SlidersHorizontal size={13} />
-              <span>Advance</span>
-              {(() => {
-                const overrideCount = AI_TASK_META_LIST.filter((item) => {
-                  const r = taskRouting[item.key];
-                  return Boolean(r?.customModel?.trim()) || (r?.tier && r.tier !== item.defaultTier);
-                }).length;
-                if (overrideCount === 0) return null;
-                return (
-                  <span
-                    style={{
-                      fontSize: '10.5px',
-                      padding: '0px 6px',
-                      borderRadius: '999px',
-                      backgroundColor: '#7c3aed',
-                      color: '#ffffff',
-                      fontWeight: 800
-                    }}
-                  >
-                    {overrideCount}
-                  </span>
-                );
-              })()}
-              {isAdvanceOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              <RotateCcw size={13} />
+              <span>คืนค่าตาม 3-Tier</span>
             </button>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <div>
-              <label style={{ fontSize: '12px', fontWeight: 700, color: '#059669' }}>Tier 1: Fast Model (จำแนก NLP / สรุปสั้น / ต้นทุนต่ำ)</label>
-              <input value={fastModel} onChange={(e) => setFastModel(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontFamily: 'monospace', fontSize: '12.5px' }} />
-            </div>
-            <div>
-              <label style={{ fontSize: '12px', fontWeight: 700, color: '#2563eb' }}>
-                Tier 2: Standard Model (โมเดลหลัก — ประเมินโครงการ, Hackathon, Dashboard & Report)
-              </label>
-              <input value={standardModel} onChange={(e) => setStandardModel(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #93c5fd', fontFamily: 'monospace', fontSize: '12.5px' }} />
-              {/* Quick Preset Pills for Selected Provider */}
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '7px' }}>
-                {currentMeta.popularModels.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setStandardModel(m.id)}
-                    style={{
-                      padding: '3px 9px',
-                      borderRadius: '8px',
-                      border: `1.5px solid ${standardModel === m.id ? '#2563eb' : '#e2e8f0'}`,
-                      background: standardModel === m.id ? '#eff6ff' : '#ffffff',
-                      color: standardModel === m.id ? '#1d4ed8' : '#475569',
-                      fontSize: '11.5px',
-                      fontWeight: standardModel === m.id ? 700 : 500,
-                      cursor: 'pointer'
-                    }}
-                    title={m.desc}
-                  >
-                    {m.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label style={{ fontSize: '12px', fontWeight: 700, color: '#7c3aed' }}>Tier 3: Reasoning Model (Agentic AI / สังเคราะห์นโยบาย A1)</label>
-              <input value={reasoningModel} onChange={(e) => setReasoningModel(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontFamily: 'monospace', fontSize: '12.5px' }} />
-            </div>
-          </div>
+          )}
         </div>
 
-        <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '12px' }}>
-          <div>
-            <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '7px' }}>
-              <Lock size={16} color="#059669" />
-              <span>3. ความเป็นส่วนตัว (No-Training) และ Response Caching</span>
-            </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 10px', borderRadius: '9px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: '8px', cursor: 'pointer' }}>
-              <input type="checkbox" checked={enforceNoTraining} onChange={(e) => setEnforceNoTraining(e.target.checked)} />
-              <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>บังคับห้ามนำข้อมูลไปฝึกสอนโมเดล (data_collection: "deny")</span>
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 10px', borderRadius: '9px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: '8px', cursor: 'pointer' }}>
-              <input type="checkbox" checked={zdrEnabled} onChange={(e) => setZdrEnabled(e.target.checked)} />
-              <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>เปิด Zero Data Retention (ZDR) เมื่อผู้ให้บริการรองรับ</span>
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 10px', borderRadius: '9px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', cursor: 'pointer' }}>
-              <input type="checkbox" checked={cacheEnabled} onChange={(e) => setCacheEnabled(e.target.checked)} />
-              <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>เปิด AI Response Caching ลดการใช้ Token ซ้ำ</span>
-            </label>
-            {cacheEnabled && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px', fontSize: '12.5px' }}>
-                <span style={{ color: '#475569' }}>อายุแคช (TTL):</span>
-                <input
-                  type="number"
-                  min={60}
-                  max={604800}
-                  value={cacheTtlSeconds}
-                  onChange={(e) => setCacheTtlSeconds(Number(e.target.value) || 3600)}
-                  style={{ width: '96px', padding: '5px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', textAlign: 'right', fontWeight: 700 }}
-                />
-                <span style={{ color: '#64748b' }}>วินาที ({Math.round(cacheTtlSeconds / 60)} นาที)</span>
-              </div>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {feedback && (
-              <div style={{ fontSize: '12.5px', fontWeight: 600, color: feedback.ok ? '#047857' : '#dc2626', display: 'inline-flex', alignItems: 'center', gap: '6px', background: feedback.ok ? '#f0fdf4' : '#fef2f2', border: `1px solid ${feedback.ok ? '#86efac' : '#fecaca'}`, padding: '8px 12px', borderRadius: '8px' }}>
-                {feedback.ok ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
-                <span>{feedback.msg}</span>
-              </div>
-            )}
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                disabled={testing}
-                onClick={() => void handleTestConnection()}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '9px 14px',
-                  borderRadius: '10px',
-                  border: '1px solid #a7f3d0',
-                  backgroundColor: '#ecfdf5',
-                  color: '#047857',
-                  fontSize: '12.5px',
-                  fontWeight: 700,
-                  cursor: testing ? 'wait' : 'pointer'
-                }}
-              >
-                <CheckCircle2 size={14} />
-                <span>{testing ? 'กำลังทดสอบ...' : 'ทดสอบ Provider (Gateway)'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={testingKeyPool}
-                onClick={() => void handleTestKeyPool()}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '9px 14px',
-                  borderRadius: '10px',
-                  border: '1px solid #93c5fd',
-                  backgroundColor: '#eff6ff',
-                  color: '#1d4ed8',
-                  fontSize: '12.5px',
-                  fontWeight: 700,
-                  cursor: testingKeyPool ? 'wait' : 'pointer'
-                }}
-              >
-                <RefreshCw size={14} className={testingKeyPool ? 'spin-animation' : ''} />
-                <span>{testingKeyPool ? 'กำลังทดสอบ Key Pool...' : '⚡ ทดสอบ Key Pool รายคีย์'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSave()}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '9px 18px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  backgroundColor: '#2563eb',
-                  color: '#ffffff',
-                  fontSize: '13px',
-                  fontWeight: 700,
-                  cursor: saving ? 'wait' : 'pointer'
-                }}
-              >
-                <Save size={15} />
-                <span>{saving ? 'กำลังบันทึก...' : 'บันทึกการตั้งค่า AI ทั้งระบบ'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Advance Full-Width 6-Workload AI Routing Matrix */}
-      {isAdvanceOpen && (
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1.5px solid #ddd6fe',
-            borderRadius: '14px',
-            padding: '18px 20px',
-            boxShadow: '0 6px 20px rgba(109, 40, 217, 0.06)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '14px'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', borderBottom: '1px solid #ede9fe', paddingBottom: '12px' }}>
+        {/* Expanded Advance 6-Workload AI Routing Details (Same Frame) */}
+        {isAdvanceOpen && (
+          <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px dashed #ddd6fe', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div style={{ width: 34, height: 34, borderRadius: '9px', backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe', color: '#6d28d9', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <SlidersHorizontal size={17} />
+              <div style={{ width: 32, height: 32, borderRadius: '9px', backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe', color: '#6d28d9', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <SlidersHorizontal size={16} />
               </div>
               <div>
-                <div style={{ fontSize: '14.5px', fontWeight: 800, color: '#0f172a' }}>
+                <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
                   รายละเอียดและการกำหนดโมเดล AI แยกตามกลุ่มงาน (Advance — 6 กลุ่มงานที่ใช้ AI จริง)
                 </div>
                 <div style={{ fontSize: '12px', color: '#64748b' }}>
@@ -943,251 +864,310 @@ export const AdminAiProviderPanel: React.FC = () => {
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setTaskRouting({
-                    unstructured_ingest: { ...DEFAULT_AI_TASK_ROUTING.unstructured_ingest },
-                    synergy_dashboard: { ...DEFAULT_AI_TASK_ROUTING.synergy_dashboard },
-                    project_grant: { ...DEFAULT_AI_TASK_ROUTING.project_grant },
-                    report_copilot: { ...DEFAULT_AI_TASK_ROUTING.report_copilot },
-                    socialeye_nlp: { ...DEFAULT_AI_TASK_ROUTING.socialeye_nlp },
-                    agentic_ai: { ...DEFAULT_AI_TASK_ROUTING.agentic_ai }
-                  });
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
-                  backgroundColor: '#f8fafc',
-                  color: '#475569',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  fontFamily: "'Kanit', sans-serif"
-                }}
-              >
-                <RotateCcw size={13} />
-                <span>คืนค่าตาม 3-Tier</span>
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSave()}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  padding: '6px 14px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  backgroundColor: '#6d28d9',
-                  color: '#ffffff',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: saving ? 'wait' : 'pointer',
-                  fontFamily: "'Kanit', sans-serif"
-                }}
-              >
-                <Save size={13} />
-                <span>{saving ? 'กำลังบันทึก...' : 'บันทึก Advance Routing'}</span>
-              </button>
-            </div>
-          </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {AI_TASK_META_LIST.map((item) => {
+                const rule = taskRouting[item.key] || { tier: item.defaultTier, customModel: '' };
+                const tierModelName =
+                  rule.tier === 'fast'
+                    ? fastModel
+                    : rule.tier === 'reasoning'
+                      ? reasoningModel
+                      : standardModel;
+                const effectiveModel = rule.customModel?.trim() || tierModelName || '-';
+                const tierStyle = TIER_BADGE_STYLE[rule.tier];
+                const isCustomOverride = Boolean(rule.customModel?.trim());
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {AI_TASK_META_LIST.map((item) => {
-              const rule = taskRouting[item.key] || { tier: item.defaultTier, customModel: '' };
-              const tierModelName =
-                rule.tier === 'fast'
-                  ? fastModel
-                  : rule.tier === 'reasoning'
-                    ? reasoningModel
-                    : standardModel;
-              const effectiveModel = rule.customModel?.trim() || tierModelName || '-';
-              const tierStyle = TIER_BADGE_STYLE[rule.tier];
-              const isCustomOverride = Boolean(rule.customModel?.trim());
-
-              return (
-                <div
-                  key={item.key}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'minmax(280px, 1.45fr) minmax(260px, 1fr)',
-                    gap: '14px',
-                    padding: '14px 16px',
-                    borderRadius: '12px',
-                    backgroundColor: isCustomOverride ? '#faf5ff' : '#f8fafc',
-                    border: isCustomOverride ? '1.5px solid #c4b5fd' : '1px solid #e2e8f0',
-                    alignItems: 'center'
-                  }}
-                >
-                  {/* Left: Workload Details */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <span
-                        style={{
-                          width: '22px',
-                          height: '22px',
-                          borderRadius: '6px',
-                          backgroundColor: tierStyle.bg,
-                          color: tierStyle.color,
-                          border: `1px solid ${tierStyle.border}`,
-                          fontSize: '11.5px',
-                          fontWeight: 800,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0
-                        }}
-                      >
-                        {item.num}
-                      </span>
-                      <span style={{ fontSize: '13.5px', fontWeight: 800, color: '#0f172a' }}>{item.title}</span>
-                      <span
-                        style={{
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          color: '#475569',
-                          backgroundColor: '#ffffff',
-                          border: '1px solid #cbd5e1',
-                          padding: '1px 8px',
-                          borderRadius: '999px'
-                        }}
-                      >
-                        {item.location}
-                      </span>
-                    </div>
-
-                    <div style={{ fontSize: '12px', color: '#475569', lineHeight: 1.5 }}>
-                      {item.detail}
-                    </div>
-
-                    {item.subItems && item.subItems.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '3px' }}>
-                        {item.subItems.map((sub, i) => (
-                          <span
-                            key={i}
-                            style={{
-                              fontSize: '10.5px',
-                              color: '#334155',
-                              backgroundColor: '#ffffff',
-                              border: '1px solid #e2e8f0',
-                              padding: '2px 7px',
-                              borderRadius: '6px'
-                            }}
-                          >
-                            • {sub}
-                          </span>
-                        ))}
+                return (
+                  <div
+                    key={item.key}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'minmax(280px, 1.45fr) minmax(260px, 1fr)',
+                      gap: '14px',
+                      padding: '14px 16px',
+                      borderRadius: '12px',
+                      backgroundColor: isCustomOverride ? '#faf5ff' : '#f8fafc',
+                      border: isCustomOverride ? '1.5px solid #c4b5fd' : '1px solid #e2e8f0',
+                      alignItems: 'center'
+                    }}
+                  >
+                    {/* Left: Workload Details */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span
+                          style={{
+                            width: '22px',
+                            height: '22px',
+                            borderRadius: '6px',
+                            backgroundColor: tierStyle.bg,
+                            color: tierStyle.color,
+                            border: `1px solid ${tierStyle.border}`,
+                            fontSize: '11.5px',
+                            fontWeight: 800,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0
+                          }}
+                        >
+                          {item.num}
+                        </span>
+                        <span style={{ fontSize: '13.5px', fontWeight: 800, color: '#0f172a' }}>{item.title}</span>
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            color: '#475569',
+                            backgroundColor: '#ffffff',
+                            border: '1px solid #cbd5e1',
+                            padding: '1px 8px',
+                            borderRadius: '999px'
+                          }}
+                        >
+                          {item.location}
+                        </span>
                       </div>
-                    )}
 
-                    {item.note && (
-                      <div style={{ fontSize: '11px', color: '#0369a1', fontStyle: 'italic' }}>
-                        * {item.note}
+                      <div style={{ fontSize: '12px', color: '#475569', lineHeight: 1.5 }}>
+                        {item.detail}
                       </div>
-                    )}
-                  </div>
 
-                  {/* Right: Tier Selector + Effective Model + Custom Override */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
-                      <div style={{ display: 'inline-flex', gap: '4px' }}>
-                        {(['fast', 'standard', 'reasoning'] as ModelTier[]).map((t) => {
-                          const active = rule.tier === t;
-                          const st = TIER_BADGE_STYLE[t];
-                          return (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={() =>
-                                setTaskRouting((prev) => ({
-                                  ...prev,
-                                  [item.key]: { ...prev[item.key], tier: t }
-                                }))
-                              }
+                      {item.subItems && item.subItems.length > 0 && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '3px' }}>
+                          {item.subItems.map((sub, i) => (
+                            <span
+                              key={i}
                               style={{
-                                padding: '4px 10px',
-                                borderRadius: '7px',
-                                border: active ? `1.5px solid ${st.color}` : '1px solid #cbd5e1',
-                                backgroundColor: active ? st.bg : '#ffffff',
-                                color: active ? st.color : '#64748b',
-                                fontSize: '11.5px',
-                                fontWeight: active ? 800 : 600,
-                                cursor: 'pointer',
-                                fontFamily: "'Kanit', sans-serif"
+                                fontSize: '10.5px',
+                                color: '#334155',
+                                backgroundColor: '#ffffff',
+                                border: '1px solid #e2e8f0',
+                                padding: '2px 7px',
+                                borderRadius: '6px'
                               }}
                             >
-                              {st.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <span
-                        style={{
-                          fontSize: '10.5px',
-                          fontWeight: 700,
-                          color: isCustomOverride ? '#6d28d9' : '#047857',
-                          backgroundColor: isCustomOverride ? '#ede9fe' : '#ecfdf5',
-                          border: `1px solid ${isCustomOverride ? '#c4b5fd' : '#a7f3d0'}`,
-                          padding: '2px 7px',
-                          borderRadius: '999px'
-                        }}
-                      >
-                        {isCustomOverride ? 'Custom Override' : 'ตาม 3-Tier'}
-                      </span>
+                              • {sub}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {item.note && (
+                        <div style={{ fontSize: '11px', color: '#0369a1', fontStyle: 'italic' }}>
+                          * {item.note}
+                        </div>
+                      )}
                     </div>
 
-                    <input
-                      type="text"
-                      value={rule.customModel}
-                      onChange={(e) =>
-                        setTaskRouting((prev) => ({
-                          ...prev,
-                          [item.key]: { ...prev[item.key], customModel: e.target.value }
-                        }))
-                      }
-                      placeholder={`เว้นว่าง = ใช้ตาม Tier (${tierModelName || item.defaultTier})`}
-                      style={{
-                        width: '100%',
-                        boxSizing: 'border-box',
-                        padding: '7px 10px',
-                        borderRadius: '8px',
-                        border: isCustomOverride ? '1.5px solid #8b5cf6' : '1px solid #cbd5e1',
-                        backgroundColor: '#ffffff',
-                        fontFamily: 'monospace',
-                        fontSize: '12px',
-                        color: '#0f172a'
-                      }}
-                    />
+                    {/* Right: Tier Selector + Effective Model + Custom Override */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'inline-flex', gap: '4px' }}>
+                          {(['fast', 'standard', 'reasoning'] as ModelTier[]).map((t) => {
+                            const active = rule.tier === t;
+                            const st = TIER_BADGE_STYLE[t];
+                            return (
+                              <button
+                                key={t}
+                                type="button"
+                                onClick={() =>
+                                  setTaskRouting((prev) => ({
+                                    ...prev,
+                                    [item.key]: { ...prev[item.key], tier: t }
+                                  }))
+                                }
+                                style={{
+                                  padding: '4px 10px',
+                                  borderRadius: '7px',
+                                  border: active ? `1.5px solid ${st.color}` : '1px solid #cbd5e1',
+                                  backgroundColor: active ? st.bg : '#ffffff',
+                                  color: active ? st.color : '#64748b',
+                                  fontSize: '11.5px',
+                                  fontWeight: active ? 800 : 600,
+                                  cursor: 'pointer',
+                                  fontFamily: "'Kanit', sans-serif"
+                                }}
+                              >
+                                {st.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <span
+                          style={{
+                            fontSize: '10.5px',
+                            fontWeight: 700,
+                            color: isCustomOverride ? '#6d28d9' : '#047857',
+                            backgroundColor: isCustomOverride ? '#ede9fe' : '#ecfdf5',
+                            border: `1px solid ${isCustomOverride ? '#c4b5fd' : '#a7f3d0'}`,
+                            padding: '2px 7px',
+                            borderRadius: '999px'
+                          }}
+                        >
+                          {isCustomOverride ? 'Custom Override' : 'ตาม 3-Tier'}
+                        </span>
+                      </div>
 
-                    <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
-                      <span>โมเดลที่ใช้งานจริง:</span>
-                      <code
+                      <input
+                        type="text"
+                        value={rule.customModel}
+                        onChange={(e) =>
+                          setTaskRouting((prev) => ({
+                            ...prev,
+                            [item.key]: { ...prev[item.key], customModel: e.target.value }
+                          }))
+                        }
+                        placeholder={`เว้นว่าง = ใช้ตาม Tier (${tierModelName || item.defaultTier})`}
                         style={{
-                          color: tierStyle.color,
-                          backgroundColor: tierStyle.bg,
-                          border: `1px solid ${tierStyle.border}`,
-                          padding: '1px 6px',
-                          borderRadius: '5px',
-                          fontWeight: 700
+                          width: '100%',
+                          boxSizing: 'border-box',
+                          padding: '7px 10px',
+                          borderRadius: '8px',
+                          border: isCustomOverride ? '1.5px solid #8b5cf6' : '1px solid #cbd5e1',
+                          backgroundColor: '#ffffff',
+                          fontFamily: 'monospace',
+                          fontSize: '12px',
+                          color: '#0f172a'
                         }}
-                      >
-                        {effectiveModel}
-                      </code>
+                      />
+
+                      <div style={{ fontSize: '11px', color: '#475569', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                        <span>โมเดลที่ใช้งานจริง:</span>
+                        <code
+                          style={{
+                            color: tierStyle.color,
+                            backgroundColor: tierStyle.bg,
+                            border: `1px solid ${tierStyle.border}`,
+                            padding: '1px 6px',
+                            borderRadius: '5px',
+                            fontWeight: 700
+                          }}
+                        >
+                          {effectiveModel}
+                        </code>
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Section 3 (Full Width): No-Training + Cache + Unified Diagnostics & Save */}
+      <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div>
+          <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '7px' }}>
+            <Lock size={16} color="#059669" />
+            <span>3. ความเป็นส่วนตัว (No-Training) และ Response Caching</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '9px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', cursor: 'pointer' }}>
+              <input type="checkbox" checked={enforceNoTraining} onChange={(e) => setEnforceNoTraining(e.target.checked)} />
+              <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>บังคับห้ามนำข้อมูลไปฝึกสอนโมเดล (data_collection: "deny")</span>
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '9px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', cursor: 'pointer' }}>
+              <input type="checkbox" checked={zdrEnabled} onChange={(e) => setZdrEnabled(e.target.checked)} />
+              <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>เปิด Zero Data Retention (ZDR) เมื่อผู้ให้บริการรองรับ</span>
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '9px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', cursor: 'pointer' }}>
+              <input type="checkbox" checked={cacheEnabled} onChange={(e) => setCacheEnabled(e.target.checked)} />
+              <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>เปิด AI Response Caching ลดการใช้ Token ซ้ำ</span>
+            </label>
+          </div>
+          {cacheEnabled && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px', fontSize: '12.5px' }}>
+              <span style={{ color: '#475569' }}>อายุแคช (TTL):</span>
+              <input
+                type="number"
+                min={60}
+                max={604800}
+                value={cacheTtlSeconds}
+                onChange={(e) => setCacheTtlSeconds(Number(e.target.value) || 3600)}
+                style={{ width: '96px', padding: '5px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', textAlign: 'right', fontWeight: 700 }}
+              />
+              <span style={{ color: '#64748b' }}>วินาที ({Math.round(cacheTtlSeconds / 60)} นาที)</span>
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
+          {feedback && (
+            <div style={{ fontSize: '12.5px', fontWeight: 600, color: feedback.ok ? '#047857' : '#dc2626', display: 'inline-flex', alignItems: 'center', gap: '6px', background: feedback.ok ? '#f0fdf4' : '#fef2f2', border: `1px solid ${feedback.ok ? '#86efac' : '#fecaca'}`, padding: '8px 12px', borderRadius: '8px' }}>
+              {feedback.ok ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
+              <span>{feedback.msg}</span>
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              disabled={testing}
+              onClick={() => void handleTestConnection()}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '9px 14px',
+                borderRadius: '10px',
+                border: '1px solid #a7f3d0',
+                backgroundColor: '#ecfdf5',
+                color: '#047857',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                cursor: testing ? 'wait' : 'pointer'
+              }}
+            >
+              <CheckCircle2 size={14} />
+              <span>{testing ? 'กำลังทดสอบ...' : 'ทดสอบ Provider (Gateway)'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={testingKeyPool}
+              onClick={() => void handleTestKeyPool()}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '9px 14px',
+                borderRadius: '10px',
+                border: '1px solid #93c5fd',
+                backgroundColor: '#eff6ff',
+                color: '#1d4ed8',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                cursor: testingKeyPool ? 'wait' : 'pointer'
+              }}
+            >
+              <RefreshCw size={14} className={testingKeyPool ? 'spin-animation' : ''} />
+              <span>{testingKeyPool ? 'กำลังทดสอบ Key Pool...' : '⚡ ทดสอบ Key Pool รายคีย์'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleSave()}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '9px 18px',
+                borderRadius: '10px',
+                border: 'none',
+                backgroundColor: '#2563eb',
+                color: '#ffffff',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: saving ? 'wait' : 'pointer'
+              }}
+            >
+              <Save size={15} />
+              <span>{saving ? 'กำลังบันทึก...' : 'บันทึกการตั้งค่า AI ทั้งระบบ'}</span>
+            </button>
           </div>
         </div>
-      )}
+      </div>
 
       {/* Per-Key Latency Breakdown Box (All 6 Providers via Backend) */}
       {keyPoolTestResult && (
