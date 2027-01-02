@@ -17,8 +17,6 @@ import {
   fetchQuarterlyTokenReport,
   fetch15DayNoticeDraft,
   clearAiResponseCache,
-  fetchSocialEyeBudgetSettings,
-  saveSocialEyeBudgetSettings,
   type TokenQuotaSummary
 } from '../../../services/aiGovernanceService';
 
@@ -55,18 +53,13 @@ export const AdminTokenQuotaPanel: React.FC = () => {
   const [estReqPerUser, setEstReqPerUser] = useState(8);
   const [socialEyeSharePct, setSocialEyeSharePct] = useState(25);
   const [socialEyeDailyTokenLimit, setSocialEyeDailyTokenLimit] = useState(250000);
-  const [socialEyeDailyBudgetThb, setSocialEyeDailyBudgetThb] = useState(500);
-  const [socialEyeUpdatedBy, setSocialEyeUpdatedBy] = useState('');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [noticePreview, setNoticePreview] = useState<Record<string, unknown> | null>(null);
 
   const loadSummary = useCallback(async () => {
     try {
-      const [s, seBudget] = await Promise.all([
-        fetchTokenQuotaSummary(),
-        fetchSocialEyeBudgetSettings()
-      ]);
+      const s = await fetchTokenQuotaSummary();
       setSummary(s);
       const nextMonthly = s.budget.monthlyTokenLimit;
       const rawShare = Number(s.budget.assumptions?.socialEyeTokenSharePct);
@@ -82,14 +75,6 @@ export const AdminTokenQuotaPanel: React.FC = () => {
       setEstReqPerUser(Number(s.budget.assumptions?.avgRequestsPerUserPerMonth || 8));
       setSocialEyeSharePct(nextShare);
       setSocialEyeDailyTokenLimit(Number.isFinite(rawDailyTok) && rawDailyTok >= 10000 ? rawDailyTok : fallbackDailyTok);
-
-      if (seBudget) {
-        setSocialEyeDailyBudgetThb(seBudget.dailyBudgetThb);
-        if (seBudget.updatedBy) setSocialEyeUpdatedBy(seBudget.updatedBy);
-      } else {
-        const fallbackBudget = Number(s.budget.assumptions?.socialEyeDailyBudgetThb);
-        setSocialEyeDailyBudgetThb(Number.isFinite(fallbackBudget) && fallbackBudget > 0 ? fallbackBudget : 500);
-      }
     } catch {}
   }, []);
 
@@ -114,37 +99,25 @@ export const AdminTokenQuotaPanel: React.FC = () => {
     setFeedback(null);
     const cleanShare = Math.max(5, Math.min(80, Math.round(socialEyeSharePct || 25)));
     const cleanDailyTokens = Math.max(10000, Math.round(socialEyeDailyTokenLimit || 250000));
-    const cleanDailyBudget = Math.max(10, Number(socialEyeDailyBudgetThb) || 500);
     try {
-      const [updated, seSync] = await Promise.all([
-        saveTokenQuotaBudget({
-          monthlyTokenLimit: monthlyLimit,
-          alertThresholdPct: alertPct,
-          perUserRpmLimit: rpmLimit,
-          perUserHourlyTokenLimit: hourlyTokenLimit,
-          assumptions: {
-            ...(summary?.budget.assumptions || {}),
-            estimatedMonthlyUsers: estUsers,
-            avgRequestsPerUserPerMonth: estReqPerUser,
-            socialEyeTokenSharePct: cleanShare,
-            socialEyeDailyTokenLimit: cleanDailyTokens,
-            socialEyeDailyBudgetThb: cleanDailyBudget
-          }
-        }),
-        saveSocialEyeBudgetSettings(cleanDailyBudget)
-      ]);
+      const updated = await saveTokenQuotaBudget({
+        monthlyTokenLimit: monthlyLimit,
+        alertThresholdPct: alertPct,
+        perUserRpmLimit: rpmLimit,
+        perUserHourlyTokenLimit: hourlyTokenLimit,
+        assumptions: {
+          ...(summary?.budget.assumptions || {}),
+          estimatedMonthlyUsers: estUsers,
+          avgRequestsPerUserPerMonth: estReqPerUser,
+          socialEyeTokenSharePct: cleanShare,
+          socialEyeDailyTokenLimit: cleanDailyTokens
+        }
+      });
       setSummary(updated);
-      if (seSync.ok) {
-        setFeedback({
-          ok: true,
-          msg: 'บันทึกโควตา Token, Rate Limit และงบประมาณ Social Eye เรียบร้อยแล้ว (ซิงค์เข้าสู่ Social Eye ทันที)'
-        });
-      } else {
-        setFeedback({
-          ok: true,
-          msg: `บันทึกโควตา Token ระบบหลักแล้ว แต่ซิงค์งบ Social Eye ไม่สำเร็จ (${seSync.error || 'backend ไม่ตอบสนอง'})`
-        });
-      }
+      setFeedback({
+        ok: true,
+        msg: 'บันทึกนโยบายโควตา Token และสัดส่วน Social Eye เรียบร้อยแล้ว'
+      });
     } catch (err: unknown) {
       setFeedback({
         ok: false,
@@ -339,7 +312,7 @@ export const AdminTokenQuotaPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Dedicated Proportional Social Eye Token & Budget Allocation Card */}
+      {/* Dedicated Proportional Social Eye Token Allocation Card */}
       <div style={{ backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '9px', flexWrap: 'wrap' }}>
@@ -347,22 +320,14 @@ export const AdminTokenQuotaPanel: React.FC = () => {
               <Radio size={16} />
             </div>
             <div>
-              <div style={{ fontSize: '14.5px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px' }}>
-                <span>โควตา Token และงบประมาณ — Social Eye</span>
-                <span style={{ fontSize: '10.5px', fontWeight: 700, padding: '1px 8px', borderRadius: '999px', backgroundColor: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}>
-                  Social Eye
-                </span>
+              <div style={{ fontSize: '14.5px', fontWeight: 800, color: '#0f172a' }}>
+                โควตา Token และงบประมาณ — Social Eye
               </div>
               <div style={{ fontSize: '11.5px', color: '#64748b' }}>
-                จัดสรรสัดส่วน Token จากเพดานรวมของระบบหลัก และซิงค์งบประมาณประมวลผล LLM ต่อวันไปยังระบบ Social Eye อัตโนมัติ
+                จัดสรรสัดส่วน Token จากเพดานรวมของระบบหลักสำหรับระบบ Social Eye
               </div>
             </div>
           </div>
-          {socialEyeUpdatedBy && (
-            <span style={{ fontSize: '11px', color: '#64748b', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', padding: '2px 9px', borderRadius: '999px' }}>
-              แก้ไขล่าสุดโดย: {socialEyeUpdatedBy}
-            </span>
-          )}
         </div>
 
         {/* Visual Allocation Bar */}
@@ -397,8 +362,8 @@ export const AdminTokenQuotaPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* 3-Column Social Eye Inputs */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '12px' }}>
+        {/* 2-Column Social Eye Token Inputs */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
           <div>
             <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
               สัดส่วนโควตา Token ของ Social Eye (% ของโควตารวม)
@@ -456,28 +421,13 @@ export const AdminTokenQuotaPanel: React.FC = () => {
               คิดเป็น <strong>{socialEyeDailyPctOfMonth}%</strong> ของโควตา Social Eye รายเดือน ({Math.round(socialEyeMonthlyTokens / 30).toLocaleString()} tok/วันเฉลี่ย)
             </div>
           </div>
-
-          <div>
-            <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
-              งบประมาณประมวลผล LLM ต่อวันของ Social Eye (บาท/วัน)
-            </label>
-            <input
-              type="number"
-              min={10}
-              step={10}
-              value={socialEyeDailyBudgetThb}
-              onChange={(e) => setSocialEyeDailyBudgetThb(Math.max(10, Number(e.target.value) || 10))}
-              style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontWeight: 700 }}
-            />
-            <div style={{ fontSize: '11px', color: '#047857', marginTop: '6px', fontWeight: 700 }}>
-              คาดการณ์ต่อเดือน: {(socialEyeDailyBudgetThb * 30).toLocaleString()} บาท/เดือน (ซิงค์กับ Social Eye)
-            </div>
-          </div>
         </div>
+      </div>
 
-        {/* Unified Save Bar */}
-        <div style={{ paddingTop: '12px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-          {feedback ? (
+      {/* Unified Save Bar (Outside Frame, Right-Aligned) */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', padding: '2px 2px 0' }}>
+        <div>
+          {feedback && (
             <span
               style={{
                 fontSize: '12.5px',
@@ -491,33 +441,29 @@ export const AdminTokenQuotaPanel: React.FC = () => {
               {feedback.ok ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
               <span>{feedback.msg}</span>
             </span>
-          ) : (
-            <span style={{ fontSize: '12px', color: '#64748b' }}>
-              ปุ่มบันทึกนี้จะจัดเก็บทั้งโควตา Token ระบบหลัก สัดส่วน Social Eye และซิงค์งบประมาณต่อวัน (บาท) ไปยัง Social Eye พร้อมกัน
-            </span>
           )}
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleSave()}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '9px 18px',
-              borderRadius: '9px',
-              border: 'none',
-              backgroundColor: '#2563eb',
-              color: '#ffffff',
-              fontSize: '13px',
-              fontWeight: 700,
-              cursor: saving ? 'wait' : 'pointer'
-            }}
-          >
-            <Save size={14} />
-            <span>{saving ? 'กำลังบันทึก...' : 'บันทึกนโยบายโควตา Token & งบประมาณ (รวม Social Eye)'}</span>
-          </button>
         </div>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void handleSave()}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '9px 18px',
+            borderRadius: '9px',
+            border: 'none',
+            backgroundColor: '#2563eb',
+            color: '#ffffff',
+            fontSize: '13px',
+            fontWeight: 700,
+            cursor: saving ? 'wait' : 'pointer'
+          }}
+        >
+          <Save size={14} />
+          <span>{saving ? 'กำลังบันทึก...' : 'บันทึกนโยบายโควตา Token & งบประมาณ'}</span>
+        </button>
       </div>
 
       {/* 15-Day Notice Preview Modal */}

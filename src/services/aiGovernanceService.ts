@@ -441,6 +441,7 @@ export async function recommendAiModelRouting(payload: {
   baseUrl?: string;
   apiKeysPool?: string;
   models: string[];
+  judgeModel?: string;
 }): Promise<AiRoutingRecommendationResult> {
   const actor = getCurrentActorSnapshot();
   const r = await fetch('/api/admin/ai-providers/recommend-routing', {

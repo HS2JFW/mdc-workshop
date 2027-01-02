@@ -23,7 +23,8 @@ import {
   Plus,
   Trash2,
   Download,
-  ArrowRight
+  ArrowRight,
+  Loader2
 } from 'lucide-react';
 import {
   fetchAiProviderConfig,
@@ -306,6 +307,7 @@ export const AdminAiProviderPanel: React.FC = () => {
   const [testing, setTesting] = useState(false);
   const [testingKeyPool, setTestingKeyPool] = useState(false);
   const [keyPoolTestResult, setKeyPoolTestResult] = useState<AiKeyPoolTestResult | null>(null);
+  const [gatewayTestFeedback, setGatewayTestFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   // Per-provider editable model list & AI Routing Recommender state
@@ -316,7 +318,8 @@ export const AdminAiProviderPanel: React.FC = () => {
   });
   const [newModelInput, setNewModelInput] = useState('');
   const [selectedListModel, setSelectedListModel] = useState('');
-  const [selectedTargetTier, setSelectedTargetTier] = useState<ModelTier>('standard');
+  const [selectedTargetSlot, setSelectedTargetSlot] = useState<ModelTier | 'judge'>('standard');
+  const [advisorModel, setAdvisorModel] = useState('google/gemini-4-neon');
   const [fetchingProviderModels, setFetchingProviderModels] = useState(false);
   const [fetchModelsNotice, setFetchModelsNotice] = useState<{ ok: boolean; msg: string } | null>(null);
   const [recommendingRouting, setRecommendingRouting] = useState(false);
@@ -357,6 +360,7 @@ export const AdminAiProviderPanel: React.FC = () => {
         setFastModel(c.fastModel);
         setStandardModel(c.standardModel);
         setReasoningModel(c.reasoningModel);
+        setAdvisorModel(c.reasoningModel || c.standardModel);
         setEnforceNoTraining(c.enforceNoTraining);
         setZdrEnabled(c.zdrEnabled);
         setCacheEnabled(c.cacheEnabled);
@@ -411,16 +415,19 @@ export const AdminAiProviderPanel: React.FC = () => {
         setFastModel(cfg.fastModel);
         setStandardModel(cfg.standardModel);
         setReasoningModel(cfg.reasoningModel);
+        setAdvisorModel(cfg.reasoningModel || cfg.standardModel);
       } else {
         setFastModel(meta.defaults.fast);
         setStandardModel(meta.defaults.standard);
         setReasoningModel(meta.defaults.reasoning);
+        setAdvisorModel(meta.defaults.reasoning);
       }
     }
     setSelectedListModel('');
     setFetchModelsNotice(null);
     setAiRecommendResult(null);
     setKeyPoolTestResult(null);
+    setGatewayTestFeedback(null);
     setFeedback(null);
   };
 
@@ -455,13 +462,18 @@ export const AdminAiProviderPanel: React.FC = () => {
     if (selectedListModel === modelId) setSelectedListModel('');
   };
 
-  const handleAssignModelToTier = (modelId: string, tier: ModelTier) => {
+  const handleAssignModelToSlot = (modelId: string, slot: ModelTier | 'judge') => {
     const clean = modelId.trim();
     if (!clean) return;
-    if (tier === 'fast') setFastModel(clean);
-    else if (tier === 'reasoning') setReasoningModel(clean);
+    if (slot === 'judge') {
+      setAdvisorModel(clean);
+      setFetchModelsNotice({ ok: true, msg: `นำ "${clean}" ไปใส่ใน โมเดลสำหรับให้ AI คิดให้ แล้ว` });
+      return;
+    }
+    if (slot === 'fast') setFastModel(clean);
+    else if (slot === 'reasoning') setReasoningModel(clean);
     else setStandardModel(clean);
-    const tierLabel = tier === 'fast' ? 'Tier 1 (Fast)' : tier === 'reasoning' ? 'Tier 3 (Reasoning)' : 'Tier 2 (Standard)';
+    const tierLabel = slot === 'fast' ? 'Tier 1 (Fast)' : slot === 'reasoning' ? 'Tier 3 (Reasoning)' : 'Tier 2 (Standard)';
     setFetchModelsNotice({ ok: true, msg: `นำ "${clean}" ไปใส่ใน ${tierLabel} แล้ว` });
   };
 
@@ -510,15 +522,21 @@ export const AdminAiProviderPanel: React.FC = () => {
     }
     setRecommendingRouting(true);
     setAiRecommendResult(null);
+    setFetchModelsNotice(null);
     try {
       const res = await recommendAiModelRouting({
         provider: activeProvider,
         baseUrl: baseUrl.trim() || currentMeta.defaultBaseUrl,
         apiKeysPool: apiKeysInput.trim(),
-        models: currentModelList
+        models: currentModelList,
+        judgeModel: advisorModel.trim() || undefined
       });
       setAiRecommendResult(res);
-      if (res.ok && res.recommendation) {
+      if (!res.ok) {
+        setFetchModelsNotice({ ok: false, msg: res.error || 'ไม่สามารถให้ AI แนะนำโมเดลได้' });
+        return;
+      }
+      if (res.recommendation) {
         const rec = res.recommendation;
         setFastModel(rec.fastModel);
         setStandardModel(rec.standardModel);
@@ -641,12 +659,12 @@ export const AdminAiProviderPanel: React.FC = () => {
 
   const handleTestConnection = async () => {
     setTesting(true);
-    setFeedback(null);
+    setGatewayTestFeedback(null);
     try {
       const res = await testAiProviderConnection('standard');
-      setFeedback({ ok: Boolean(res.ok), msg: res.message || (res.ok ? 'เชื่อมต่อสำเร็จ' : 'เชื่อมต่อไม่สำเร็จ') });
+      setGatewayTestFeedback({ ok: Boolean(res.ok), msg: res.message || (res.ok ? 'เชื่อมต่อสำเร็จ' : 'เชื่อมต่อไม่สำเร็จ') });
     } catch (err: unknown) {
-      setFeedback({ ok: false, msg: err instanceof Error ? err.message : 'เชื่อมต่อไม่สำเร็จ' });
+      setGatewayTestFeedback({ ok: false, msg: err instanceof Error ? err.message : 'เชื่อมต่อไม่สำเร็จ' });
     } finally {
       setTesting(false);
     }
@@ -694,6 +712,7 @@ export const AdminAiProviderPanel: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', fontFamily: "'Kanit', sans-serif" }}>
+      <style>{`@keyframes mdcSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
       {/* Unified Single-Source-of-Truth Compliance Banner */}
       <div
         style={{
@@ -923,92 +942,137 @@ export const AdminAiProviderPanel: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* Bottom-Right Connection Test Buttons & Results inside Frame 1 */}
+        <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              disabled={testing}
+              onClick={() => void handleTestConnection()}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '9px 14px',
+                borderRadius: '10px',
+                border: '1px solid #a7f3d0',
+                backgroundColor: '#ecfdf5',
+                color: '#047857',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                cursor: testing ? 'wait' : 'pointer'
+              }}
+            >
+              <CheckCircle2 size={14} />
+              <span>{testing ? 'กำลังทดสอบ...' : 'ทดสอบ Provider (Gateway)'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={testingKeyPool}
+              onClick={() => void handleTestKeyPool()}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '9px 14px',
+                borderRadius: '10px',
+                border: '1px solid #93c5fd',
+                backgroundColor: '#eff6ff',
+                color: '#1d4ed8',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                cursor: testingKeyPool ? 'wait' : 'pointer'
+              }}
+            >
+              <RefreshCw size={14} style={testingKeyPool ? { animation: 'mdcSpin 0.85s linear infinite' } : undefined} />
+              <span>{testingKeyPool ? 'กำลังทดสอบ Key Pool...' : '⚡ ทดสอบ Key Pool รายคีย์'}</span>
+            </button>
+          </div>
+
+          {gatewayTestFeedback && (
+            <div style={{ fontSize: '12.5px', fontWeight: 600, color: gatewayTestFeedback.ok ? '#047857' : '#dc2626', display: 'inline-flex', alignItems: 'center', gap: '6px', background: gatewayTestFeedback.ok ? '#f0fdf4' : '#fef2f2', border: `1px solid ${gatewayTestFeedback.ok ? '#86efac' : '#fecaca'}`, padding: '8px 12px', borderRadius: '8px' }}>
+              {gatewayTestFeedback.ok ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
+              <span>{gatewayTestFeedback.msg}</span>
+            </div>
+          )}
+
+          {keyPoolTestResult && (
+            <div
+              style={{
+                padding: '12px 16px',
+                borderRadius: '11px',
+                backgroundColor: keyPoolTestResult.ok ? '#f0fdf4' : '#fef2f2',
+                border: `1.5px solid ${keyPoolTestResult.ok ? '#86efac' : '#fecaca'}`,
+                color: keyPoolTestResult.ok ? '#15803d' : '#b91c1c'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '13px', flexWrap: 'wrap' }}>
+                {keyPoolTestResult.ok ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+                <span>{keyPoolTestResult.message}</span>
+                {keyPoolTestResult.endpointUrl && (
+                  <span style={{ fontSize: '11px', fontFamily: 'monospace', fontWeight: 500, color: '#64748b' }}>
+                    ({keyPoolTestResult.endpointUrl})
+                  </span>
+                )}
+              </div>
+              {keyPoolTestResult.poolResults && keyPoolTestResult.poolResults.length > 0 && (
+                <div style={{ marginTop: '9px', paddingTop: '9px', borderTop: `1px dashed ${keyPoolTestResult.ok ? '#bbf7d0' : '#fecaca'}`, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 700, color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Layers size={13} color="#2563eb" />
+                    <span>ผลการทดสอบคีย์ใน Key Pool ({keyPoolTestResult.poolResults.length} คีย์):</span>
+                  </div>
+                  {keyPoolTestResult.poolResults.map((r: AiKeyPoolTestItem) => (
+                    <div
+                      key={r.slot}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        flexWrap: 'wrap',
+                        padding: '6px 12px',
+                        borderRadius: '7px',
+                        background: r.success ? '#ffffff' : '#fff1f2',
+                        border: `1px solid ${r.success ? '#dcfce7' : '#fecdd3'}`,
+                        fontSize: '12px',
+                        fontFamily: 'monospace'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <strong style={{ color: '#2563eb' }}>#{r.slot}</strong>
+                        <span style={{ color: '#0f172a', fontWeight: 600 }}>{r.maskedKey}</span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        {r.latencyMs !== undefined && (
+                          <span style={{ color: '#64748b', fontSize: '11.5px', fontFamily: 'sans-serif' }}>{r.latencyMs} ms</span>
+                        )}
+                        {r.success ? (
+                          <span style={{ color: '#16a34a', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px', fontFamily: 'sans-serif' }}>
+                            <CheckCircle2 size={13} /> พร้อมใช้งาน
+                          </span>
+                        ) : (
+                          <span style={{ color: '#dc2626', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px', fontFamily: 'sans-serif' }}>
+                            <AlertTriangle size={13} /> {r.message}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Section 2 (Full Width): 2-Column Model List + 3-Tier Routing + AI Recommender + Advance Panel */}
+      {/* Section 2 (Full Width): 2-Column Model List + Advisor + 3-Tier Routing + Advance Panel */}
       <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
-          <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px' }}>
-            <Cpu size={16} color="#7c3aed" />
-            <span>2. Model Routing ตามความซับซ้อนของงาน (3-Tier)</span>
-          </div>
-          <button
-            type="button"
-            disabled={recommendingRouting}
-            onClick={() => void handleRecommendWithAi()}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '7px',
-              padding: '7px 14px',
-              borderRadius: '9px',
-              border: '1px solid #a78bfa',
-              background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
-              color: '#ffffff',
-              fontSize: '12.5px',
-              fontWeight: 700,
-              cursor: recommendingRouting ? 'wait' : 'pointer',
-              boxShadow: '0 2px 6px rgba(124, 58, 237, 0.25)',
-              fontFamily: "'Kanit', sans-serif"
-            }}
-            title="ให้ AI วิเคราะห์รายชื่อโมเดลใน List ด้านซ้าย แล้วจัดสรรใส่ 3-Tier และทั้ง 6 กลุ่มงานใน Advance (รวม Custom) ให้อัตโนมัติ"
-          >
-            <Sparkles size={14} />
-            <span>{recommendingRouting ? 'กำลังให้ AI วิเคราะห์โมเดล...' : 'ให้ AI คิดให้'}</span>
-          </button>
+        <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '12px' }}>
+          <Cpu size={16} color="#7c3aed" />
+          <span>2. Model Routing ตามความซับซ้อนของงาน (3-Tier)</span>
         </div>
-
-        {/* AI Recommendation Summary Banner */}
-        {aiRecommendResult && (
-          <div
-            style={{
-              marginBottom: '12px',
-              padding: '10px 14px',
-              borderRadius: '10px',
-              backgroundColor: aiRecommendResult.ok
-                ? (aiRecommendResult.source === 'ai' ? '#f5f3ff' : '#fffbeb')
-                : '#fef2f2',
-              border: `1px solid ${
-                aiRecommendResult.ok
-                  ? (aiRecommendResult.source === 'ai' ? '#c4b5fd' : '#fde68a')
-                  : '#fecaca'
-              }`,
-              fontSize: '12px',
-              color: aiRecommendResult.ok
-                ? (aiRecommendResult.source === 'ai' ? '#4c1d95' : '#92400e')
-                : '#991b1b',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '4px'
-            }}
-          >
-            {aiRecommendResult.ok && aiRecommendResult.recommendation ? (
-              <>
-                <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                  <Sparkles size={13} />
-                  <span>
-                    {aiRecommendResult.source === 'ai'
-                      ? `AI (${aiRecommendResult.usedModel}) จัดสรรโมเดลเรียบร้อย — ยังไม่บันทึกจนกว่าจะกดปุ่ม "บันทึกการตั้งค่า AI ทั้งระบบ"`
-                      : 'จัดสรรด้วยกฎอัจฉริยะเบื้องต้นเรียบร้อย — ยังไม่บันทึกจนกว่าจะกดปุ่ม "บันทึกการตั้งค่า AI ทั้งระบบ"'}
-                  </span>
-                </div>
-                {aiRecommendResult.fallbackReason && (
-                  <div style={{ fontSize: '11.5px', opacity: 0.9 }}>หมายเหตุ: {aiRecommendResult.fallbackReason}</div>
-                )}
-                <div style={{ fontSize: '11.5px', lineHeight: 1.5 }}>{aiRecommendResult.recommendation.summary}</div>
-                {aiRecommendResult.recommendation.embeddingModel && (
-                  <div style={{ fontSize: '11px', color: '#0369a1', fontWeight: 700 }}>
-                    • คัดแยกโมเดล Embedding ไปใส่ช่อง Embedding Model ของ SocialEye (ข้อ 5): <code>{aiRecommendResult.recommendation.embeddingModel}</code>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div style={{ fontWeight: 700 }}>
-                {aiRecommendResult.error || 'ไม่สามารถให้ AI แนะนำการจัดสรรโมเดลได้'}
-              </div>
-            )}
-          </div>
-        )}
 
         {/* 2-Column Layout: Left = Provider Model List / Right = 3-Tier Cards */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: '14px', alignItems: 'stretch' }}>
@@ -1174,6 +1238,7 @@ export const AdminAiProviderPanel: React.FC = () => {
                   const isFast = fastModel.trim() === mId;
                   const isStd = standardModel.trim() === mId;
                   const isReas = reasoningModel.trim() === mId;
+                  const isJudge = advisorModel.trim() === mId;
                   const isEmbed = isLikelyEmbeddingModel(mId);
 
                   return (
@@ -1182,7 +1247,7 @@ export const AdminAiProviderPanel: React.FC = () => {
                       onClick={() => setSelectedListModel(mId)}
                       onDoubleClick={() => {
                         setSelectedListModel(mId);
-                        handleAssignModelToTier(mId, selectedTargetTier);
+                        handleAssignModelToSlot(mId, selectedTargetSlot);
                       }}
                       style={{
                         display: 'flex',
@@ -1196,12 +1261,13 @@ export const AdminAiProviderPanel: React.FC = () => {
                         cursor: 'pointer',
                         transition: 'all 0.12s ease'
                       }}
-                      title="คลิกเพื่อเลือก • ดับเบิลคลิกเพื่อใส่ลง Tier เป้าหมายทันที"
+                      title="คลิกเพื่อเลือก • ดับเบิลคลิกเพื่อใส่ลงช่องเป้าหมายที่เลือกทันที"
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flexWrap: 'wrap' }}>
                         <code style={{ fontSize: '11.5px', fontWeight: isSelected ? 700 : 500, color: isSelected ? '#1d4ed8' : '#0f172a', wordBreak: 'break-all' }}>
                           {mId}
                         </code>
+                        {isJudge && <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#6b21a8', background: '#faf5ff', border: '1px solid #d8b4fe', padding: '0 5px', borderRadius: '999px' }}>AI คิด</span>}
                         {isFast && <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#047857', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '0 5px', borderRadius: '999px' }}>Fast</span>}
                         {isStd && <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#1d4ed8', background: '#eff6ff', border: '1px solid #bfdbfe', padding: '0 5px', borderRadius: '999px' }}>Standard</span>}
                         {isReas && <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#6d28d9', background: '#f5f3ff', border: '1px solid #ddd6fe', padding: '0 5px', borderRadius: '999px' }}>Reasoning</span>}
@@ -1232,11 +1298,11 @@ export const AdminAiProviderPanel: React.FC = () => {
               )}
             </div>
 
-            {/* Assign Selected Model to Target Tier Button */}
+            {/* Assign Selected Model to Target Slot Button */}
             <button
               type="button"
               disabled={!selectedListModel}
-              onClick={() => handleAssignModelToTier(selectedListModel, selectedTargetTier)}
+              onClick={() => handleAssignModelToSlot(selectedListModel, selectedTargetSlot)}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -1260,17 +1326,102 @@ export const AdminAiProviderPanel: React.FC = () => {
               </span>
               <ArrowRight size={14} />
               <span>
-                {selectedTargetTier === 'fast'
-                  ? 'ใส่ใน Tier 1 (Fast)'
-                  : selectedTargetTier === 'reasoning'
-                    ? 'ใส่ใน Tier 3 (Reasoning)'
-                    : 'ใส่ใน Tier 2 (Standard)'}
+                {selectedTargetSlot === 'judge'
+                  ? 'ใส่ใน โมเดลให้ AI คิดให้'
+                  : selectedTargetSlot === 'fast'
+                    ? 'ใส่ใน Tier 1 (Fast)'
+                    : selectedTargetSlot === 'reasoning'
+                      ? 'ใส่ใน Tier 3 (Reasoning)'
+                      : 'ใส่ใน Tier 2 (Standard)'}
               </span>
             </button>
           </div>
 
-          {/* RIGHT: 3-Tier Selectable Target Cards */}
+          {/* RIGHT: Advisor Model Card (Top) + 3-Tier Selectable Target Cards */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', justifyContent: 'space-between' }}>
+            {/* AI Advisor / Judge Model Card above all 3 Tiers */}
+            <div
+              onClick={() => setSelectedTargetSlot('judge')}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
+                padding: '12px 14px',
+                borderRadius: '11px',
+                backgroundColor: selectedTargetSlot === 'judge' ? '#faf5ff' : '#f5f3ff',
+                border: selectedTargetSlot === 'judge' ? '2px solid #7c3aed' : '1.5px solid #c4b5fd',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                <label style={{ fontSize: '12px', fontWeight: 800, color: '#6d28d9', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <Sparkles size={13} />
+                  <span>โมเดลสำหรับให้ AI คิดให้ (เลือกใส่จาก List ด้านซ้ายได้)</span>
+                </label>
+                {selectedTargetSlot === 'judge' ? (
+                  <span style={{ fontSize: '10px', fontWeight: 800, color: '#ffffff', backgroundColor: '#7c3aed', padding: '1px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                    เป้าหมายที่เลือก
+                  </span>
+                ) : (
+                  <span style={{ fontSize: '10px', fontWeight: 600, color: '#6d28d9', whiteSpace: 'nowrap' }}>
+                    คลิกเพื่อเลือกเป็นเป้าหมาย
+                  </span>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  value={advisorModel}
+                  onFocus={() => setSelectedTargetSlot('judge')}
+                  onChange={(e) => setAdvisorModel(e.target.value)}
+                  placeholder="ระบุชื่อโมเดลที่จะให้ AI คิดจัดสรร..."
+                  style={{
+                    flex: 1,
+                    minWidth: '180px',
+                    boxSizing: 'border-box',
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    border: selectedTargetSlot === 'judge' ? '1.5px solid #7c3aed' : '1px solid #c4b5fd',
+                    backgroundColor: '#ffffff',
+                    fontFamily: 'monospace',
+                    fontSize: '12.5px'
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={recommendingRouting}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleRecommendWithAi();
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '8px 14px',
+                    borderRadius: '9px',
+                    border: '1px solid #a78bfa',
+                    background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
+                    color: '#ffffff',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    cursor: recommendingRouting ? 'wait' : 'pointer',
+                    boxShadow: '0 2px 6px rgba(124, 58, 237, 0.25)',
+                    whiteSpace: 'nowrap',
+                    fontFamily: "'Kanit', sans-serif"
+                  }}
+                  title="ให้โมเดลที่ระบุวิเคราะห์รายชื่อโมเดลใน List ด้านซ้าย แล้วจัดสรรใส่ 3-Tier และทั้ง 6 กลุ่มงานใน Advance (รวม Custom) ให้อัตโนมัติ"
+                >
+                  {recommendingRouting ? (
+                    <Loader2 size={14} style={{ animation: 'mdcSpin 0.85s linear infinite' }} />
+                  ) : (
+                    <Sparkles size={14} />
+                  )}
+                  <span>{recommendingRouting ? 'กำลังคิดให้...' : 'ให้ AI คิดให้'}</span>
+                </button>
+              </div>
+            </div>
+
             {([
               {
                 tier: 'fast' as ModelTier,
@@ -1300,11 +1451,11 @@ export const AdminAiProviderPanel: React.FC = () => {
                 activeBorder: '#7c3aed'
               }
             ]).map((tc) => {
-              const isTarget = selectedTargetTier === tc.tier;
+              const isTarget = selectedTargetSlot === tc.tier;
               return (
                 <div
                   key={tc.tier}
-                  onClick={() => setSelectedTargetTier(tc.tier)}
+                  onClick={() => setSelectedTargetSlot(tc.tier)}
                   style={{
                     flex: 1,
                     display: 'flex',
@@ -1345,7 +1496,7 @@ export const AdminAiProviderPanel: React.FC = () => {
                   </div>
                   <input
                     value={tc.value}
-                    onFocus={() => setSelectedTargetTier(tc.tier)}
+                    onFocus={() => setSelectedTargetSlot(tc.tier)}
                     onChange={(e) => tc.onChange(e.target.value)}
                     style={{
                       width: '100%',
@@ -1364,7 +1515,7 @@ export const AdminAiProviderPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Bottom Advance Toggle Bar (Inside the same Section 2 frame) */}
+        {/* Bottom Advance Toggle Bar (Right-Aligned, Inside the same Section 2 frame) */}
         <div
           style={{
             marginTop: '14px',
@@ -1372,11 +1523,52 @@ export const AdminAiProviderPanel: React.FC = () => {
             borderTop: '1px solid #e2e8f0',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
+            justifyContent: 'flex-end',
             flexWrap: 'wrap',
-            gap: '10px'
+            gap: '8px'
           }}
         >
+          {isAdvanceOpen && (
+            <button
+              type="button"
+              onClick={() => {
+                setTaskRouting({
+                  unstructured_ingest: { ...DEFAULT_AI_TASK_ROUTING.unstructured_ingest },
+                  synergy_dashboard: { ...DEFAULT_AI_TASK_ROUTING.synergy_dashboard },
+                  project_grant: { ...DEFAULT_AI_TASK_ROUTING.project_grant },
+                  report_copilot: { ...DEFAULT_AI_TASK_ROUTING.report_copilot },
+                  socialeye_nlp: { ...DEFAULT_AI_TASK_ROUTING.socialeye_nlp },
+                  agentic_ai: { ...DEFAULT_AI_TASK_ROUTING.agentic_ai }
+                });
+                setCustomModeTasks({
+                  unstructured_ingest: false,
+                  synergy_dashboard: false,
+                  project_grant: false,
+                  report_copilot: false,
+                  socialeye_nlp: false,
+                  agentic_ai: false
+                });
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#f8fafc',
+                color: '#475569',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                fontFamily: "'Kanit', sans-serif"
+              }}
+            >
+              <RotateCcw size={13} />
+              <span>คืนค่าตาม 3-Tier</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setIsAdvanceOpen((prev) => !prev)}
@@ -1422,47 +1614,6 @@ export const AdminAiProviderPanel: React.FC = () => {
             })()}
             {isAdvanceOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
-
-          {isAdvanceOpen && (
-            <button
-              type="button"
-              onClick={() => {
-                setTaskRouting({
-                  unstructured_ingest: { ...DEFAULT_AI_TASK_ROUTING.unstructured_ingest },
-                  synergy_dashboard: { ...DEFAULT_AI_TASK_ROUTING.synergy_dashboard },
-                  project_grant: { ...DEFAULT_AI_TASK_ROUTING.project_grant },
-                  report_copilot: { ...DEFAULT_AI_TASK_ROUTING.report_copilot },
-                  socialeye_nlp: { ...DEFAULT_AI_TASK_ROUTING.socialeye_nlp },
-                  agentic_ai: { ...DEFAULT_AI_TASK_ROUTING.agentic_ai }
-                });
-                setCustomModeTasks({
-                  unstructured_ingest: false,
-                  synergy_dashboard: false,
-                  project_grant: false,
-                  report_copilot: false,
-                  socialeye_nlp: false,
-                  agentic_ai: false
-                });
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '6px 12px',
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#f8fafc',
-                color: '#475569',
-                fontSize: '12px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                fontFamily: "'Kanit', sans-serif"
-              }}
-            >
-              <RotateCcw size={13} />
-              <span>คืนค่าตาม 3-Tier</span>
-            </button>
-          )}
         </div>
 
         {/* Expanded Advance 6-Workload AI Routing Details (Same Frame) */}
@@ -1720,14 +1871,15 @@ export const AdminAiProviderPanel: React.FC = () => {
         )}
       </div>
 
-      {/* Section 3 (Full Width): No-Training + Cache + Unified Diagnostics & Save */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-        <div>
-          <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '7px' }}>
+      {/* Section 3 & Section 4 (Separate Frames, Side-by-Side on Desktop) */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '14px', alignItems: 'stretch' }}>
+        {/* Section 3: Privacy (No-Training) */}
+        <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px' }}>
             <Lock size={16} color="#059669" />
-            <span>3. ความเป็นส่วนตัว (No-Training) และ Response Caching</span>
+            <span>3. ความเป็นส่วนตัว (No-Training)</span>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '9px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', cursor: 'pointer' }}>
               <input type="checkbox" checked={enforceNoTraining} onChange={(e) => setEnforceNoTraining(e.target.checked)} />
               <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>บังคับห้ามนำข้อมูลไปฝึกสอนโมเดล (data_collection: "deny")</span>
@@ -1736,171 +1888,70 @@ export const AdminAiProviderPanel: React.FC = () => {
               <input type="checkbox" checked={zdrEnabled} onChange={(e) => setZdrEnabled(e.target.checked)} />
               <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>เปิด Zero Data Retention (ZDR) เมื่อผู้ให้บริการรองรับ</span>
             </label>
+          </div>
+        </div>
+
+        {/* Section 4: Response Caching */}
+        <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px' }}>
+            <Zap size={16} color="#2563eb" />
+            <span>4. Response Caching</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '9px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', cursor: 'pointer' }}>
               <input type="checkbox" checked={cacheEnabled} onChange={(e) => setCacheEnabled(e.target.checked)} />
               <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>เปิด AI Response Caching ลดการใช้ Token ซ้ำ</span>
             </label>
+            {cacheEnabled && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 12px', borderRadius: '9px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '12.5px', flexWrap: 'wrap' }}>
+                <span style={{ color: '#475569', fontWeight: 600 }}>อายุแคช (TTL):</span>
+                <input
+                  type="number"
+                  min={60}
+                  max={604800}
+                  value={cacheTtlSeconds}
+                  onChange={(e) => setCacheTtlSeconds(Number(e.target.value) || 3600)}
+                  style={{ width: '96px', padding: '5px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', textAlign: 'right', fontWeight: 700 }}
+                />
+                <span style={{ color: '#64748b' }}>วินาที ({Math.round(cacheTtlSeconds / 60)} นาที)</span>
+              </div>
+            )}
           </div>
-          {cacheEnabled && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px', fontSize: '12.5px' }}>
-              <span style={{ color: '#475569' }}>อายุแคช (TTL):</span>
-              <input
-                type="number"
-                min={60}
-                max={604800}
-                value={cacheTtlSeconds}
-                onChange={(e) => setCacheTtlSeconds(Number(e.target.value) || 3600)}
-                style={{ width: '96px', padding: '5px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', textAlign: 'right', fontWeight: 700 }}
-              />
-              <span style={{ color: '#64748b' }}>วินาที ({Math.round(cacheTtlSeconds / 60)} นาที)</span>
-            </div>
-          )}
         </div>
+      </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
+      {/* Unified Save Bar (Outside Frames, Bottom-Right) */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', padding: '2px 2px 0' }}>
+        <div>
           {feedback && (
             <div style={{ fontSize: '12.5px', fontWeight: 600, color: feedback.ok ? '#047857' : '#dc2626', display: 'inline-flex', alignItems: 'center', gap: '6px', background: feedback.ok ? '#f0fdf4' : '#fef2f2', border: `1px solid ${feedback.ok ? '#86efac' : '#fecaca'}`, padding: '8px 12px', borderRadius: '8px' }}>
               {feedback.ok ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
               <span>{feedback.msg}</span>
             </div>
           )}
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            <button
-              type="button"
-              disabled={testing}
-              onClick={() => void handleTestConnection()}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '9px 14px',
-                borderRadius: '10px',
-                border: '1px solid #a7f3d0',
-                backgroundColor: '#ecfdf5',
-                color: '#047857',
-                fontSize: '12.5px',
-                fontWeight: 700,
-                cursor: testing ? 'wait' : 'pointer'
-              }}
-            >
-              <CheckCircle2 size={14} />
-              <span>{testing ? 'กำลังทดสอบ...' : 'ทดสอบ Provider (Gateway)'}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={testingKeyPool}
-              onClick={() => void handleTestKeyPool()}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '9px 14px',
-                borderRadius: '10px',
-                border: '1px solid #93c5fd',
-                backgroundColor: '#eff6ff',
-                color: '#1d4ed8',
-                fontSize: '12.5px',
-                fontWeight: 700,
-                cursor: testingKeyPool ? 'wait' : 'pointer'
-              }}
-            >
-              <RefreshCw size={14} className={testingKeyPool ? 'spin-animation' : ''} />
-              <span>{testingKeyPool ? 'กำลังทดสอบ Key Pool...' : '⚡ ทดสอบ Key Pool รายคีย์'}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleSave()}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '9px 18px',
-                borderRadius: '10px',
-                border: 'none',
-                backgroundColor: '#2563eb',
-                color: '#ffffff',
-                fontSize: '13px',
-                fontWeight: 700,
-                cursor: saving ? 'wait' : 'pointer'
-              }}
-            >
-              <Save size={15} />
-              <span>{saving ? 'กำลังบันทึก...' : 'บันทึกการตั้งค่า AI ทั้งระบบ'}</span>
-            </button>
-          </div>
         </div>
-      </div>
-
-      {/* Per-Key Latency Breakdown Box (All 6 Providers via Backend) */}
-      {keyPoolTestResult && (
-        <div
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void handleSave()}
           style={{
-            padding: '14px 18px',
-            borderRadius: '12px',
-            backgroundColor: keyPoolTestResult.ok ? '#f0fdf4' : '#fef2f2',
-            border: `1.5px solid ${keyPoolTestResult.ok ? '#86efac' : '#fecaca'}`,
-            color: keyPoolTestResult.ok ? '#15803d' : '#b91c1c'
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '9px 18px',
+            borderRadius: '10px',
+            border: 'none',
+            backgroundColor: '#2563eb',
+            color: '#ffffff',
+            fontSize: '13px',
+            fontWeight: 700,
+            cursor: saving ? 'wait' : 'pointer'
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '13.5px', flexWrap: 'wrap' }}>
-            {keyPoolTestResult.ok ? <CheckCircle2 size={17} /> : <AlertTriangle size={17} />}
-            <span>{keyPoolTestResult.message}</span>
-            {keyPoolTestResult.endpointUrl && (
-              <span style={{ fontSize: '11px', fontFamily: 'monospace', fontWeight: 500, color: '#64748b' }}>
-                ({keyPoolTestResult.endpointUrl})
-              </span>
-            )}
-          </div>
-          {keyPoolTestResult.poolResults && keyPoolTestResult.poolResults.length > 0 && (
-            <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: `1px dashed ${keyPoolTestResult.ok ? '#bbf7d0' : '#fecaca'}`, display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div style={{ fontSize: '12px', fontWeight: 700, color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Layers size={13} color="#2563eb" />
-                <span>ผลการทดสอบคีย์ใน Key Pool ({keyPoolTestResult.poolResults.length} คีย์):</span>
-              </div>
-              {keyPoolTestResult.poolResults.map((r: AiKeyPoolTestItem) => (
-                <div
-                  key={r.slot}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '10px',
-                    flexWrap: 'wrap',
-                    padding: '6px 12px',
-                    borderRadius: '7px',
-                    background: r.success ? '#ffffff' : '#fff1f2',
-                    border: `1px solid ${r.success ? '#dcfce7' : '#fecdd3'}`,
-                    fontSize: '12px',
-                    fontFamily: 'monospace'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <strong style={{ color: '#2563eb' }}>#{r.slot}</strong>
-                    <span style={{ color: '#0f172a', fontWeight: 600 }}>{r.maskedKey}</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    {r.latencyMs !== undefined && (
-                      <span style={{ color: '#64748b', fontSize: '11.5px', fontFamily: 'sans-serif' }}>{r.latencyMs} ms</span>
-                    )}
-                    {r.success ? (
-                      <span style={{ color: '#16a34a', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px', fontFamily: 'sans-serif' }}>
-                        <CheckCircle2 size={13} /> พร้อมใช้งาน
-                      </span>
-                    ) : (
-                      <span style={{ color: '#dc2626', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px', fontFamily: 'sans-serif' }}>
-                        <AlertTriangle size={13} /> {r.message}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+          <Save size={15} />
+          <span>{saving ? 'กำลังบันทึก...' : 'บันทึกการตั้งค่า AI ทั้งระบบ'}</span>
+        </button>
+      </div>
     </div>
   );
 };

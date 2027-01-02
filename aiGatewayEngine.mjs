@@ -2067,7 +2067,7 @@ export function createAiGatewayEngine({
     return { fastModel, standardModel, reasoningModel, embeddingModel, taskRouting, summary };
   }
 
-  async function recommendRoutingWithAi({ provider = '', baseUrl = '', apiKeysPool = '', models = [], actorId = 'admin', actorRole = 'admin' } = {}) {
+  async function recommendRoutingWithAi({ provider = '', baseUrl = '', apiKeysPool = '', models = [], judgeModel = '', actorId = 'admin', actorRole = 'admin' } = {}) {
     const cfg = await getProviderConfig(true);
     const providerId = PROVIDER_PRESETS[provider] ? provider : cfg.activeProvider;
     const preset = PROVIDER_PRESETS[providerId];
@@ -2101,7 +2101,8 @@ export function createAiGatewayEngine({
     }
 
     const endpointUrl = resolveChatEndpoint(providerId, resolvedBase);
-    const judgeModel = heuristic.standardModel || heuristic.fastModel || chatModels[0];
+    const resolvedJudgeModel =
+      String(judgeModel || '').trim() || heuristic.reasoningModel || heuristic.standardModel || chatModels[0];
     const systemPrompt =
       'คุณเป็นสถาปนิก AI ของระบบศูนย์คุณธรรม (MDC) หน้าที่ของคุณคือเลือกจัดสรรโมเดลให้ 3-Tier และ 6 กลุ่มงานให้คุ้มค่าและเหมาะสมที่สุด ตอบกลับเป็น JSON เท่านั้น (ห้ามใส่คำอธิบายนอก JSON) และต้องเลือกชื่อโมเดลจากรายการ CHAT_MODELS ที่ให้เท่านั้น ห้ามแต่งชื่อโมเดลใหม่เด็ดขาด';
     const userPrompt = [
@@ -2135,29 +2136,49 @@ export function createAiGatewayEngine({
       '}'
     ].join('\n');
 
-    const callRes = await callProviderHttp({
+    let callRes = await callProviderHttp({
       providerId,
       endpointUrl,
       apiKey,
-      model: judgeModel,
+      model: resolvedJudgeModel,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt }
       ],
       temperature: 0.1,
-      maxTokens: 1200,
+      maxTokens: 2500,
       timeoutMs: 35000,
+      responseFormat: providerId !== 'anthropic' ? { type: 'json_object' } : undefined,
       feature: 'AI Model Routing Recommender',
       enforceNoTraining: cfg.enforceNoTraining,
       zdrEnabled: cfg.zdrEnabled
     });
+
+    if (!callRes.ok && providerId !== 'anthropic' && (callRes.status === 400 || callRes.status === 422)) {
+      callRes = await callProviderHttp({
+        providerId,
+        endpointUrl,
+        apiKey,
+        model: resolvedJudgeModel,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ],
+        temperature: 0.1,
+        maxTokens: 2500,
+        timeoutMs: 35000,
+        feature: 'AI Model Routing Recommender',
+        enforceNoTraining: cfg.enforceNoTraining,
+        zdrEnabled: cfg.zdrEnabled
+      });
+    }
 
     if (!callRes.ok) {
       return {
         ok: true,
         source: 'heuristic',
         provider: providerId,
-        fallbackReason: `เรียก AI (${judgeModel}) ไม่สำเร็จ (${String(callRes.error || callRes.status).slice(0, 140)}) — จึงจัดสรรด้วยกฎอัจฉริยะเบื้องต้นแทน`,
+        fallbackReason: `เรียก AI (${resolvedJudgeModel}) ไม่สำเร็จ (${String(callRes.error || callRes.status).slice(0, 140)}) — จึงจัดสรรด้วยกฎอัจฉริยะเบื้องต้นแทน`,
         recommendation: heuristic
       };
     }
@@ -2226,10 +2247,10 @@ export function createAiGatewayEngine({
       category: 'ai',
       level: 'INFO',
       action: 'AI_ROUTING_RECOMMENDED',
-      message: `AI (${judgeModel}) แนะนำการจัดสรรโมเดลสำหรับ ${preset.label} (Fast: ${fastModel}, Std: ${standardModel}, Reasoning: ${reasoningModel})`,
+      message: `AI (${resolvedJudgeModel}) แนะนำการจัดสรรโมเดลสำหรับ ${preset.label} (Fast: ${fastModel}, Std: ${standardModel}, Reasoning: ${reasoningModel})`,
       actor_id: actorId,
       actor_role: actorRole,
-      ai_model: judgeModel,
+      ai_model: resolvedJudgeModel,
       ai_status: 'success',
       metadata: { provider: providerId, chatCount: chatModels.length, embeddingModel }
     });
@@ -2237,7 +2258,7 @@ export function createAiGatewayEngine({
     return {
       ok: true,
       source: 'ai',
-      usedModel: judgeModel,
+      usedModel: resolvedJudgeModel,
       provider: providerId,
       recommendation
     };
@@ -2356,6 +2377,7 @@ export function createAiGatewayEngine({
           baseUrl: body?.baseUrl || '',
           apiKeysPool: body?.apiKeysPool || '',
           models: Array.isArray(body?.models) ? body.models : [],
+          judgeModel: typeof body?.judgeModel === 'string' ? body.judgeModel.trim() : '',
           actorId: body?.actorId || actorId,
           actorRole
         });
