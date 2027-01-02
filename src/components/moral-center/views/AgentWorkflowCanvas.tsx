@@ -126,6 +126,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
   panRef.current = pan;
 
   const dragMovedRef = useRef(false);
+  const panMovedRef = useRef(false);
   const [dragging, setDragging] = useState<{
     nodeId: string;
     startClientX: number;
@@ -254,6 +255,9 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
       if (panning) {
         const dx = e.clientX - panning.startClientX;
         const dy = e.clientY - panning.startClientY;
+        if (!panMovedRef.current && Math.hypot(dx, dy) >= 5) {
+          panMovedRef.current = true;
+        }
         setPan({
           x: Math.round(panning.origPanX + dx),
           y: Math.round(panning.origPanY + dy)
@@ -371,7 +375,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
             <span>
               {connectingFrom
                 ? `กำลังเชื่อมเส้นจาก "${connectingSourceNode?.name || connectingFrom}" — คลิก Node ปลายทาง (กด Esc ยกเลิก)`
-                : 'คลิกซ้าย Node แก้ไข Property • ลากซ้ายย้าย Node • คลิกขวาค้างลากเลื่อนฉาก • ล้อเมาส์ซูม • กด Delete ลบที่เลือก'}
+                : 'คลิกซ้าย Node แก้ไข Property • ลากซ้ายย้าย Node • ลากซ้าย(พื้นว่าง)/ขวาเลื่อนฉาก • ล้อเมาส์ซูม • กด Delete ลบที่เลือก'}
             </span>
           </span>
           {connectingFrom && (
@@ -507,6 +511,21 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
         onMouseDown={(e) => {
           if (e.button === 2 || e.button === 1) {
             e.preventDefault();
+            panMovedRef.current = false;
+            setPanning({
+              startClientX: e.clientX,
+              startClientY: e.clientY,
+              origPanX: panRef.current.x,
+              origPanY: panRef.current.y
+            });
+            return;
+          }
+          if (e.button === 0 && !connectingFrom) {
+            const target = e.target as HTMLElement | null;
+            if (target && target.closest('[data-wf-node="true"], [data-wf-edge="true"], button, [data-port="true"]')) {
+              return;
+            }
+            panMovedRef.current = false;
             setPanning({
               startClientX: e.clientX,
               startClientY: e.clientY,
@@ -517,6 +536,10 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
         }}
         onClick={(e) => {
           if (e.button !== 0) return;
+          if (panMovedRef.current) {
+            panMovedRef.current = false;
+            return;
+          }
           if (connectingFrom) {
             setConnectingFrom(null);
             setPointerWorld(null);
@@ -536,7 +559,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
           backgroundImage: 'radial-gradient(#cbd5e1 1.1px, transparent 1.1px)',
           backgroundSize: `${Math.max(10, 22 * zoom)}px ${Math.max(10, 22 * zoom)}px`,
           backgroundPosition: `${pan.x}px ${pan.y}px`,
-          cursor: panning ? 'grabbing' : connectingFrom ? 'crosshair' : 'default',
+          cursor: panning ? 'grabbing' : connectingFrom ? 'crosshair' : 'grab',
           userSelect: dragging || panning || connectingFrom ? 'none' : 'auto'
         }}
       >
@@ -595,7 +618,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
                 (edge.condition === 'pass' ? '✓ ผ่าน' : edge.condition === 'retry' ? '↻ แก้ไขใหม่' : '');
 
               return (
-                <g key={edge.id} style={{ pointerEvents: 'stroke', cursor: 'pointer' }}>
+                <g key={edge.id} data-wf-edge="true" style={{ pointerEvents: 'stroke', cursor: 'pointer' }}>
                   <path
                     d={path}
                     fill="none"
@@ -680,6 +703,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
             return (
               <div
                 key={node.id}
+                data-wf-node="true"
                 onMouseDown={(e) => {
                   // Allow right/middle click to bubble up to viewport panning
                   if (e.button !== 0) return;

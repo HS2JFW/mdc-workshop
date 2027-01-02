@@ -23,7 +23,7 @@ import {
   Trash2,
   ArrowRight,
   Loader2,
-  Workflow
+  Bot
 } from 'lucide-react';
 import {
   fetchAiProviderConfig,
@@ -2146,42 +2146,6 @@ export const AdminAiProviderPanel: React.FC<AdminAiProviderPanelProps> = ({ onOp
                         >
                           {item.location}
                         </span>
-                        {onOpenAgenticWorkflow && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onOpenAgenticWorkflow(item.key);
-                            }}
-                            title="Agentic AI"
-                            aria-label="Agentic AI"
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              width: '26px',
-                              height: '26px',
-                              borderRadius: '7px',
-                              border: '1px solid #c4b5fd',
-                              backgroundColor: '#f5f3ff',
-                              color: '#6d28d9',
-                              cursor: 'pointer',
-                              padding: 0,
-                              flexShrink: 0,
-                              transition: 'all 0.14s ease'
-                            }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.backgroundColor = '#7c3aed';
-                              e.currentTarget.style.color = '#ffffff';
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.backgroundColor = '#f5f3ff';
-                              e.currentTarget.style.color = '#6d28d9';
-                            }}
-                          >
-                            <Workflow size={14} />
-                          </button>
-                        )}
                         {isSelectedTask && (
                           <span style={{ fontSize: '10px', fontWeight: 800, color: '#ffffff', backgroundColor: '#7c3aed', padding: '1px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
                             เป้าหมายที่เลือก
@@ -2276,19 +2240,42 @@ export const AdminAiProviderPanel: React.FC<AdminAiProviderPanelProps> = ({ onOp
                             Custom
                           </button>
                         </div>
-                        <span
-                          style={{
-                            fontSize: '10.5px',
-                            fontWeight: 700,
-                            color: isCustomOverride ? '#6d28d9' : isCustomMode ? '#b45309' : '#047857',
-                            backgroundColor: isCustomOverride ? '#ede9fe' : isCustomMode ? '#fffbeb' : '#ecfdf5',
-                            border: `1px solid ${isCustomOverride ? '#c4b5fd' : isCustomMode ? '#fde68a' : '#a7f3d0'}`,
-                            padding: '2px 7px',
-                            borderRadius: '999px'
-                          }}
-                        >
-                          {isCustomOverride ? 'Custom Override' : isCustomMode ? 'กรอกชื่อโมเดล' : 'ตาม 3-Tier'}
-                        </span>
+                        {onOpenAgenticWorkflow ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenAgenticWorkflow(item.key);
+                            }}
+                            title="Agentic AI"
+                            aria-label="Agentic AI"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              width: '28px',
+                              height: '28px',
+                              borderRadius: '8px',
+                              border: '1px solid #c4b5fd',
+                              backgroundColor: '#f5f3ff',
+                              color: '#6d28d9',
+                              cursor: 'pointer',
+                              padding: 0,
+                              flexShrink: 0,
+                              transition: 'all 0.14s ease'
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.backgroundColor = '#7c3aed';
+                              e.currentTarget.style.color = '#ffffff';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.backgroundColor = '#f5f3ff';
+                              e.currentTarget.style.color = '#6d28d9';
+                            }}
+                          >
+                            <Bot size={15} />
+                          </button>
+                        ) : null}
                       </div>
 
                       {isCustomMode && (

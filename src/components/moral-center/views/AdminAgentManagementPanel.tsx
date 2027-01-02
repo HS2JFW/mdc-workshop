@@ -13,7 +13,6 @@ import {
   Database,
   AlertTriangle,
   RotateCcw,
-  Workflow,
   LayoutGrid,
   Cpu,
   UserCheck,
@@ -464,160 +463,51 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
   }, [draftGraph.edges, selectedNodeId]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', fontFamily: "'Kanit', sans-serif" }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', fontFamily: "'Kanit', sans-serif", width: '100%' }}>
       <style>{`
-        .mdc-wf-shell { display: grid; grid-template-columns: 275px minmax(0, 1fr); gap: 14px; align-items: start; }
         .mdc-wf-modal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
-        @media (max-width: 900px) { .mdc-wf-shell { grid-template-columns: minmax(0, 1fr); } }
         @media (max-width: 720px) { .mdc-wf-modal-grid { grid-template-columns: minmax(0, 1fr); } }
       `}</style>
 
-      <div className="mdc-wf-shell">
-        {/* LEFT SIDEBAR: 6 AI Workload Groups (Advance — 6 กลุ่มงานที่ใช้ AI จริง) */}
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '14px',
-            padding: '14px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '13.5px', fontWeight: 800, color: '#0f172a' }}>
-            <Workflow size={17} color="#7c3aed" />
-            <span>กลุ่มงานที่ใช้ AI (6 กลุ่มงาน)</span>
-          </div>
-          <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '-6px' }}>
-            เลือกกลุ่มงานเพื่อแก้ไขกราฟทีม Agentic AI (Orchestrator → Agents → Verifier)
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-            {AI_TASK_META_LIST.map((item) => {
-              const wf = workflows.find((w) => w.taskKey === item.key);
-              const isSelected = selectedTaskKey === item.key;
-              const isLive = isSelected ? draftIsActive : Boolean(wf?.isActive);
-              const nodeCount = isSelected ? draftGraph.nodes.length : (wf?.graph?.nodes?.length || 0);
-
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => handleSelectTaskGroup(item.key)}
-                  style={{
-                    textAlign: 'left',
-                    padding: '10px 11px',
-                    borderRadius: '10px',
-                    border: isSelected ? '2px solid #7c3aed' : '1px solid #e2e8f0',
-                    backgroundColor: isSelected ? '#f5f3ff' : '#f8fafc',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '4px',
-                    transition: 'all 0.14s ease',
-                    fontFamily: "'Kanit', sans-serif"
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '6px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                      <span
-                        style={{
-                          width: '20px',
-                          height: '20px',
-                          borderRadius: '6px',
-                          backgroundColor: isSelected ? '#7c3aed' : '#e2e8f0',
-                          color: isSelected ? '#ffffff' : '#334155',
-                          fontSize: '11px',
-                          fontWeight: 800,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0
-                        }}
-                      >
-                        {item.num}
-                      </span>
-                      <span style={{ fontSize: '12.5px', fontWeight: 700, color: isSelected ? '#4c1d95' : '#0f172a', lineHeight: 1.25 }}>
-                        {item.title}
-                      </span>
-                    </div>
-                  </div>
-                  <div style={{ fontSize: '10.5px', color: '#64748b', paddingLeft: '26px' }}>
-                    {item.location}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', paddingLeft: '26px', marginTop: '2px' }}>
-                    <span
-                      style={{
-                        fontSize: '10px',
-                        fontWeight: 700,
-                        padding: '1px 6px',
-                        borderRadius: '999px',
-                        backgroundColor: isLive ? '#ecfdf5' : '#f1f5f9',
-                        color: isLive ? '#047857' : '#64748b',
-                        border: `1px solid ${isLive ? '#a7f3d0' : '#cbd5e1'}`
-                      }}
-                    >
-                      {isLive ? '● เปิดใช้จริง' : '○ โหมดร่าง'}
-                    </span>
-                    <span style={{ fontSize: '10px', color: '#475569', backgroundColor: '#ffffff', border: '1px solid #e2e8f0', padding: '1px 6px', borderRadius: '999px' }}>
-                      {nodeCount} nodes
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Preserved Autonomous Scheduled Run Trigger */}
-          <div style={{ marginTop: '6px', paddingTop: '10px', borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <button
-              type="button"
-              disabled={runningAutonomous}
-              onClick={() => void handleRunAutonomousCycle()}
-              style={{
-                width: '100%',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                padding: '8px 10px',
-                borderRadius: '9px',
-                border: '1px solid #c4b5fd',
-                backgroundColor: '#f5f3ff',
-                color: '#6d28d9',
-                fontSize: '12px',
-                fontWeight: 700,
-                cursor: runningAutonomous ? 'wait' : 'pointer',
-                fontFamily: "'Kanit', sans-serif"
-              }}
-            >
-              <Clock size={13} />
-              <span>{runningAutonomous ? 'กำลังรันรอบอัตโนมัติ...' : 'รันรอบ Autonomous ตามตารางทันที'}</span>
-            </button>
-            {autonomousFeedback && (
-              <div style={{ padding: '7px 9px', borderRadius: '8px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', fontSize: '11px', fontWeight: 600 }}>
-                {autonomousFeedback}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* RIGHT MAIN AREA: Toolbar + Canvas + Inspector + Playground */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}>
+      {/* FULL-WIDTH WORKFLOW AREA: Header Dropdown + Toolbar + Full-Width Canvas + Playground */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, width: '100%' }}>
           {/* Workflow Header & Toolbar */}
           <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '11px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '10px' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', flex: '1 1 360px', minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '15.5px', fontWeight: 800, color: '#0f172a' }}>
-                    {activeTaskMeta.num}. {activeTaskMeta.title}
-                  </span>
-                  <span style={{ fontSize: '11px', fontWeight: 600, color: '#475569', backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', padding: '1px 8px', borderRadius: '999px' }}>
+                  <select
+                    value={selectedTaskKey}
+                    onChange={(e) => handleSelectTaskGroup(e.target.value as AiTaskKey)}
+                    aria-label="เลือกกลุ่มงาน AI Workflow"
+                    style={{
+                      padding: '6px 11px',
+                      borderRadius: '9px',
+                      border: '1.5px solid #c4b5fd',
+                      backgroundColor: '#f5f3ff',
+                      color: '#4c1d95',
+                      fontSize: '14px',
+                      fontWeight: 800,
+                      fontFamily: "'Kanit', sans-serif",
+                      cursor: 'pointer',
+                      maxWidth: '100%'
+                    }}
+                  >
+                    {AI_TASK_META_LIST.map((item) => {
+                      const wf = workflows.find((w) => w.taskKey === item.key);
+                      const isLive = item.key === selectedTaskKey ? draftIsActive : Boolean(wf?.isActive);
+                      return (
+                        <option key={item.key} value={item.key}>
+                          {item.num}. {item.title} ({isLive ? '● เปิดใช้จริง' : '○ โหมดร่าง'})
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <span style={{ fontSize: '11px', fontWeight: 600, color: '#475569', backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', padding: '2px 9px', borderRadius: '999px' }}>
                     {activeTaskMeta.location}
                   </span>
                   {isDirty && (
-                    <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#b45309', backgroundColor: '#fffbeb', border: '1px solid #fde68a', padding: '1px 8px', borderRadius: '999px' }}>
+                    <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#b45309', backgroundColor: '#fffbeb', border: '1px solid #fde68a', padding: '2px 8px', borderRadius: '999px' }}>
                       ● ยังไม่บันทึก
                     </span>
                   )}
@@ -1127,10 +1017,39 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
 
           {/* Live Workflow Test Playground & Run Trace */}
           <div style={{ backgroundColor: '#ffffff', border: '1px solid #ddd6fe', borderRadius: '14px', padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '11px' }}>
-            <div style={{ fontSize: '14px', fontWeight: 800, color: '#5b21b6', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Play size={15} />
-              <span>ทดสอบรัน Workflow นี้ (จำลองตามกราฟบน Canvas ล่าสุด)</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <div style={{ fontSize: '14px', fontWeight: 800, color: '#5b21b6', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Play size={15} />
+                <span>ทดสอบรัน Workflow นี้ (จำลองตามกราฟบน Canvas ล่าสุด)</span>
+              </div>
+              <button
+                type="button"
+                disabled={runningAutonomous}
+                onClick={() => void handleRunAutonomousCycle()}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #c4b5fd',
+                  backgroundColor: '#f5f3ff',
+                  color: '#6d28d9',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: runningAutonomous ? 'wait' : 'pointer',
+                  fontFamily: "'Kanit', sans-serif"
+                }}
+              >
+                <Clock size={13} />
+                <span>{runningAutonomous ? 'กำลังรันรอบอัตโนมัติ...' : 'รันรอบ Autonomous ตามตารางทันที'}</span>
+              </button>
             </div>
+            {autonomousFeedback && (
+              <div style={{ padding: '7px 10px', borderRadius: '8px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', fontSize: '12px', fontWeight: 600 }}>
+                {autonomousFeedback}
+              </div>
+            )}
 
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <input
@@ -1266,7 +1185,6 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
               </div>
             )}
           </div>
-        </div>
       </div>
     </div>
   );
