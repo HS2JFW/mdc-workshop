@@ -517,6 +517,11 @@ const PHRASE_DICTIONARY: Array<{ th: string; en: string; zh: string }> = [
     zh: '5. 主题、密钥池与数据库'
   },
   {
+    th: 'Prompts & Rubrics AI',
+    en: 'Prompts & Rubrics AI',
+    zh: '提示词与评分标准 AI'
+  },
+  {
     th: 'ดัชนีความพึงพอใจเฉลี่ย',
     en: 'Average Satisfaction Score',
     zh: '平均满意度评分'

@@ -108,6 +108,15 @@ function normalizeTaskRouting(raw = null) {
   return out;
 }
 
+export function toSocialEyeBaseEndpoint(rawUrl = '') {
+  let u = String(rawUrl || '').trim();
+  if (!u) return '';
+  u = u.replace(/\/+$/, '');
+  u = u.replace(/\/chat\/completions$/i, '');
+  u = u.replace(/\/messages$/i, '');
+  return u.replace(/\/+$/, '');
+}
+
 export function resolveChatEndpoint(providerId, rawBaseUrl = '') {
   const preset = PROVIDER_PRESETS[providerId] || PROVIDER_PRESETS.openrouter;
   let u = String(rawBaseUrl || '').trim() || preset.baseUrl;
@@ -477,7 +486,8 @@ export function createAiGatewayEngine({
   sqliteDb,
   platformLogEngine,
   sendAdminAlertNotification,
-  onSyncLegacyAiConfig
+  onSyncLegacyAiConfig,
+  onSyncSocialEyeAiConfig
 }) {
   const isPg = () => Boolean(typeof getPgPool === 'function' && getPgPool());
 
@@ -820,6 +830,36 @@ export function createAiGatewayEngine({
         });
       } catch (err) {
         console.warn('[AiGateway] Failed syncing legacy pilot_ai_config:', err?.message || err);
+      }
+    }
+
+    if (typeof onSyncSocialEyeAiConfig === 'function' && !body._skipSocialEyeSync) {
+      try {
+        const socialEyeModel = resolveModelForTask(
+          { fastModel, standardModel, reasoningModel, taskRouting: nextTaskRouting },
+          'socialeye_nlp',
+          'fast'
+        );
+        const seGw = body.socialEyeGateway && typeof body.socialEyeGateway === 'object'
+          ? body.socialEyeGateway
+          : null;
+        const syncFromPrimary = seGw ? seGw.syncFromPrimary !== false : true;
+        const rawEndpoint = syncFromPrimary ? baseUrl : (String(seGw?.endpoint || '').trim() || baseUrl);
+        const seEndpoint = toSocialEyeBaseEndpoint(rawEndpoint);
+        const rawSeKey = syncFromPrimary
+          ? (parseKeyPool(activePoolStr)[0] || '')
+          : String(seGw?.apiKey || '').trim();
+        const safeSeKey = rawSeKey && !rawSeKey.includes('••') ? rawSeKey : '';
+        const seEmbeddingModel = String(seGw?.embeddingModel || '').trim();
+
+        await onSyncSocialEyeAiConfig({
+          ...(seEndpoint ? { endpoint: seEndpoint } : {}),
+          ...(safeSeKey ? { apiKey: safeSeKey } : {}),
+          ...(socialEyeModel ? { model: socialEyeModel } : {}),
+          ...(seEmbeddingModel ? { embeddingModel: seEmbeddingModel } : {})
+        });
+      } catch (err) {
+        console.warn('[AiGateway] Failed syncing SocialEye AI settings:', err?.message || err);
       }
     }
 

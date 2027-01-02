@@ -1245,12 +1245,49 @@ async function syncLegacyPilotAiConfig({ apiKey, model, systemPrompt, generatorP
   }
 }
 
+async function syncSocialEyeAiConfig({ endpoint, apiKey, model, embeddingModel } = {}) {
+  const settings = {};
+  if (typeof endpoint === 'string' && endpoint.trim()) {
+    settings.llm_endpoint = endpoint.trim();
+  }
+  if (typeof apiKey === 'string' && apiKey.trim() && !apiKey.includes('••')) {
+    settings.llm_api_key = apiKey.trim();
+  }
+  if (typeof model === 'string' && model.trim()) {
+    settings.llm_model = model.trim();
+  }
+  if (typeof embeddingModel === 'string' && embeddingModel.trim()) {
+    settings.llm_embedding_model = embeddingModel.trim();
+  }
+  if (Object.keys(settings).length === 0) return;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  try {
+    const resp = await fetch(`http://127.0.0.1:${SOCIALEYE_BACKEND_PORT}/api/admin/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ settings }),
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+    if (!resp.ok) {
+      const txt = await resp.text().catch(() => '');
+      console.warn(`[SocialEye-Sync] HTTP ${resp.status}: ${txt.slice(0, 200)}`);
+    }
+  } catch (err) {
+    clearTimeout(timeoutId);
+    console.warn('[SocialEye-Sync] Failed syncing settings to SocialEye backend:', err?.message || err);
+  }
+}
+
 const aiGatewayEngine = createAiGatewayEngine({
   getPgPool: () => pgMdcPool,
   sqliteDb: db,
   platformLogEngine,
   sendAdminAlertNotification: (...args) => sendAdminAlertNotification(...args),
-  onSyncLegacyAiConfig: syncLegacyPilotAiConfig
+  onSyncLegacyAiConfig: syncLegacyPilotAiConfig,
+  onSyncSocialEyeAiConfig: syncSocialEyeAiConfig
 });
 
 const agenticOrchestrator = createAgenticOrchestrator({

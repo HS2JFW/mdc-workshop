@@ -342,12 +342,28 @@ export async function fetchAiProviderConfig(): Promise<AiProviderConfig> {
   return j.config;
 }
 
+export interface SocialEyeGatewaySyncPayload {
+  syncFromPrimary: boolean;
+  endpoint?: string;
+  apiKey?: string;
+  embeddingModel?: string;
+}
+
+export interface SocialEyeAiSettings {
+  llm_endpoint: string;
+  llm_api_key: string;
+  llm_model: string;
+  llm_embedding_model: string;
+  updated_by?: string;
+}
+
 export async function saveAiProviderConfig(
   payload: Partial<AiProviderConfig> & {
     apiKeysPool?: string;
     providerKeysPools?: Partial<Record<AiProviderId, string>>;
     providerBaseUrls?: Partial<Record<AiProviderId, string>>;
     taskRouting?: AiTaskRoutingMap;
+    socialEyeGateway?: SocialEyeGatewaySyncPayload;
     systemPrompt?: string;
     generatorPrompt?: string;
   }
@@ -387,6 +403,36 @@ export async function testAiProviderConnection(
     method: 'POST',
     headers: actorHeaders(),
     body: JSON.stringify({ modelTier })
+  });
+  return r.json();
+}
+
+export async function fetchSocialEyeAiSettings(): Promise<SocialEyeAiSettings | null> {
+  try {
+    const r = await fetch('/socialeye-api/admin/settings', { cache: 'no-store' });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const s = j?.settings || {};
+    return {
+      llm_endpoint: String(s.llm_endpoint || ''),
+      llm_api_key: String(s.llm_api_key || ''),
+      llm_model: String(s.llm_model || ''),
+      llm_embedding_model: String(s.llm_embedding_model || ''),
+      updated_by: j?.meta?.llm_model?.updated_by || undefined
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function testSocialEyeLlmConnection(): Promise<{
+  status: 'success' | 'error' | string;
+  message: string;
+  models?: string[];
+}> {
+  const r = await fetch('/socialeye-api/admin/llm/test', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }
   });
   return r.json();
 }

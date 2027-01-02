@@ -3723,7 +3723,7 @@ export default function App() {
             <div className="bg-white rounded-xl p-2 border border-[#e4eafc] flex flex-wrap justify-start gap-1.5">
               {[
                 { id: 'sources', label: 'แหล่งข้อมูลและคำค้น' },
-                { id: 'ai', label: 'โมเดล AI & API' },
+                { id: 'ai', label: 'Prompts & Rubrics AI' },
                 { id: 'ingestion', label: 'การดึงข้อมูลและงบ AI' },
                 { id: 'alerts', label: 'การแจ้งเตือนและช่องทาง' },
                 { id: 'system', label: 'PDPA ผู้ใช้ และระบบ' },
@@ -4018,112 +4018,21 @@ export default function App() {
             {/* SUBTAB 2: AI MODEL & API PROVIDER */}
             {activeSettingsTab === 'ai' && (
               <>
-              <form onSubmit={handleSaveSettings} className="bg-white rounded-xl p-6 border border-[#e4eafc] space-y-5 text-left">
-                <div className="border-b border-[#e4eafc] pb-3">
-                  <h3 className="text-sm font-bold text-[#3a3a5e]">การตั้งค่า AI Model และ API Gateway</h3>
-                  <p className="text-xs text-[#6b7588]">มีผลทันทีกับระบบให้คะแนน ถาม-ตอบ และร่างรายงาน</p>
+              <div className="bg-[#eff6ff] border border-[#bfdbfe] rounded-xl p-4 flex items-start gap-3 text-left">
+                <div className="w-8 h-8 rounded-lg bg-[#2563eb] text-white flex items-center justify-center shrink-0 mt-0.5 text-sm font-bold">
+                  i
                 </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#3a3a3c]">API Endpoint URL</label>
-                    <input
-                      type="url"
-                      value={sysSettings.llm_endpoint ?? ''}
-                      onChange={(e) => setSysSettings({ ...sysSettings, llm_endpoint: e.target.value })}
-                      placeholder="https://llm.addpay.in.th/v1"
-                      required
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-[#e4eafc] focus:outline-none focus:ring-2 focus:ring-[#3f62d3]/25 focus:border-[#3f62d3]"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#3a3a3c]">API Key (Secret)</label>
-                    <input
-                      type="password"
-                      value={sysSettings.llm_api_key ?? ''}
-                      onChange={(e) => setSysSettings({ ...sysSettings, llm_api_key: e.target.value })}
-                      placeholder="sk-..."
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-[#e4eafc] focus:outline-none focus:ring-2 focus:ring-[#3f62d3]/25 focus:border-[#3f62d3]"
-                    />
-                    <span className="text-[11px] text-[#8f90a6] block">เว้นไว้หากไม่ต้องการเปลี่ยน</span>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#3a3a3c]">Chat / Scoring Model</label>
-                    <input
-                      type="text"
-                      value={sysSettings.llm_model ?? ''}
-                      onChange={(e) => setSysSettings({ ...sysSettings, llm_model: e.target.value })}
-                      placeholder="gemma-4-31b-it"
-                      required
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-[#e4eafc] focus:outline-none focus:ring-2 focus:ring-[#3f62d3]/25 focus:border-[#3f62d3]"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#3a3a3c]">Embedding Model</label>
-                    <input
-                      type="text"
-                      value={sysSettings.llm_embedding_model ?? ''}
-                      onChange={(e) => setSysSettings({ ...sysSettings, llm_embedding_model: e.target.value })}
-                      placeholder="embeded"
-                      required
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-[#e4eafc] focus:outline-none focus:ring-2 focus:ring-[#3f62d3]/25 focus:border-[#3f62d3]"
-                    />
-                  </div>
+                <div className="space-y-1">
+                  <h3 className="text-xs sm:text-sm font-bold text-[#1e3a8a]">
+                    ย้ายการตั้งค่า AI Model, API Gateway และ Embedding Model ไปรวมไว้ที่ศูนย์กลางแล้ว
+                  </h3>
+                  <p className="text-xs text-[#1e40af] leading-relaxed">
+                    สามารถกำหนด Endpoint, API Key, Chat / Scoring Model, Embedding Model และทดสอบการเชื่อมต่อได้ที่{' '}
+                    <span className="font-bold">ตั้งค่าระบบ → 1. AI Provider, Model &amp; Key Pool → Advance (ข้อ 5. SocialEye &amp; NLP)</span>{' '}
+                    โดยหน้านี้คงไว้สำหรับปรับแต่ง System Prompts (3 Agents) และเกณฑ์ Rubric เท่านั้น
+                  </p>
                 </div>
-
-                {testLlmResult && (
-                  <div className={`p-3.5 rounded-lg border text-xs space-y-2 ${
-                    testLlmResult.status === 'success'
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                      : 'bg-rose-50 border-rose-200 text-rose-900'
-                  }`}>
-                    <p className="font-semibold">{testLlmResult.message}</p>
-                    {testLlmResult.models && testLlmResult.models.length > 0 && (
-                      <div className="space-y-1.5 pt-1">
-                        <span className="text-[11px] text-[#6b7588] block">คลิกเลือกโมเดลเพื่อใส่ในช่อง Chat / Scoring Model:</span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {testLlmResult.models.map((m) => (
-                            <button
-                              key={m}
-                              type="button"
-                              onClick={() => setSysSettings({ ...sysSettings, llm_model: m })}
-                              className="px-2.5 py-1 rounded-md bg-white border border-[#e4eafc] hover:border-[#3f62d3] hover:text-[#3f62d3] text-[11px] font-semibold text-[#3a3a5e] transition"
-                            >
-                              {m}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="pt-3 flex flex-wrap items-center justify-start gap-2.5 border-t border-[#e4eafc]">
-                  <button
-                    type="submit"
-                    disabled={savingSettings}
-                    className="px-5 py-2 rounded-full bg-gradient-to-r from-[#3f62d3] to-[#4575ff] hover:from-[#3251b5] hover:to-[#3f62d3] shadow-mdc-glow hover:shadow-mdc-btn-hover text-white text-xs font-semibold transition"
-                  >
-                    {savingSettings ? 'กำลังบันทึก...' : 'บันทึกการตั้งค่า AI'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleTestLlm}
-                    disabled={testingLlm}
-                    className="px-4 py-2 rounded-lg bg-white hover:bg-[#f8faff] border border-[#dee2e6] text-[#3a3a5e] text-xs font-semibold transition"
-                  >
-                    {testingLlm ? 'กำลังทดสอบ...' : 'ทดสอบการเชื่อมต่อ & ดึงรายชื่อโมเดล'}
-                  </button>
-                  {sysMeta.llm_model?.updated_by && (
-                    <span className="text-[11px] text-[#8f90a6]">
-                      แก้ไขล่าสุดโดย: {sysMeta.llm_model.updated_by}
-                    </span>
-                  )}
-                </div>
-              </form>
+              </div>
 
               {/* CARD 2: SYSTEM PROMPTS (3 AGENTS) */}
               <form onSubmit={handleSaveSettings} className="bg-white rounded-xl p-6 border border-[#e4eafc] space-y-5 text-left mt-6">
