@@ -3295,7 +3295,7 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
       }}
     >
       <MdcTopSearchBar
-        defaultTitle="จัดการชุดข้อมูล & Synergy"
+        defaultTitle={mainViewTab === 'synergy' ? 'ระบบจัดการ Synergy ข้อมูล' : 'ระบบจัดการคลังข้อมูล'}
         tabs={[
           {
             id: 'repository',
@@ -3361,19 +3361,30 @@ export const DatasetManagementHubView: React.FC<DatasetManagementHubViewProps> =
               width: '54px',
               height: '54px',
               borderRadius: '16px',
-              background: 'linear-gradient(135deg, #0284c7, #38bdf8)',
+              background:
+                mainViewTab === 'synergy'
+                  ? 'linear-gradient(135deg, #059669, #10b981)'
+                  : 'linear-gradient(135deg, #0284c7, #38bdf8)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 6px 20px rgba(56, 189, 248, 0.35)'
+              boxShadow:
+                mainViewTab === 'synergy'
+                  ? '0 6px 20px rgba(16, 185, 129, 0.35)'
+                  : '0 6px 20px rgba(56, 189, 248, 0.35)',
+              transition: 'all 0.2s ease'
             }}
           >
-            <Database size={28} color="#ffffff" />
+            {mainViewTab === 'synergy' ? (
+              <Repeat size={28} color="#ffffff" />
+            ) : (
+              <Database size={28} color="#ffffff" />
+            )}
           </div>
 
           <div>
             <h1 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#f8fafc' }}>
-              ระบบจัดการ Dataset & แดชบอร์ด Synergy ข้อมูล
+              {mainViewTab === 'synergy' ? 'ระบบจัดการ Synergy ข้อมูล' : 'ระบบจัดการคลังข้อมูล'}
             </h1>
           </div>
         </div>

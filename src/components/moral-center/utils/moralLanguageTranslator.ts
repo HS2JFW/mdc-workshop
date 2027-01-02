@@ -117,6 +117,16 @@ const PHRASE_DICTIONARY: Array<{ th: string; en: string; zh: string }> = [
     zh: '数据集管理与数据协同仪表板'
   },
   {
+    th: 'ระบบจัดการคลังข้อมูล',
+    en: 'Data Repository Management System',
+    zh: '数据仓库管理系统'
+  },
+  {
+    th: 'ระบบจัดการ Synergy ข้อมูล',
+    en: 'Data Synergy Management System',
+    zh: '数据协同管理系统'
+  },
+  {
     th: 'ระบบติดตามการทำงานย้อนกลับ (Traceability)',
     en: 'System Activity Traceability',
     zh: '系统活动可追溯性'
