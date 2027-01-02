@@ -15,7 +15,8 @@ import {
   RotateCcw,
   Clock,
   AlertTriangle,
-  Wrench
+  Wrench,
+  X
 } from 'lucide-react';
 import type {
   WorkflowGraphData,
@@ -88,6 +89,7 @@ export interface AgentWorkflowCanvasProps {
   fitKey?: string;
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
+  isNodePopoverOpen?: boolean;
   nodeTraces?: WorkflowNodeTrace[];
   onSelectNode: (nodeId: string | null) => void;
   onOpenNodeInspector: (nodeId: string) => void;
@@ -97,6 +99,7 @@ export interface AgentWorkflowCanvasProps {
   onAddEdge: (sourceId: string, targetId: string) => void;
   onUpdateEdgeCondition: (edgeId: string, condition: WorkflowEdgeCondition) => void;
   onDeleteEdge: (edgeId: string) => void;
+  renderNodePopover?: (node: WorkflowGraphNode) => React.ReactNode;
 }
 
 const snap10 = (v: number) => Math.round(v / 10) * 10;
@@ -107,6 +110,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
   fitKey,
   selectedNodeId,
   selectedEdgeId,
+  isNodePopoverOpen = false,
   nodeTraces = [],
   onSelectNode,
   onOpenNodeInspector,
@@ -115,15 +119,36 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
   onDeleteNode,
   onAddEdge,
   onUpdateEdgeCondition,
-  onDeleteEdge
+  onDeleteEdge,
+  renderNodePopover
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [viewportSize, setViewportSize] = useState({ width: 960, height: 580 });
   const [zoom, setZoom] = useState(0.86);
   const [pan, setPan] = useState({ x: 24, y: 24 });
   const zoomRef = useRef(zoom);
   const panRef = useRef(pan);
   zoomRef.current = zoom;
   panRef.current = pan;
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      setViewportSize({
+        width: el.clientWidth || 960,
+        height: el.clientHeight || 580
+      });
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
 
   const dragMovedRef = useRef(false);
   const panMovedRef = useRef(false);
@@ -433,77 +458,8 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
         </div>
       </div>
 
-      {/* Selected Edge Floating Editor Bar */}
-      {selectedEdge && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '8px',
-            padding: '7px 12px',
-            borderRadius: '9px',
-            backgroundColor: '#eef2ff',
-            border: '1px solid #a5b4fc',
-            fontSize: '12px'
-          }}
-        >
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-            <strong style={{ color: '#3730a3' }}>เส้นเชื่อม Edge:</strong>
-            <code style={{ background: '#fff', padding: '1px 6px', borderRadius: '5px', fontSize: '11px', border: '1px solid #c7d2fe' }}>
-              {nodeMap.get(selectedEdge.source)?.name || selectedEdge.source} → {nodeMap.get(selectedEdge.target)?.name || selectedEdge.target}
-            </code>
-          </div>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-            {(['always', 'pass', 'retry'] as WorkflowEdgeCondition[]).map((cond) => {
-              const active = selectedEdge.condition === cond;
-              const label = cond === 'pass' ? '✓ ผ่าน (Pass)' : cond === 'retry' ? '↻ แก้ไขใหม่ (Retry)' : 'เสมอ (Always)';
-              const color = cond === 'pass' ? '#047857' : cond === 'retry' ? '#b45309' : '#4338ca';
-              return (
-                <button
-                  key={cond}
-                  type="button"
-                  onClick={() => onUpdateEdgeCondition(selectedEdge.id, cond)}
-                  style={{
-                    padding: '3px 9px',
-                    borderRadius: '6px',
-                    border: active ? `1.5px solid ${color}` : '1px solid #cbd5e1',
-                    backgroundColor: active ? '#ffffff' : '#f8fafc',
-                    color: active ? color : '#64748b',
-                    fontSize: '11px',
-                    fontWeight: active ? 800 : 600,
-                    cursor: 'pointer'
-                  }}
-                >
-                  {label}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => onDeleteEdge(selectedEdge.id)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '3px 9px',
-                borderRadius: '6px',
-                border: '1px solid #fecaca',
-                backgroundColor: '#fef2f2',
-                color: '#dc2626',
-                fontSize: '11px',
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              <Trash2 size={12} />
-              <span>ลบเส้น</span>
-            </button>
-          </div>
-        </div>
-      )}
-
+      {/* Viewport + Unscaled 1:1 Floating Popover Overlay Wrapper */}
+      <div style={{ position: 'relative', width: '100%', height: '580px' }}>
       {/* Infinite Pan & Zoom Graph Viewport */}
       <div
         ref={containerRef}
@@ -979,6 +935,193 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
             );
           })}
         </div>
+      </div>
+
+      {/* Sibling Unscaled 1:1 Floating Overlay Layer (unaffected by canvas zoom) */}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          overflow: 'visible',
+          pointerEvents: 'none',
+          zIndex: 40
+        }}
+      >
+        {/* Edge Floating Popover anchored beside selected edge midpoint */}
+        {(() => {
+          if (!selectedEdge) return null;
+          const src = nodeMap.get(selectedEdge.source);
+          const tgt = nodeMap.get(selectedEdge.target);
+          if (!src || !tgt) return null;
+          const { labelX, labelY } = buildEdgePath(src, tgt, selectedEdge.condition);
+          const sx = pan.x + labelX * zoom;
+          const sy = pan.y + labelY * zoom;
+          if (sx < -24 || sx > viewportSize.width + 24 || sy < -24 || sy > viewportSize.height + 24) {
+            return null;
+          }
+          return (
+            <div
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              onWheel={(e) => e.stopPropagation()}
+              onContextMenu={(e) => e.stopPropagation()}
+              style={{
+                position: 'absolute',
+                left: `${Math.round(sx + 16)}px`,
+                top: `${Math.round(sy - 30)}px`,
+                width: '264px',
+                backgroundColor: '#ffffff',
+                border: '1.5px solid #a5b4fc',
+                borderRadius: '12px',
+                boxShadow: '0 14px 32px -6px rgba(15, 23, 42, 0.24)',
+                padding: '10px 11px',
+                pointerEvents: 'auto',
+                fontFamily: "'Kanit', sans-serif",
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px'
+              }}
+            >
+              {/* Left caret */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '-7px',
+                  top: '23px',
+                  width: '12px',
+                  height: '12px',
+                  backgroundColor: '#ffffff',
+                  borderLeft: '1.5px solid #a5b4fc',
+                  borderBottom: '1.5px solid #a5b4fc',
+                  transform: 'rotate(45deg)'
+                }}
+              />
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                <div style={{ fontSize: '11px', fontWeight: 700, color: '#3730a3', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {src.name} → {tgt.name}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectEdge(null)}
+                  title="ปิด (Esc)"
+                  style={{ width: 20, height: 20, borderRadius: '5px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#475569', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0, flexShrink: 0 }}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5px' }}>
+                {([
+                  { cond: 'always' as WorkflowEdgeCondition, label: 'เสมอ (Always)', color: '#4338ca', bg: '#eef2ff', border: '#a5b4fc' },
+                  { cond: 'pass' as WorkflowEdgeCondition, label: '✓ ผ่าน (Pass)', color: '#047857', bg: '#ecfdf5', border: '#6ee7b7' },
+                  { cond: 'retry' as WorkflowEdgeCondition, label: '↻ แก้ไขใหม่ (Retry)', color: '#b45309', bg: '#fffbeb', border: '#fcd34d' }
+                ]).map((opt) => {
+                  const active = selectedEdge.condition === opt.cond;
+                  return (
+                    <button
+                      key={opt.cond}
+                      type="button"
+                      onClick={() => onUpdateEdgeCondition(selectedEdge.id, opt.cond)}
+                      style={{
+                        padding: '5px 7px',
+                        borderRadius: '7px',
+                        border: active ? `1.8px solid ${opt.color}` : '1px solid #e2e8f0',
+                        backgroundColor: active ? opt.bg : '#f8fafc',
+                        color: active ? opt.color : '#475569',
+                        fontSize: '11px',
+                        fontWeight: active ? 800 : 600,
+                        cursor: 'pointer',
+                        fontFamily: "'Kanit', sans-serif",
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => onDeleteEdge(selectedEdge.id)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '4px',
+                    padding: '5px 7px',
+                    borderRadius: '7px',
+                    border: '1px solid #fecaca',
+                    backgroundColor: '#fef2f2',
+                    color: '#dc2626',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    fontFamily: "'Kanit', sans-serif",
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  <Trash2 size={12} />
+                  <span>ลบเส้น</span>
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Node Floating Popover anchored to the right of the selected node */}
+        {(() => {
+          if (!isNodePopoverOpen || !selectedNodeId || !renderNodePopover) return null;
+          const node = nodeMap.get(selectedNodeId);
+          if (!node) return null;
+          const nodeLeft = pan.x + node.x * zoom;
+          const nodeRight = pan.x + (node.x + NODE_WIDTH) * zoom;
+          const nodeTop = pan.y + node.y * zoom;
+          const nodeBottom = pan.y + (node.y + NODE_HEIGHT) * zoom;
+          if (nodeRight < 0 || nodeLeft > viewportSize.width || nodeBottom < 0 || nodeTop > viewportSize.height) {
+            return null;
+          }
+          const st = NODE_TYPE_STYLES[node.type] || NODE_TYPE_STYLES.agent;
+          return (
+            <div
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              onWheel={(e) => e.stopPropagation()}
+              onContextMenu={(e) => e.stopPropagation()}
+              style={{
+                position: 'absolute',
+                left: `${Math.round(nodeRight + 14)}px`,
+                top: `${Math.round(nodeTop - 8)}px`,
+                width: '376px',
+                maxHeight: '460px',
+                backgroundColor: '#ffffff',
+                border: `1.5px solid ${st.border}`,
+                borderRadius: '14px',
+                boxShadow: '0 20px 44px -10px rgba(15, 23, 42, 0.28)',
+                pointerEvents: 'auto',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'visible',
+                fontFamily: "'Kanit', sans-serif"
+              }}
+            >
+              {/* Left caret pointing at the selected node */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '-7px',
+                  top: '24px',
+                  width: '12px',
+                  height: '12px',
+                  backgroundColor: st.headerBg,
+                  borderLeft: `1.5px solid ${st.border}`,
+                  borderBottom: `1.5px solid ${st.border}`,
+                  transform: 'rotate(45deg)',
+                  zIndex: 1
+                }}
+              />
+              {renderNodePopover(node)}
+            </div>
+          );
+        })()}
+      </div>
       </div>
     </div>
   );

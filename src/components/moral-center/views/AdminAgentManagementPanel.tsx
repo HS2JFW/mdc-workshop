@@ -102,6 +102,7 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [isNodeModalOpen, setIsNodeModalOpen] = useState<boolean>(false);
+  const [nodePopoverTab, setNodePopoverTab] = useState<'general' | 'tools'>('general');
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -464,10 +465,6 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', fontFamily: "'Kanit', sans-serif", width: '100%' }}>
-      <style>{`
-        .mdc-wf-modal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
-        @media (max-width: 720px) { .mdc-wf-modal-grid { grid-template-columns: minmax(0, 1fr); } }
-      `}</style>
 
       {/* FULL-WIDTH WORKFLOW AREA: Header Dropdown + Toolbar + Full-Width Canvas + Playground */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, width: '100%' }}>
@@ -635,7 +632,7 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
               </div>
             )}
 
-            {/* Full-Width Interactive Canvas */}
+            {/* Full-Width Interactive Canvas with 1:1 Floating Node & Edge Popovers */}
             {loading && workflows.length === 0 ? (
               <div style={{ padding: '48px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
                 กำลังโหลด Workflow Graph...
@@ -646,372 +643,342 @@ export const AdminAgentManagementPanel: React.FC<AdminAgentManagementPanelProps>
                 fitKey={selectedTaskKey}
                 selectedNodeId={selectedNodeId}
                 selectedEdgeId={selectedEdgeId}
+                isNodePopoverOpen={isNodeModalOpen}
                 nodeTraces={lastRun?.nodeTraces || []}
-                onSelectNode={setSelectedNodeId}
+                onSelectNode={(nid) => {
+                  setSelectedNodeId(nid);
+                  if (!nid) setIsNodeModalOpen(false);
+                }}
                 onOpenNodeInspector={(nid) => {
                   setSelectedNodeId(nid);
                   setSelectedEdgeId(null);
+                  setNodePopoverTab('general');
                   setIsNodeModalOpen(true);
                 }}
-                onSelectEdge={setSelectedEdgeId}
+                onSelectEdge={(eid) => {
+                  setSelectedEdgeId(eid);
+                  if (eid) setIsNodeModalOpen(false);
+                }}
                 onMoveNode={handleMoveNode}
                 onDeleteNode={handleDeleteNode}
                 onAddEdge={handleAddEdge}
                 onUpdateEdgeCondition={handleUpdateEdgeCondition}
                 onDeleteEdge={handleDeleteEdge}
-              />
-            )}
-
-            {/* 2-Column Centered Popup Dialog for Node Property Inspector */}
-            {isNodeModalOpen && selectedNode && (
-              <div
-                onClick={() => setIsNodeModalOpen(false)}
-                style={{
-                  position: 'fixed',
-                  inset: 0,
-                  zIndex: 1200,
-                  backgroundColor: 'rgba(15, 23, 42, 0.45)',
-                  backdropFilter: 'blur(3px)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '20px'
-                }}
-              >
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label={`ตั้งค่า Node ${selectedNode.name}`}
-                  style={{
-                    width: '94vw',
-                    maxWidth: '820px',
-                    maxHeight: '88vh',
-                    backgroundColor: '#ffffff',
-                    borderRadius: '16px',
-                    border: `1.5px solid ${(NODE_TYPE_STYLES[selectedNode.type] || NODE_TYPE_STYLES.agent).border}`,
-                    boxShadow: '0 24px 60px -12px rgba(15, 23, 42, 0.28)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    overflow: 'hidden',
-                    fontFamily: "'Kanit', sans-serif"
-                  }}
-                >
-                  {/* Modal Header */}
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '10px',
-                      padding: '14px 18px',
-                      backgroundColor: (NODE_TYPE_STYLES[selectedNode.type] || NODE_TYPE_STYLES.agent).headerBg,
-                      borderBottom: `1px solid ${(NODE_TYPE_STYLES[selectedNode.type] || NODE_TYPE_STYLES.agent).border}`
-                    }}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <span
-                          style={{
-                            fontSize: '10.5px',
-                            fontWeight: 800,
-                            padding: '2px 8px',
-                            borderRadius: '999px',
-                            backgroundColor: '#ffffff',
-                            color: (NODE_TYPE_STYLES[selectedNode.type] || NODE_TYPE_STYLES.agent).color,
-                            border: `1px solid ${(NODE_TYPE_STYLES[selectedNode.type] || NODE_TYPE_STYLES.agent).border}`
-                          }}
-                        >
-                          {(NODE_TYPE_STYLES[selectedNode.type] || NODE_TYPE_STYLES.agent).label}
-                        </span>
-                        <span style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
-                          ตั้งค่าบทบาท สิทธิ์เครื่องมือ และขอบเขตข้อมูล
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '11px', color: '#64748b', fontFamily: 'monospace' }}>
-                        Node ID: {selectedNode.id}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setIsNodeModalOpen(false)}
-                      title="ปิดหน้าต่าง (Esc)"
-                      style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: '9px',
-                        border: '1px solid #cbd5e1',
-                        backgroundColor: '#ffffff',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer',
-                        color: '#334155',
-                        flexShrink: 0
-                      }}
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-
-                  {/* Modal Body (2-Column Grid) */}
-                  <div style={{ padding: '16px 18px', overflowY: 'auto', flex: 1 }}>
-                    <div className="mdc-wf-modal-grid">
-                      {/* Left Column: Identity, Model, Prompt, Verifier */}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        <div>
-                          <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>ชื่อ Node</label>
-                          <input
-                            value={selectedNode.name}
-                            onChange={(e) => updateNode(selectedNode.id, { name: e.target.value })}
-                            style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '13px' }}
-                          />
-                        </div>
-
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                          <div>
-                            <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>บทบาท (Role Title)</label>
-                            <input
-                              value={selectedNode.roleTitle}
-                              onChange={(e) => updateNode(selectedNode.id, { roleTitle: e.target.value })}
-                              style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '12.5px' }}
-                            />
+                renderNodePopover={(node) => {
+                  const st = NODE_TYPE_STYLES[node.type] || NODE_TYPE_STYLES.agent;
+                  const nodeEdges = draftGraph.edges.filter((e) => e.source === node.id || e.target === node.id);
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', maxHeight: '458px', overflow: 'hidden', borderRadius: '13px', position: 'relative', zIndex: 2 }}>
+                      {/* Popover Header */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '8px',
+                          padding: '9px 12px',
+                          backgroundColor: st.headerBg,
+                          borderBottom: `1px solid ${st.border}`,
+                          borderTopLeftRadius: '12px',
+                          borderTopRightRadius: '12px'
+                        }}
+                      >
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ fontSize: '9.5px', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', backgroundColor: '#ffffff', color: st.color, border: `1px solid ${st.border}`, whiteSpace: 'nowrap' }}>
+                              {st.label}
+                            </span>
+                            <span style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {node.name}
+                            </span>
                           </div>
-                          <div>
-                            <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>ประเภท Node</label>
-                            <select
-                              disabled={selectedNode.type === 'start' || selectedNode.type === 'output'}
-                              value={selectedNode.type}
-                              onChange={(e) => updateNode(selectedNode.id, { type: e.target.value as WorkflowNodeType })}
-                              style={{ width: '100%', marginTop: '4px', padding: '8px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '12.5px' }}
-                            >
-                              <option value="start">Start</option>
-                              <option value="orchestrator">Orchestrator</option>
-                              <option value="agent">Specialist Agent</option>
-                              <option value="verifier">Verifier / QA</option>
-                              <option value="hitl_gate">HITL Gate</option>
-                              <option value="output">Output</option>
-                            </select>
+                          <div style={{ fontSize: '10px', color: '#64748b', fontFamily: 'monospace' }}>
+                            {node.id}
                           </div>
                         </div>
-
-                        {selectedNode.type !== 'start' && selectedNode.type !== 'output' && selectedNode.type !== 'hitl_gate' && (
-                          <>
-                            <div>
-                              <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>โมเดล AI ที่ใช้</label>
-                              <select
-                                value={selectedNode.modelMode}
-                                onChange={(e) => updateNode(selectedNode.id, { modelMode: e.target.value as WorkflowNodeModelMode })}
-                                style={{ width: '100%', marginTop: '4px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '12.5px' }}
-                              >
-                                <option value="inherit">สืบทอดตามกลุ่มงาน (จากหน้า AI Provider)</option>
-                                <option value="fast">Fast Tier (เร็ว / ประหยัด Token)</option>
-                                <option value="standard">Standard Tier (สมดุล)</option>
-                                <option value="reasoning">Reasoning Tier (เชิงลึก)</option>
-                                <option value="custom">Custom (ระบุชื่อโมเดลเอง)</option>
-                              </select>
-                              {selectedNode.modelMode === 'custom' && (
-                                <input
-                                  value={selectedNode.customModel}
-                                  onChange={(e) => updateNode(selectedNode.id, { customModel: e.target.value })}
-                                  placeholder="เช่น google/gemini-4-neon"
-                                  style={{ width: '100%', boxSizing: 'border-box', marginTop: '6px', padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #8b5cf6', backgroundColor: '#fff', fontFamily: 'monospace', fontSize: '12.5px' }}
-                                />
-                              )}
-                            </div>
-
-                            <div>
-                              <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>คำสั่งควบคุมพฤติกรรม (System Prompt)</label>
-                              <textarea
-                                rows={6}
-                                value={selectedNode.systemPrompt}
-                                onChange={(e) => updateNode(selectedNode.id, { systemPrompt: e.target.value })}
-                                style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '9px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '12px', lineHeight: 1.5 }}
-                              />
-                            </div>
-                          </>
-                        )}
-
-                        {selectedNode.type === 'verifier' && (
-                          <div style={{ padding: '10px 12px', borderRadius: '9px', backgroundColor: '#fffbeb', border: '1px solid #fde68a', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                            <div>
-                              <label style={{ fontSize: '12px', fontWeight: 700, color: '#92400e' }}>เกณฑ์ตรวจสอบความถูกต้อง</label>
-                              <textarea
-                                rows={2}
-                                value={selectedNode.verificationCriteria}
-                                onChange={(e) => updateNode(selectedNode.id, { verificationCriteria: e.target.value })}
-                                style={{ width: '100%', boxSizing: 'border-box', marginTop: '4px', padding: '7px 9px', borderRadius: '7px', border: '1px solid #fcd34d', backgroundColor: '#fff', fontSize: '12px' }}
-                              />
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12px', fontWeight: 700, color: '#92400e' }}>
-                              <span>จำนวนรอบ Retry สูงสุด:</span>
-                              <input
-                                type="number"
-                                min={0}
-                                max={3}
-                                value={selectedNode.maxRetries}
-                                onChange={(e) => updateNode(selectedNode.id, { maxRetries: Math.max(0, Math.min(3, Number(e.target.value) || 0)) })}
-                                style={{ width: '68px', padding: '5px 7px', borderRadius: '7px', border: '1px solid #fcd34d', textAlign: 'right', background: '#fff', fontWeight: 700 }}
-                              />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Right Column: Tools, Data Scope, HITL, Edges */}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                        {(selectedNode.type === 'agent' || selectedNode.type === 'orchestrator') && (
-                          <>
-                            <div>
-                              <div style={{ fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '5px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                <Wrench size={13} color="#7c3aed" />
-                                <span>สิทธิ์เครื่องมือ (Tools Allowlist):</span>
-                              </div>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                                {toolCatalog.map((t) => {
-                                  const checked = selectedNode.allowedTools.includes(t.name);
-                                  return (
-                                    <label key={t.name} style={{ display: 'flex', alignItems: 'flex-start', gap: '7px', padding: '6px 9px', borderRadius: '8px', border: checked ? '1px solid #c4b5fd' : '1px solid #e2e8f0', backgroundColor: checked ? '#f5f3ff' : '#f8fafc', cursor: 'pointer', fontSize: '11.5px' }}>
-                                      <input type="checkbox" checked={checked} onChange={() => toggleNodeTool(t.name)} style={{ marginTop: '2px' }} />
-                                      <div>
-                                        <div style={{ fontWeight: 700, color: '#0f172a' }}>{t.label}</div>
-                                        <div style={{ fontSize: '10.5px', color: '#64748b', fontFamily: 'monospace' }}>{t.name}</div>
-                                      </div>
-                                    </label>
-                                  );
-                                })}
-                              </div>
-                            </div>
-
-                            <div>
-                              <div style={{ fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '5px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                <Database size={13} color="#0284c7" />
-                                <span>ขอบเขตข้อมูล (Data Scope):</span>
-                              </div>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '8px 10px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                                {DATASET_OPTIONS.map((ds) => (
-                                  <label key={ds.id} style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: '#334155', cursor: 'pointer' }}>
-                                    <input type="checkbox" checked={selectedNode.allowedDatasets.includes(ds.id)} onChange={() => toggleNodeDataset(ds.id)} />
-                                    <span>{ds.label}</span>
-                                  </label>
-                                ))}
-                              </div>
-                            </div>
-                          </>
-                        )}
-
-                        {selectedNode.type !== 'start' && selectedNode.type !== 'output' && (
-                          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 11px', borderRadius: '9px', backgroundColor: '#fdf2f8', border: '1px solid #f9a8d4', fontSize: '12px', fontWeight: 700, color: '#9d174d', cursor: 'pointer' }}>
-                            <input
-                              type="checkbox"
-                              checked={selectedNode.requireHitl || selectedNode.type === 'hitl_gate'}
-                              disabled={selectedNode.type === 'hitl_gate'}
-                              onChange={(e) => updateNode(selectedNode.id, { requireHitl: e.target.checked })}
-                            />
-                            <span>ส่งงานผ่านคิวอนุมัติ HITL (Pending Approval)</span>
-                          </label>
-                        )}
-
-                        {relatedEdges.length > 0 && (
-                          <div style={{ paddingTop: '8px', borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                            <div style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>เส้นเชื่อมที่เกี่ยวข้อง ({relatedEdges.length}):</div>
-                            {relatedEdges.map((e) => {
-                              const isOut = e.source === selectedNode.id;
-                              const other = draftGraph.nodes.find((n) => n.id === (isOut ? e.target : e.source));
-                              return (
-                                <div key={e.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', padding: '6px 8px', borderRadius: '7px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '11.5px' }}>
-                                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                    <strong>{isOut ? '→' : '←'}</strong> {other?.name || (isOut ? e.target : e.source)}
-                                  </span>
-                                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                                    <select
-                                      value={e.condition}
-                                      onChange={(ev) => handleUpdateEdgeCondition(e.id, ev.target.value as WorkflowEdgeCondition)}
-                                      style={{ fontSize: '10.5px', padding: '2px 5px', borderRadius: '5px', border: '1px solid #cbd5e1', backgroundColor: '#fff' }}
-                                    >
-                                      <option value="always">always</option>
-                                      <option value="pass">pass</option>
-                                      <option value="retry">retry</option>
-                                    </select>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDeleteEdge(e.id)}
-                                      style={{ border: 'none', background: 'transparent', color: '#dc2626', cursor: 'pointer', padding: '2px' }}
-                                      title="ลบเส้นเชื่อม"
-                                    >
-                                      <Trash2 size={12} />
-                                    </button>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Modal Footer */}
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '10px',
-                      padding: '12px 18px',
-                      backgroundColor: '#f8fafc',
-                      borderTop: '1px solid #e2e8f0'
-                    }}
-                  >
-                    <div>
-                      {selectedNode.type !== 'start' && selectedNode.type !== 'output' && (
                         <button
                           type="button"
-                          onClick={() => handleDeleteNode(selectedNode.id)}
+                          onClick={() => setIsNodeModalOpen(false)}
+                          title="ปิดหน้าต่าง (Esc)"
+                          style={{ width: 24, height: 24, borderRadius: '6px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#334155', flexShrink: 0, padding: 0 }}
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+
+                      {/* 2-Tab Bar */}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', borderBottom: '1px solid #e2e8f0', backgroundColor: '#f8fafc', padding: '4px 6px', gap: '4px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setNodePopoverTab('general')}
                           style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            padding: '8px 13px',
-                            borderRadius: '9px',
-                            border: '1px solid #fecaca',
-                            backgroundColor: '#fef2f2',
-                            color: '#dc2626',
-                            fontSize: '12.5px',
-                            fontWeight: 700,
+                            padding: '5px 8px',
+                            borderRadius: '7px',
+                            border: nodePopoverTab === 'general' ? `1px solid ${st.border}` : '1px solid transparent',
+                            backgroundColor: nodePopoverTab === 'general' ? '#ffffff' : 'transparent',
+                            color: nodePopoverTab === 'general' ? st.color : '#64748b',
+                            fontSize: '11.5px',
+                            fontWeight: nodePopoverTab === 'general' ? 800 : 600,
                             cursor: 'pointer',
                             fontFamily: "'Kanit', sans-serif"
                           }}
                         >
-                          <Trash2 size={14} />
-                          <span>ลบ Node นี้</span>
+                          บทบาท & Prompt
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          onClick={() => setNodePopoverTab('tools')}
+                          style={{
+                            padding: '5px 8px',
+                            borderRadius: '7px',
+                            border: nodePopoverTab === 'tools' ? `1px solid ${st.border}` : '1px solid transparent',
+                            backgroundColor: nodePopoverTab === 'tools' ? '#ffffff' : 'transparent',
+                            color: nodePopoverTab === 'tools' ? st.color : '#64748b',
+                            fontSize: '11.5px',
+                            fontWeight: nodePopoverTab === 'tools' ? 800 : 600,
+                            cursor: 'pointer',
+                            fontFamily: "'Kanit', sans-serif"
+                          }}
+                        >
+                          เครื่องมือ, ข้อมูล & เส้น ({nodeEdges.length})
+                        </button>
+                      </div>
+
+                      {/* Scrollable Popover Body */}
+                      <div style={{ padding: '11px 12px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '9px' }}>
+                        {nodePopoverTab === 'general' ? (
+                          <>
+                            <div>
+                              <label style={{ fontSize: '11px', fontWeight: 700, color: '#334155' }}>ชื่อ Node</label>
+                              <input
+                                value={node.name}
+                                onChange={(e) => updateNode(node.id, { name: e.target.value })}
+                                style={{ width: '100%', boxSizing: 'border-box', marginTop: '3px', padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '12px' }}
+                              />
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '7px' }}>
+                              <div>
+                                <label style={{ fontSize: '11px', fontWeight: 700, color: '#334155' }}>บทบาท</label>
+                                <input
+                                  value={node.roleTitle}
+                                  onChange={(e) => updateNode(node.id, { roleTitle: e.target.value })}
+                                  style={{ width: '100%', boxSizing: 'border-box', marginTop: '3px', padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '11.5px' }}
+                                />
+                              </div>
+                              <div>
+                                <label style={{ fontSize: '11px', fontWeight: 700, color: '#334155' }}>ประเภท Node</label>
+                                <select
+                                  disabled={node.type === 'start' || node.type === 'output'}
+                                  value={node.type}
+                                  onChange={(e) => updateNode(node.id, { type: e.target.value as WorkflowNodeType })}
+                                  style={{ width: '100%', marginTop: '3px', padding: '6px 6px', borderRadius: '7px', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '11.5px' }}
+                                >
+                                  <option value="start">Start</option>
+                                  <option value="orchestrator">Orchestrator</option>
+                                  <option value="agent">Specialist Agent</option>
+                                  <option value="verifier">Verifier / QA</option>
+                                  <option value="hitl_gate">HITL Gate</option>
+                                  <option value="output">Output</option>
+                                </select>
+                              </div>
+                            </div>
+
+                            {node.type !== 'start' && node.type !== 'output' && node.type !== 'hitl_gate' && (
+                              <>
+                                <div>
+                                  <label style={{ fontSize: '11px', fontWeight: 700, color: '#334155' }}>โมเดล AI ที่ใช้</label>
+                                  <select
+                                    value={node.modelMode}
+                                    onChange={(e) => updateNode(node.id, { modelMode: e.target.value as WorkflowNodeModelMode })}
+                                    style={{ width: '100%', marginTop: '3px', padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '11.5px' }}
+                                  >
+                                    <option value="inherit">สืบทอดตามกลุ่มงาน</option>
+                                    <option value="fast">Fast Tier</option>
+                                    <option value="standard">Standard Tier</option>
+                                    <option value="reasoning">Reasoning Tier</option>
+                                    <option value="custom">Custom (ระบุชื่อโมเดลเอง)</option>
+                                  </select>
+                                  {node.modelMode === 'custom' && (
+                                    <input
+                                      value={node.customModel}
+                                      onChange={(e) => updateNode(node.id, { customModel: e.target.value })}
+                                      placeholder="เช่น google/gemini-4-neon"
+                                      style={{ width: '100%', boxSizing: 'border-box', marginTop: '5px', padding: '6px 8px', borderRadius: '7px', border: '1.5px solid #8b5cf6', backgroundColor: '#fff', fontFamily: 'monospace', fontSize: '11.5px' }}
+                                    />
+                                  )}
+                                </div>
+
+                                <div>
+                                  <label style={{ fontSize: '11px', fontWeight: 700, color: '#334155' }}>System Prompt</label>
+                                  <textarea
+                                    rows={4}
+                                    value={node.systemPrompt}
+                                    onChange={(e) => updateNode(node.id, { systemPrompt: e.target.value })}
+                                    style={{ width: '100%', boxSizing: 'border-box', marginTop: '3px', padding: '7px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '11.5px', lineHeight: 1.45 }}
+                                  />
+                                </div>
+                              </>
+                            )}
+
+                            {node.type === 'verifier' && (
+                              <div style={{ padding: '8px 9px', borderRadius: '8px', backgroundColor: '#fffbeb', border: '1px solid #fde68a', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                <div>
+                                  <label style={{ fontSize: '11px', fontWeight: 700, color: '#92400e' }}>เกณฑ์ตรวจสอบความถูกต้อง</label>
+                                  <textarea
+                                    rows={2}
+                                    value={node.verificationCriteria}
+                                    onChange={(e) => updateNode(node.id, { verificationCriteria: e.target.value })}
+                                    style={{ width: '100%', boxSizing: 'border-box', marginTop: '2px', padding: '5px 7px', borderRadius: '6px', border: '1px solid #fcd34d', backgroundColor: '#fff', fontSize: '11.5px' }}
+                                  />
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11px', fontWeight: 700, color: '#92400e' }}>
+                                  <span>รอบ Retry สูงสุด:</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={3}
+                                    value={node.maxRetries}
+                                    onChange={(e) => updateNode(node.id, { maxRetries: Math.max(0, Math.min(3, Number(e.target.value) || 0)) })}
+                                    style={{ width: '58px', padding: '3px 6px', borderRadius: '6px', border: '1px solid #fcd34d', textAlign: 'right', background: '#fff', fontWeight: 700 }}
+                                  />
+                                </div>
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            {(node.type === 'agent' || node.type === 'orchestrator') && (
+                              <>
+                                <div>
+                                  <div style={{ fontSize: '11px', fontWeight: 700, color: '#334155', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                    <Wrench size={12} color="#7c3aed" />
+                                    <span>สิทธิ์เครื่องมือ (Tools Allowlist):</span>
+                                  </div>
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                    {toolCatalog.map((t) => {
+                                      const checked = node.allowedTools.includes(t.name);
+                                      return (
+                                        <label key={t.name} style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', padding: '5px 7px', borderRadius: '7px', border: checked ? '1px solid #c4b5fd' : '1px solid #e2e8f0', backgroundColor: checked ? '#f5f3ff' : '#f8fafc', cursor: 'pointer', fontSize: '11px' }}>
+                                          <input type="checkbox" checked={checked} onChange={() => toggleNodeTool(t.name)} style={{ marginTop: '2px' }} />
+                                          <div>
+                                            <div style={{ fontWeight: 700, color: '#0f172a' }}>{t.label}</div>
+                                            <div style={{ fontSize: '9.5px', color: '#64748b', fontFamily: 'monospace' }}>{t.name}</div>
+                                          </div>
+                                        </label>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <div style={{ fontSize: '11px', fontWeight: 700, color: '#334155', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                    <Database size={12} color="#0284c7" />
+                                    <span>ขอบเขตข้อมูล (Data Scope):</span>
+                                  </div>
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', padding: '6px 8px', borderRadius: '7px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                                    {DATASET_OPTIONS.map((ds) => (
+                                      <label key={ds.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: '#334155', cursor: 'pointer' }}>
+                                        <input type="checkbox" checked={node.allowedDatasets.includes(ds.id)} onChange={() => toggleNodeDataset(ds.id)} />
+                                        <span>{ds.label}</span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                </div>
+                              </>
+                            )}
+
+                            {node.type !== 'start' && node.type !== 'output' && (
+                              <label style={{ display: 'flex', alignItems: 'center', gap: '7px', padding: '7px 9px', borderRadius: '8px', backgroundColor: '#fdf2f8', border: '1px solid #f9a8d4', fontSize: '11px', fontWeight: 700, color: '#9d174d', cursor: 'pointer' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={node.requireHitl || node.type === 'hitl_gate'}
+                                  disabled={node.type === 'hitl_gate'}
+                                  onChange={(e) => updateNode(node.id, { requireHitl: e.target.checked })}
+                                />
+                                <span>ส่งงานผ่านคิวอนุมัติ HITL</span>
+                              </label>
+                            )}
+
+                            <div style={{ paddingTop: '6px', borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                              <div style={{ fontSize: '11px', fontWeight: 700, color: '#334155' }}>เส้นเชื่อมที่เกี่ยวข้อง ({nodeEdges.length}):</div>
+                              {nodeEdges.length === 0 ? (
+                                <div style={{ fontSize: '11px', color: '#94a3b8' }}>ยังไม่มีเส้นเชื่อม</div>
+                              ) : (
+                                nodeEdges.map((e) => {
+                                  const isOut = e.source === node.id;
+                                  const other = draftGraph.nodes.find((n) => n.id === (isOut ? e.target : e.source));
+                                  return (
+                                    <div key={e.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '5px', padding: '5px 7px', borderRadius: '6px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '11px' }}>
+                                      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        <strong>{isOut ? '→' : '←'}</strong> {other?.name || (isOut ? e.target : e.source)}
+                                      </span>
+                                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}>
+                                        <select
+                                          value={e.condition}
+                                          onChange={(ev) => handleUpdateEdgeCondition(e.id, ev.target.value as WorkflowEdgeCondition)}
+                                          style={{ fontSize: '10px', padding: '2px 4px', borderRadius: '5px', border: '1px solid #cbd5e1', backgroundColor: '#fff' }}
+                                        >
+                                          <option value="always">always</option>
+                                          <option value="pass">pass</option>
+                                          <option value="retry">retry</option>
+                                        </select>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteEdge(e.id)}
+                                          style={{ border: 'none', background: 'transparent', color: '#dc2626', cursor: 'pointer', padding: '2px' }}
+                                          title="ลบเส้นเชื่อม"
+                                        >
+                                          <Trash2 size={11} />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </div>
+
+                      {/* Popover Footer */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '8px',
+                          padding: '8px 12px',
+                          backgroundColor: '#f8fafc',
+                          borderTop: '1px solid #e2e8f0',
+                          borderBottomLeftRadius: '12px',
+                          borderBottomRightRadius: '12px'
+                        }}
+                      >
+                        <div>
+                          {node.type !== 'start' && node.type !== 'output' && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteNode(node.id)}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 9px', borderRadius: '7px', border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', fontSize: '11px', fontWeight: 700, cursor: 'pointer', fontFamily: "'Kanit', sans-serif" }}
+                            >
+                              <Trash2 size={12} />
+                              <span>ลบ Node</span>
+                            </button>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsNodeModalOpen(false)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 12px', borderRadius: '7px', border: 'none', backgroundColor: '#4f46e5', color: '#ffffff', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', fontFamily: "'Kanit', sans-serif" }}
+                        >
+                          <CheckCircle2 size={13} />
+                          <span>เสร็จสิ้น</span>
+                        </button>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setIsNodeModalOpen(false)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        padding: '8px 18px',
-                        borderRadius: '9px',
-                        border: 'none',
-                        backgroundColor: '#4f46e5',
-                        color: '#ffffff',
-                        fontSize: '13px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        fontFamily: "'Kanit', sans-serif"
-                      }}
-                    >
-                      <CheckCircle2 size={15} />
-                      <span>เสร็จสิ้น / ปิดหน้าต่าง</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
+                  );
+                }}
+              />
             )}
           </div>
 
