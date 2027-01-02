@@ -80,84 +80,86 @@ const PROVIDER_UI_LIST: ProviderUiMeta[] = [
     portalUrl: 'https://openrouter.ai/keys',
     keyPlaceholder: 'sk-or-v1-xxxxxxxxxxxxxxxx...\nsk-or-v1-yyyyyyyyyyyyyyyy...',
     defaults: {
-      fast: 'google/gemini-2.0-flash-001',
-      standard: 'openai/gpt-4o-mini',
-      reasoning: 'anthropic/claude-3.5-sonnet'
+      fast: 'google/gemini-3.8-flash',
+      standard: 'google/gemini-helium',
+      reasoning: 'google/gemini-4-neon'
     },
     defaultModelList: [
-      'google/gemini-2.0-flash-001',
-      'google/gemini-2.5-flash',
-      'google/gemini-2.5-pro',
-      'openai/gpt-4o-mini',
-      'openai/gpt-4o',
-      'anthropic/claude-3.5-haiku',
-      'anthropic/claude-3.5-sonnet',
-      'deepseek/deepseek-chat',
-      'google/gemma-4-31b-it:free'
+      'google/gemini-3.8-flash',
+      'google/gemini-4-neon',
+      'google/gemini-helium',
+      'google/gemini-4-argon',
+      'google/gemma-4-31b-it:free',
+      'moonshotai/kimi-k3.1-pro',
+      'deepseek/deepseek-v4.1-flash',
+      'deepseek/deepseek-v4-pro',
+      'qwen/qwen4-max',
+      'z-ai/glm-5.4',
+      'z-ai/glm-5.3'
     ]
   },
   {
     id: 'openai',
     title: 'OpenAI API Direct',
-    sub: 'GPT-4o / o3-mini (Zero-Training API)',
+    sub: 'GPT-6 Luna / Sol / Astra',
     defaultBaseUrl: 'https://api.openai.com/v1/chat/completions',
     portalLabel: 'รับ API Key จาก OpenAI',
     portalUrl: 'https://platform.openai.com/api-keys',
     keyPlaceholder: 'sk-proj-xxxxxxxxxxxxxxxx...\nsk-proj-yyyyyyyyyyyyyyyy...',
     defaults: {
-      fast: 'gpt-4o-mini',
-      standard: 'gpt-4o',
-      reasoning: 'o3-mini'
+      fast: 'gpt-6-luna',
+      standard: 'gpt-6.2-sol',
+      reasoning: 'gpt-6.3-astra'
     },
     defaultModelList: [
-      'gpt-4o-mini',
-      'gpt-4.1-mini',
-      'gpt-4o',
-      'gpt-4.1',
-      'o3-mini',
-      'o4-mini',
+      'gpt-6-luna',
+      'gpt-6.1-sol',
+      'gpt-6.2-sol',
+      'gpt-6.2-astra',
+      'gpt-6.3-astra',
       'text-embedding-3-small'
     ]
   },
   {
     id: 'anthropic',
     title: 'Claude AI (Anthropic Direct)',
-    sub: 'Claude 4.5 / 4.1 (Messages API)',
+    sub: 'Claude 5.5 / 5.6 (Messages API)',
     defaultBaseUrl: 'https://api.anthropic.com/v1/messages',
     portalLabel: 'รับ API Key จาก Anthropic Console',
     portalUrl: 'https://console.anthropic.com/settings/keys',
     keyPlaceholder: 'sk-ant-api03-xxxxxxxxxxxxxxxx...\nsk-ant-api03-yyyyyyyyyyyyyyyy...',
     defaults: {
-      fast: 'claude-haiku-4-5',
-      standard: 'claude-sonnet-4-5',
-      reasoning: 'claude-opus-4-1'
+      fast: 'claude-haiku-5-5',
+      standard: 'claude-sonnet-5-6',
+      reasoning: 'claude-opus-5-6'
     },
     defaultModelList: [
-      'claude-haiku-4-5',
-      'claude-sonnet-4-5',
-      'claude-opus-4-1',
-      'claude-3-5-haiku-latest',
-      'claude-3-5-sonnet-latest'
+      'claude-haiku-5-5',
+      'claude-sonnet-5-6',
+      'claude-opus-5-6',
+      'claude-fable-5-2'
     ]
   },
   {
     id: 'google_gemini',
     title: 'Google Gemini API',
-    sub: 'Gemini 2.5 / 2.0 Flash (Paid ZDR)',
+    sub: 'Gemini 3.8 / Gemini 4 (Paid ZDR)',
     defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     portalLabel: 'รับ API Key จาก Google AI Studio',
     portalUrl: 'https://aistudio.google.com/apikey',
     keyPlaceholder: 'AIzaSyxxxxxxxxxxxxxxxx...\nAIzaSyyyyyyyyyyyyyyyyy...',
     defaults: {
-      fast: 'gemini-2.0-flash',
-      standard: 'gemini-2.5-flash',
-      reasoning: 'gemini-2.5-pro'
+      fast: 'gemini-3.8-flash',
+      standard: 'gemini-helium',
+      reasoning: 'gemini-4-neon'
     },
     defaultModelList: [
-      'gemini-2.0-flash',
-      'gemini-2.5-flash',
-      'gemini-2.5-pro',
-      'gemini-2.0-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-helium',
+      'gemini-4-neon',
+      'gemini-4-argon',
+      'gemini-4-carbon',
+      'gemini-4-hydrogen',
       'text-embedding-004'
     ]
   },
@@ -168,16 +170,17 @@ const PROVIDER_UI_LIST: ProviderUiMeta[] = [
     defaultBaseUrl: 'https://llm.addpay.in.th/v1',
     keyPlaceholder: 'sk-xxxxxxxxxxxxxxxx...\nsk-yyyyyyyyyyyyyyyy...',
     defaults: {
-      fast: 'gpt-4o-mini',
-      standard: 'gpt-4o',
-      reasoning: 'claude-sonnet-4-5'
+      fast: 'gemma-4-31b-it',
+      standard: 'gemini-helium',
+      reasoning: 'gemini-4-neon'
     },
     defaultModelList: [
       'gemma-4-31b-it',
-      'gpt-4o-mini',
-      'gpt-4o',
-      'claude-sonnet-4-5',
-      'qwen3-32b',
+      'gemini-3.8-flash',
+      'gemini-helium',
+      'gemini-4-neon',
+      'gpt-6.2-sol',
+      'claude-sonnet-5-6',
       'embeded'
     ]
   }
@@ -273,9 +276,9 @@ export const AdminAiProviderPanel: React.FC = () => {
   const [providerKeyDrafts, setProviderKeyDrafts] = useState<Partial<Record<AiProviderId, string>>>({});
   const [showApiKey, setShowApiKey] = useState(false);
 
-  const [fastModel, setFastModel] = useState('google/gemini-2.0-flash-001');
-  const [standardModel, setStandardModel] = useState('openai/gpt-4o-mini');
-  const [reasoningModel, setReasoningModel] = useState('anthropic/claude-3.5-sonnet');
+  const [fastModel, setFastModel] = useState('google/gemini-3.8-flash');
+  const [standardModel, setStandardModel] = useState('google/gemini-helium');
+  const [reasoningModel, setReasoningModel] = useState('google/gemini-4-neon');
   const [enforceNoTraining, setEnforceNoTraining] = useState(true);
   const [zdrEnabled, setZdrEnabled] = useState(true);
   const [cacheEnabled, setCacheEnabled] = useState(true);

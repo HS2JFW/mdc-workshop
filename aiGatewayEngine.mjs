@@ -10,20 +10,22 @@ export const PROVIDER_PRESETS = {
     apiKeyPortalUrl: 'https://openrouter.ai/keys',
     keyPlaceholder: 'sk-or-v1-xxxxxxxxxxxxxxxx...\nsk-or-v1-yyyyyyyyyyyyyyyy...',
     defaultModels: {
-      fast: 'google/gemini-2.0-flash-001',
-      standard: 'openai/gpt-4o-mini',
-      reasoning: 'anthropic/claude-3.5-sonnet'
+      fast: 'google/gemini-3.8-flash',
+      standard: 'google/gemini-helium',
+      reasoning: 'google/gemini-4-neon'
     },
     defaultModelList: [
-      'google/gemini-2.0-flash-001',
-      'google/gemini-2.5-flash',
-      'google/gemini-2.5-pro',
-      'openai/gpt-4o-mini',
-      'openai/gpt-4o',
-      'anthropic/claude-3.5-haiku',
-      'anthropic/claude-3.5-sonnet',
-      'deepseek/deepseek-chat',
-      'google/gemma-4-31b-it:free'
+      'google/gemini-3.8-flash',
+      'google/gemini-4-neon',
+      'google/gemini-helium',
+      'google/gemini-4-argon',
+      'google/gemma-4-31b-it:free',
+      'moonshotai/kimi-k3.1-pro',
+      'deepseek/deepseek-v4.1-flash',
+      'deepseek/deepseek-v4-pro',
+      'qwen/qwen4-max',
+      'z-ai/glm-5.4',
+      'z-ai/glm-5.3'
     ]
   },
   openai: {
@@ -35,17 +37,16 @@ export const PROVIDER_PRESETS = {
     apiKeyPortalUrl: 'https://platform.openai.com/api-keys',
     keyPlaceholder: 'sk-proj-xxxxxxxxxxxxxxxx...\nsk-proj-yyyyyyyyyyyyyyyy...',
     defaultModels: {
-      fast: 'gpt-4o-mini',
-      standard: 'gpt-4o',
-      reasoning: 'o3-mini'
+      fast: 'gpt-6-luna',
+      standard: 'gpt-6.2-sol',
+      reasoning: 'gpt-6.3-astra'
     },
     defaultModelList: [
-      'gpt-4o-mini',
-      'gpt-4.1-mini',
-      'gpt-4o',
-      'gpt-4.1',
-      'o3-mini',
-      'o4-mini',
+      'gpt-6-luna',
+      'gpt-6.1-sol',
+      'gpt-6.2-sol',
+      'gpt-6.2-astra',
+      'gpt-6.3-astra',
       'text-embedding-3-small'
     ]
   },
@@ -58,16 +59,15 @@ export const PROVIDER_PRESETS = {
     apiKeyPortalUrl: 'https://console.anthropic.com/settings/keys',
     keyPlaceholder: 'sk-ant-api03-xxxxxxxxxxxxxxxx...\nsk-ant-api03-yyyyyyyyyyyyyyyy...',
     defaultModels: {
-      fast: 'claude-haiku-4-5',
-      standard: 'claude-sonnet-4-5',
-      reasoning: 'claude-opus-4-1'
+      fast: 'claude-haiku-5-5',
+      standard: 'claude-sonnet-5-6',
+      reasoning: 'claude-opus-5-6'
     },
     defaultModelList: [
-      'claude-haiku-4-5',
-      'claude-sonnet-4-5',
-      'claude-opus-4-1',
-      'claude-3-5-haiku-latest',
-      'claude-3-5-sonnet-latest'
+      'claude-haiku-5-5',
+      'claude-sonnet-5-6',
+      'claude-opus-5-6',
+      'claude-fable-5-2'
     ]
   },
   google_gemini: {
@@ -79,15 +79,17 @@ export const PROVIDER_PRESETS = {
     apiKeyPortalUrl: 'https://aistudio.google.com/apikey',
     keyPlaceholder: 'AIzaSyxxxxxxxxxxxxxxxx...\nAIzaSyyyyyyyyyyyyyyyyy...',
     defaultModels: {
-      fast: 'gemini-2.0-flash',
-      standard: 'gemini-2.5-flash',
-      reasoning: 'gemini-2.5-pro'
+      fast: 'gemini-3.8-flash',
+      standard: 'gemini-helium',
+      reasoning: 'gemini-4-neon'
     },
     defaultModelList: [
-      'gemini-2.0-flash',
-      'gemini-2.5-flash',
-      'gemini-2.5-pro',
-      'gemini-2.0-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-helium',
+      'gemini-4-neon',
+      'gemini-4-argon',
+      'gemini-4-carbon',
+      'gemini-4-hydrogen',
       'text-embedding-004'
     ]
   },
@@ -100,22 +102,84 @@ export const PROVIDER_PRESETS = {
     apiKeyPortalUrl: '',
     keyPlaceholder: 'sk-xxxxxxxxxxxxxxxx...\nsk-yyyyyyyyyyyyyyyy...',
     defaultModels: {
-      fast: 'gpt-4o-mini',
-      standard: 'gpt-4o',
-      reasoning: 'claude-sonnet-4-5'
+      fast: 'gemma-4-31b-it',
+      standard: 'gemini-helium',
+      reasoning: 'gemini-4-neon'
     },
     defaultModelList: [
       'gemma-4-31b-it',
-      'gpt-4o-mini',
-      'gpt-4o',
-      'claude-sonnet-4-5',
-      'qwen3-32b',
+      'gemini-3.8-flash',
+      'gemini-helium',
+      'gemini-4-neon',
+      'gpt-6.2-sol',
+      'claude-sonnet-5-6',
       'embeded'
     ]
   }
 };
 
 const PROVIDER_IDS = Object.keys(PROVIDER_PRESETS);
+
+const LEGACY_DEFAULT_TIER_MODELS = new Set([
+  'google/gemini-2.0-flash-001',
+  'openai/gpt-4o-mini',
+  'openai/gpt-3.5-turbo',
+  'anthropic/claude-3.5-sonnet',
+  'gpt-4o-mini',
+  'gpt-4o',
+  'o3-mini',
+  'claude-haiku-4-5',
+  'claude-sonnet-4-5',
+  'claude-opus-4-1',
+  'gemini-2.0-flash',
+  'gemini-2.5-flash',
+  'gemini-2.5-pro'
+]);
+
+const LEGACY_PROVIDER_MODEL_LISTS = {
+  openrouter: new Set([
+    'google/gemini-2.0-flash-001',
+    'google/gemini-2.5-flash',
+    'google/gemini-2.5-pro',
+    'openai/gpt-4o-mini',
+    'openai/gpt-4o',
+    'anthropic/claude-3.5-haiku',
+    'anthropic/claude-3.5-sonnet',
+    'deepseek/deepseek-chat',
+    'google/gemma-4-31b-it:free'
+  ]),
+  openai: new Set([
+    'gpt-4o-mini',
+    'gpt-4.1-mini',
+    'gpt-4o',
+    'gpt-4.1',
+    'o3-mini',
+    'o4-mini',
+    'text-embedding-3-small'
+  ]),
+  anthropic: new Set([
+    'claude-haiku-4-5',
+    'claude-sonnet-4-5',
+    'claude-opus-4-1',
+    'claude-3-5-haiku-latest',
+    'claude-3-5-sonnet-latest'
+  ]),
+  google_gemini: new Set([
+    'gemini-2.0-flash',
+    'gemini-2.5-flash',
+    'gemini-2.5-pro',
+    'gemini-2.0-flash-lite',
+    'text-embedding-004'
+  ]),
+  custom_api_gateway: new Set([
+    'gemma-4-31b-it',
+    'gpt-4o-mini',
+    'gpt-4o',
+    'claude-sonnet-4-5',
+    'qwen3-32b',
+    'embeded'
+  ])
+};
 
 function normalizeModelList(rawList, fallbackList = []) {
   if (!Array.isArray(rawList)) return [...fallbackList];
@@ -375,9 +439,9 @@ export const AI_GOVERNANCE_DDL_PG = `
     task_routing_json TEXT DEFAULT '{}',
     azure_deployment TEXT DEFAULT '',
     azure_api_version TEXT DEFAULT '2024-08-01-preview',
-    fast_model TEXT NOT NULL DEFAULT 'google/gemini-2.0-flash-001',
-    standard_model TEXT NOT NULL DEFAULT 'openai/gpt-4o-mini',
-    reasoning_model TEXT NOT NULL DEFAULT 'anthropic/claude-3.5-sonnet',
+    fast_model TEXT NOT NULL DEFAULT 'google/gemini-3.8-flash',
+    standard_model TEXT NOT NULL DEFAULT 'google/gemini-helium',
+    reasoning_model TEXT NOT NULL DEFAULT 'google/gemini-4-neon',
     enforce_no_training INTEGER NOT NULL DEFAULT 1,
     zdr_enabled INTEGER NOT NULL DEFAULT 1,
     cache_enabled INTEGER NOT NULL DEFAULT 1,
@@ -585,7 +649,7 @@ export function createAiGatewayEngine({
 
     // Try to seed OpenRouter key and model from existing pilot_ai_config if present
     let existingKeys = '';
-    let existingModel = 'openai/gpt-4o-mini';
+    let existingModel = 'google/gemini-helium';
     try {
       const legacy = await dbQueryOne(
         "SELECT api_key, model FROM pilot_ai_config WHERE id = 'default' LIMIT 1",
@@ -594,7 +658,9 @@ export function createAiGatewayEngine({
         []
       );
       if (legacy?.api_key) existingKeys = String(legacy.api_key);
-      if (legacy?.model && String(legacy.model).trim()) existingModel = String(legacy.model).trim();
+      if (legacy?.model && String(legacy.model).trim() && !LEGACY_DEFAULT_TIER_MODELS.has(String(legacy.model).trim())) {
+        existingModel = String(legacy.model).trim();
+      }
     } catch {}
 
     await dbExec(
@@ -602,7 +668,7 @@ export function createAiGatewayEngine({
         (id, active_provider, base_url, api_keys_pool, fast_model, standard_model, reasoning_model,
          enforce_no_training, zdr_enabled, cache_enabled, cache_ttl_seconds, updated_by, updated_at)
        VALUES ('default', 'openrouter', 'https://openrouter.ai/api/v1/chat/completions', $1,
-         'google/gemini-2.0-flash-001', $2, 'anthropic/claude-3.5-sonnet',
+         'google/gemini-3.8-flash', $2, 'google/gemini-4-neon',
          1, 1, 1, 3600, 'system', $3)
        ON CONFLICT (id) DO NOTHING`,
       [existingKeys, existingModel, now],
@@ -610,7 +676,7 @@ export function createAiGatewayEngine({
         (id, active_provider, base_url, api_keys_pool, fast_model, standard_model, reasoning_model,
          enforce_no_training, zdr_enabled, cache_enabled, cache_ttl_seconds, updated_by, updated_at)
        VALUES ('default', 'openrouter', 'https://openrouter.ai/api/v1/chat/completions', ?,
-         'google/gemini-2.0-flash-001', ?, 'anthropic/claude-3.5-sonnet',
+         'google/gemini-3.8-flash', ?, 'google/gemini-4-neon',
          1, 1, 1, 3600, 'system', ?)`,
       [existingKeys, existingModel, now]
     );
@@ -722,11 +788,35 @@ export function createAiGatewayEngine({
       const savedUrl = typeof storedUrlsMap[pid] === 'string' ? storedUrlsMap[pid].trim() : '';
       providerBaseUrls[pid] =
         savedUrl || (pid === activeProvider && row?.base_url ? String(row.base_url).trim() : '') || preset.baseUrl;
-      providerModels[pid] = normalizeModelList(storedModelsMap[pid], preset.defaultModelList || []);
+      const defaultList = preset.defaultModelList || [];
+      const rawSavedList = normalizeModelList(storedModelsMap[pid], defaultList);
+      const legacySet = LEGACY_PROVIDER_MODEL_LISTS[pid];
+      const newSet = new Set(defaultList);
+      const hasLegacyItem = legacySet ? rawSavedList.some((m) => legacySet.has(m)) : false;
+      const hasNewOnlyItem = rawSavedList.some((m) => newSet.has(m) && !(legacySet && legacySet.has(m)));
+      if (Array.isArray(storedModelsMap[pid]) && storedModelsMap[pid].length > 0 && hasLegacyItem && !hasNewOnlyItem) {
+        const userCustomExtras = rawSavedList.filter((m) => !(legacySet && legacySet.has(m)));
+        providerModels[pid] = normalizeModelList([...defaultList, ...userCustomExtras], defaultList);
+      } else {
+        providerModels[pid] = rawSavedList;
+      }
     }
 
     const keys = providerRawKeys[activeProvider] || [];
     const activeBaseUrl = providerBaseUrls[activeProvider] || PROVIDER_PRESETS[activeProvider].baseUrl;
+    const activeDefaultModels = PROVIDER_PRESETS[activeProvider].defaultModels;
+    const resolvedFastModel =
+      row?.fast_model && !LEGACY_DEFAULT_TIER_MODELS.has(String(row.fast_model).trim())
+        ? String(row.fast_model).trim()
+        : activeDefaultModels.fast;
+    const resolvedStandardModel =
+      row?.standard_model && !LEGACY_DEFAULT_TIER_MODELS.has(String(row.standard_model).trim())
+        ? String(row.standard_model).trim()
+        : activeDefaultModels.standard;
+    const resolvedReasoningModel =
+      row?.reasoning_model && !LEGACY_DEFAULT_TIER_MODELS.has(String(row.reasoning_model).trim())
+        ? String(row.reasoning_model).trim()
+        : activeDefaultModels.reasoning;
 
     const out = {
       id: 'default',
@@ -734,9 +824,9 @@ export function createAiGatewayEngine({
       baseUrl: activeBaseUrl,
       azureDeployment: row?.azure_deployment || '',
       azureApiVersion: row?.azure_api_version || '2024-08-01-preview',
-      fastModel: row?.fast_model || PROVIDER_PRESETS[activeProvider].defaultModels.fast,
-      standardModel: row?.standard_model || PROVIDER_PRESETS[activeProvider].defaultModels.standard,
-      reasoningModel: row?.reasoning_model || PROVIDER_PRESETS[activeProvider].defaultModels.reasoning,
+      fastModel: resolvedFastModel,
+      standardModel: resolvedStandardModel,
+      reasoningModel: resolvedReasoningModel,
       enforceNoTraining: Boolean(row?.enforce_no_training ?? 1),
       zdrEnabled: Boolean(row?.zdr_enabled ?? 1),
       cacheEnabled: Boolean(row?.cache_enabled ?? 1),
@@ -1862,29 +1952,30 @@ export function createAiGatewayEngine({
     const scoreFast = (m) => {
       const s = m.toLowerCase();
       let score = 0;
-      if (s.includes('flash-lite') || s.includes('nano')) score += 6;
-      if (s.includes('mini') || s.includes('flash') || s.includes('haiku') || s.includes('8b') || s.includes('7b') || s.includes('small')) score += 4;
+      if (s.includes('3.8-flash') || s.includes('luna') || s.includes('haiku-5-5') || s.includes('flash-lite')) score += 8;
+      if (s.includes('v4.1-flash') || s.includes('glm-5.3') || s.includes('nano')) score += 6;
+      if (s.includes('mini') || s.includes('flash') || s.includes('haiku') || s.includes('hydrogen') || s.includes('gemma')) score += 4;
       if (s.includes('free')) score += 2;
-      if (s.includes('opus') || s.includes('pro') || s.includes('o3') || s.includes('o4') || s.includes('o1')) score -= 4;
+      if (s.includes('opus') || s.includes('argon') || s.includes('fable') || s.includes('astra') || s.includes('neon') || s.includes('v4-pro') || s.includes('kimi-k3.1-pro') || s.includes('qwen4-max')) score -= 4;
       return score;
     };
     const scoreReasoning = (m) => {
       const s = m.toLowerCase();
       let score = 0;
-      if (s.includes('opus') || s.includes('o3') || s.includes('o4') || s.includes('o1') || s.includes('r1')) score += 7;
-      if (s.includes('pro') || s.includes('sonnet') || s.includes('reasoning') || s.includes('70b') || s.includes('deepseek')) score += 4;
-      if (s.includes('4.1') && !s.includes('mini')) score += 3;
-      if (s.includes('31b') || s.includes('32b')) score += 2;
-      if (s.includes('mini') || s.includes('haiku') || s.includes('flash-lite')) score -= 3;
+      if (s.includes('gemini-4-neon') || s.includes('gemini-4-argon') || s.includes('gpt-6.3-astra') || s.includes('claude-opus-5-6') || s.includes('fable-5-2')) score += 8;
+      if (s.includes('kimi-k3.1-pro') || s.includes('v4-pro') || s.includes('qwen4-max') || s.includes('glm-5.4') || s.includes('carbon') || s.includes('astra')) score += 6;
+      if (s.includes('opus') || s.includes('pro') || s.includes('sonnet') || s.includes('reasoning') || s.includes('o3') || s.includes('o4') || s.includes('r1')) score += 4;
+      if (s.includes('luna') || s.includes('haiku') || s.includes('flash-lite') || s.includes('3.8-flash') || s.includes('v4.1-flash')) score -= 3;
       return score;
     };
     const scoreStandard = (m) => {
       const s = m.toLowerCase();
       let score = 0;
-      if (s.includes('sonnet') || s.includes('2.5-flash') || s.includes('gpt-4o') || s.includes('gpt-4.1') || s.includes('qwen3') || s.includes('31b') || s.includes('32b')) score += 5;
-      if (s.includes('mini') && !s.includes('o3') && !s.includes('o4')) score += 2;
-      if (s.includes('opus') || s.includes('o3') || s.includes('o4')) score -= 2;
-      if (s.includes('flash-lite') || s.includes('haiku')) score -= 1;
+      if (s.includes('helium') || s.includes('gpt-6.2-sol') || s.includes('claude-sonnet-5-6') || s.includes('qwen4-max') || s.includes('glm-5.4')) score += 8;
+      if (s.includes('sol') || s.includes('sonnet') || s.includes('v4.1-flash') || s.includes('hydrogen') || s.includes('31b') || s.includes('32b')) score += 5;
+      if (s.includes('glm-5.3') || s.includes('flash')) score += 3;
+      if (s.includes('opus') || s.includes('fable') || s.includes('astra') || s.includes('argon')) score -= 2;
+      if (s.includes('luna') || s.includes('haiku') || s.includes('flash-lite')) score -= 1;
       return score;
     };
 
@@ -1904,9 +1995,9 @@ export function createAiGatewayEngine({
 
     const tierModelSet = new Set([fastModel, standardModel, reasoningModel]);
     const extraModels = chatModels.filter((m) => !tierModelSet.has(m));
-    const multimodalExtra = extraModels.find((m) => /(gemini|gpt-4o|gpt-4\.1|sonnet|vision|vl)/i.test(m));
-    const fastExtra = extraModels.find((m) => /(gemma|qwen|mini|haiku|flash|free)/i.test(m));
-    const deepExtra = extraModels.find((m) => /(deepseek|sonnet|pro|opus|o3|o4|32b|31b)/i.test(m));
+    const multimodalExtra = extraModels.find((m) => /(gemini|helium|gpt-6|sonnet|vision|vl)/i.test(m));
+    const fastExtra = extraModels.find((m) => /(gemma|v4\.1-flash|glm-5\.3|luna|haiku|flash|free)/i.test(m));
+    const deepExtra = extraModels.find((m) => /(argon|kimi|v4-pro|qwen4-max|glm-5\.4|carbon|fable|astra|opus|pro)/i.test(m));
     const embeddingModel = embeddingModels[0] || '';
 
     const taskRouting = {
