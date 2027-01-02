@@ -300,7 +300,8 @@ export const AdminAiProviderPanel: React.FC = () => {
     socialeye_nlp: false,
     agentic_ai: false
   });
-  const [isAdvanceOpen, setIsAdvanceOpen] = useState(false);
+  const [routingViewMode, setRoutingViewMode] = useState<'tiers' | 'advance'>('tiers');
+  const [selectedAdvanceTask, setSelectedAdvanceTask] = useState<AiTaskKey>('unstructured_ingest');
   const [openSections, setOpenSections] = useState({
     provider: false,
     routing: false,
@@ -486,6 +487,49 @@ export const AdminAiProviderPanel: React.FC = () => {
     setFetchModelsNotice({ ok: true, msg: `นำ "${clean}" ไปใส่ใน ${tierLabel} แล้ว` });
   };
 
+  const handleAssignModelToAdvanceTask = (modelId: string, taskKey: AiTaskKey) => {
+    const clean = modelId.trim();
+    if (!clean) return;
+    const taskMeta = AI_TASK_META_LIST.find((t) => t.key === taskKey);
+    const taskLabel = taskMeta ? `ข้อ ${taskMeta.num}. ${taskMeta.title}` : taskKey;
+
+    let matchedTier: ModelTier | null = null;
+    if (clean === fastModel.trim()) matchedTier = 'fast';
+    else if (clean === standardModel.trim()) matchedTier = 'standard';
+    else if (clean === reasoningModel.trim()) matchedTier = 'reasoning';
+
+    if (matchedTier) {
+      setCustomModeTasks((prev) => ({ ...prev, [taskKey]: false }));
+      setTaskRouting((prev) => ({
+        ...prev,
+        [taskKey]: { tier: matchedTier as ModelTier, customModel: '' }
+      }));
+      const tierLabel = TIER_BADGE_STYLE[matchedTier].label;
+      setFetchModelsNotice({
+        ok: true,
+        msg: `นำ "${clean}" ใส่ใน ${taskLabel} (ตรงกับ ${tierLabel} → ใช้ตาม 3-Tier อัตโนมัติ)`
+      });
+    } else {
+      setCustomModeTasks((prev) => ({ ...prev, [taskKey]: true }));
+      setTaskRouting((prev) => ({
+        ...prev,
+        [taskKey]: { ...prev[taskKey], customModel: clean }
+      }));
+      setFetchModelsNotice({
+        ok: true,
+        msg: `นำ "${clean}" ใส่ใน ${taskLabel} (ไม่อยู่ใน 3-Tier → ตั้งเป็น Custom อัตโนมัติ)`
+      });
+    }
+  };
+
+  const handleAssignSelectedModel = (modelId: string) => {
+    if (routingViewMode === 'advance') {
+      handleAssignModelToAdvanceTask(modelId, selectedAdvanceTask);
+    } else {
+      handleAssignModelToSlot(modelId, selectedTargetSlot);
+    }
+  };
+
   const handleFetchModelsFromApi = async () => {
     setFetchingProviderModels(true);
     setFetchModelsNotice(null);
@@ -582,7 +626,7 @@ export const AdminAiProviderPanel: React.FC = () => {
         });
         setTaskRouting(nextRouting);
         setCustomModeTasks(nextCustom);
-        setIsAdvanceOpen(true);
+        setRoutingViewMode('advance');
       }
     } catch (err: unknown) {
       setAiRecommendResult({
@@ -719,7 +763,11 @@ export const AdminAiProviderPanel: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', fontFamily: "'Kanit', sans-serif" }}>
-      <style>{`@keyframes mdcSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
+      <style>{`
+        @keyframes mdcSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .mdc-routing-split { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 3fr); gap: 14px; align-items: start; }
+        @media (max-width: 900px) { .mdc-routing-split { grid-template-columns: 1fr; } }
+      `}</style>
       {/* Unified Single-Source-of-Truth Compliance Banner */}
       <div
         style={{
@@ -761,7 +809,7 @@ export const AdminAiProviderPanel: React.FC = () => {
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
             <Server size={16} color="#2563eb" />
-            <span>1. ผู้ให้บริการ AI หลัก (No Vendor Lock-in) และ API Key Pool</span>
+            <span>1. ผู้ให้บริการ AI</span>
           </div>
           <button
             type="button"
@@ -1107,7 +1155,7 @@ export const AdminAiProviderPanel: React.FC = () => {
         >
           <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '7px' }}>
             <Cpu size={16} color="#7c3aed" />
-            <span>2. Model Routing ตามความซับซ้อนของงาน (3-Tier)</span>
+            <span>2. เลือกโมเดลสำหรับการวิเคราะห์</span>
           </div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
             {openSections.routing && (
@@ -1171,12 +1219,117 @@ export const AdminAiProviderPanel: React.FC = () => {
         </div>
 
         {openSections.routing && (
-        <div style={{ marginTop: '14px' }}>
-        {/* 2-Column Layout: Left = Provider Model List / Right = 3-Tier Cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: '14px', alignItems: 'stretch' }}>
-          {/* LEFT: Provider Model List Manager */}
+        <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        {/* Top 2-Button Mode Bar: เลือกโมเดล | Advance */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', paddingBottom: '10px', borderBottom: '1px solid #e2e8f0' }}>
+          <div style={{ display: 'inline-flex', gap: '6px', padding: '4px', borderRadius: '10px', backgroundColor: '#f1f5f9', border: '1px solid #e2e8f0' }}>
+            <button
+              type="button"
+              onClick={() => setRoutingViewMode('tiers')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 14px',
+                borderRadius: '8px',
+                border: routingViewMode === 'tiers' ? '1px solid #2563eb' : '1px solid transparent',
+                backgroundColor: routingViewMode === 'tiers' ? '#ffffff' : 'transparent',
+                color: routingViewMode === 'tiers' ? '#1d4ed8' : '#475569',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                boxShadow: routingViewMode === 'tiers' ? '0 1px 3px rgba(15, 23, 42, 0.08)' : 'none',
+                fontFamily: "'Kanit', sans-serif"
+              }}
+            >
+              <Cpu size={14} />
+              <span>เลือกโมเดล</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoutingViewMode('advance')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 14px',
+                borderRadius: '8px',
+                border: routingViewMode === 'advance' ? '1px solid #7c3aed' : '1px solid transparent',
+                backgroundColor: routingViewMode === 'advance' ? '#ffffff' : 'transparent',
+                color: routingViewMode === 'advance' ? '#6d28d9' : '#475569',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                boxShadow: routingViewMode === 'advance' ? '0 1px 3px rgba(124, 58, 237, 0.12)' : 'none',
+                fontFamily: "'Kanit', sans-serif"
+              }}
+            >
+              <SlidersHorizontal size={14} />
+              <span>Advance</span>
+              {(() => {
+                const overrideCount = AI_TASK_META_LIST.filter((item) => {
+                  const r = taskRouting[item.key];
+                  return Boolean(customModeTasks[item.key]) || Boolean(r?.customModel?.trim()) || (r?.tier && r.tier !== item.defaultTier);
+                }).length;
+                if (overrideCount === 0) return null;
+                return (
+                  <span style={{ fontSize: '10.5px', padding: '0px 6px', borderRadius: '999px', backgroundColor: '#7c3aed', color: '#ffffff', fontWeight: 800 }}>
+                    {overrideCount}
+                  </span>
+                );
+              })()}
+            </button>
+          </div>
+
+          {routingViewMode === 'advance' && (
+            <button
+              type="button"
+              onClick={() => {
+                setTaskRouting({
+                  unstructured_ingest: { ...DEFAULT_AI_TASK_ROUTING.unstructured_ingest },
+                  synergy_dashboard: { ...DEFAULT_AI_TASK_ROUTING.synergy_dashboard },
+                  project_grant: { ...DEFAULT_AI_TASK_ROUTING.project_grant },
+                  report_copilot: { ...DEFAULT_AI_TASK_ROUTING.report_copilot },
+                  socialeye_nlp: { ...DEFAULT_AI_TASK_ROUTING.socialeye_nlp },
+                  agentic_ai: { ...DEFAULT_AI_TASK_ROUTING.agentic_ai }
+                });
+                setCustomModeTasks({
+                  unstructured_ingest: false,
+                  synergy_dashboard: false,
+                  project_grant: false,
+                  report_copilot: false,
+                  socialeye_nlp: false,
+                  agentic_ai: false
+                });
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#f8fafc',
+                color: '#475569',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                fontFamily: "'Kanit', sans-serif"
+              }}
+            >
+              <RotateCcw size={13} />
+              <span>คืนค่าตาม 3-Tier</span>
+            </button>
+          )}
+        </div>
+
+        {/* 1:3 Split Layout: Left = Provider Model List (sticky) / Right = 3-Tier OR Advance */}
+        <div className="mdc-routing-split">
+          {/* LEFT (1 part): Provider Model List Manager */}
           <div
             style={{
+              position: 'sticky',
+              top: '12px',
               display: 'flex',
               flexDirection: 'column',
               gap: '9px',
@@ -1315,7 +1468,7 @@ export const AdminAiProviderPanel: React.FC = () => {
               style={{
                 flex: 1,
                 minHeight: '170px',
-                maxHeight: '265px',
+                maxHeight: routingViewMode === 'advance' ? '460px' : '285px',
                 overflowY: 'auto',
                 display: 'flex',
                 flexDirection: 'column',
@@ -1345,7 +1498,7 @@ export const AdminAiProviderPanel: React.FC = () => {
                       onClick={() => setSelectedListModel(mId)}
                       onDoubleClick={() => {
                         setSelectedListModel(mId);
-                        handleAssignModelToSlot(mId, selectedTargetSlot);
+                        handleAssignSelectedModel(mId);
                       }}
                       style={{
                         display: 'flex',
@@ -1396,46 +1549,56 @@ export const AdminAiProviderPanel: React.FC = () => {
               )}
             </div>
 
-            {/* Assign Selected Model to Target Slot Button */}
+            {/* Assign Selected Model to Target Slot / Advance Task Button */}
             <button
               type="button"
               disabled={!selectedListModel}
-              onClick={() => handleAssignModelToSlot(selectedListModel, selectedTargetSlot)}
+              onClick={() => handleAssignSelectedModel(selectedListModel)}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '6px',
-                padding: '8px 12px',
+                flexWrap: 'wrap',
+                gap: '5px',
+                padding: '8px 10px',
                 borderRadius: '9px',
-                border: selectedListModel ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
-                backgroundColor: selectedListModel ? '#2563eb' : '#e2e8f0',
+                border: selectedListModel
+                  ? (routingViewMode === 'advance' ? '1.5px solid #7c3aed' : '1.5px solid #2563eb')
+                  : '1px solid #cbd5e1',
+                backgroundColor: selectedListModel
+                  ? (routingViewMode === 'advance' ? '#7c3aed' : '#2563eb')
+                  : '#e2e8f0',
                 color: selectedListModel ? '#ffffff' : '#64748b',
-                fontSize: '12px',
+                fontSize: '11.5px',
                 fontWeight: 700,
                 cursor: selectedListModel ? 'pointer' : 'not-allowed',
-                fontFamily: "'Kanit', sans-serif"
+                fontFamily: "'Kanit', sans-serif",
+                textAlign: 'center'
               }}
             >
               <span>
-                {selectedListModel
-                  ? `เลือก "${selectedListModel}"`
-                  : 'คลิกเลือกโมเดลจาก List'}
+                {selectedListModel ? `เลือก "${selectedListModel}"` : 'คลิกเลือกโมเดลจาก List'}
               </span>
-              <ArrowRight size={14} />
+              <ArrowRight size={13} />
               <span>
-                {selectedTargetSlot === 'judge'
-                  ? 'ใส่ใน โมเดลสำหรับให้ AI เลือกโมเดลให้'
-                  : selectedTargetSlot === 'fast'
-                    ? 'ใส่ใน Tier 1 (Fast)'
-                    : selectedTargetSlot === 'reasoning'
-                      ? 'ใส่ใน Tier 3 (Reasoning)'
-                      : 'ใส่ใน Tier 2 (Standard)'}
+                {routingViewMode === 'advance'
+                  ? (() => {
+                      const t = AI_TASK_META_LIST.find((x) => x.key === selectedAdvanceTask);
+                      return t ? `ใส่ใน ข้อ ${t.num}` : 'ใส่ในกลุ่มงาน';
+                    })()
+                  : selectedTargetSlot === 'judge'
+                    ? 'ใส่ใน โมเดลสำหรับให้ AI เลือกโมเดลให้'
+                    : selectedTargetSlot === 'fast'
+                      ? 'ใส่ใน Tier 1 (Fast)'
+                      : selectedTargetSlot === 'reasoning'
+                        ? 'ใส่ใน Tier 3 (Reasoning)'
+                        : 'ใส่ใน Tier 2 (Standard)'}
               </span>
             </button>
           </div>
 
-          {/* RIGHT: Advisor Model Card (Top) + 3-Tier Selectable Target Cards */}
+          {/* RIGHT (3 parts): Either 'เลือกโมเดล' (Advisor + 3-Tier) OR 'Advance' (6 Workloads) */}
+          {routingViewMode === 'tiers' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', justifyContent: 'space-between' }}>
             {/* AI Advisor / Judge Model Card above all 3 Tiers */}
             <div
@@ -1576,112 +1739,8 @@ export const AdminAiProviderPanel: React.FC = () => {
               );
             })}
           </div>
-        </div>
-
-        {/* Bottom Advance Toggle Bar (Right-Aligned, Inside the same Section 2 frame) */}
-        <div
-          style={{
-            marginTop: '14px',
-            paddingTop: '12px',
-            borderTop: '1px solid #e2e8f0',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'flex-end',
-            flexWrap: 'wrap',
-            gap: '8px'
-          }}
-        >
-          {isAdvanceOpen && (
-            <button
-              type="button"
-              onClick={() => {
-                setTaskRouting({
-                  unstructured_ingest: { ...DEFAULT_AI_TASK_ROUTING.unstructured_ingest },
-                  synergy_dashboard: { ...DEFAULT_AI_TASK_ROUTING.synergy_dashboard },
-                  project_grant: { ...DEFAULT_AI_TASK_ROUTING.project_grant },
-                  report_copilot: { ...DEFAULT_AI_TASK_ROUTING.report_copilot },
-                  socialeye_nlp: { ...DEFAULT_AI_TASK_ROUTING.socialeye_nlp },
-                  agentic_ai: { ...DEFAULT_AI_TASK_ROUTING.agentic_ai }
-                });
-                setCustomModeTasks({
-                  unstructured_ingest: false,
-                  synergy_dashboard: false,
-                  project_grant: false,
-                  report_copilot: false,
-                  socialeye_nlp: false,
-                  agentic_ai: false
-                });
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '6px 12px',
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#f8fafc',
-                color: '#475569',
-                fontSize: '12px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                fontFamily: "'Kanit', sans-serif"
-              }}
-            >
-              <RotateCcw size={13} />
-              <span>คืนค่าตาม 3-Tier</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setIsAdvanceOpen((prev) => !prev)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '7px',
-              padding: '7px 14px',
-              borderRadius: '9px',
-              border: isAdvanceOpen ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
-              backgroundColor: isAdvanceOpen ? '#f5f3ff' : '#f8fafc',
-              color: isAdvanceOpen ? '#6d28d9' : '#334155',
-              fontSize: '12.5px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-              fontFamily: "'Kanit', sans-serif"
-            }}
-            title="เปิดดูรายละเอียดงาน AI ทั้ง 6 กลุ่ม และปรับโมเดลแยกเฉพาะแต่ละงาน"
-          >
-            <SlidersHorizontal size={14} />
-            <span>Advance</span>
-            {(() => {
-              const overrideCount = AI_TASK_META_LIST.filter((item) => {
-                const r = taskRouting[item.key];
-                return Boolean(customModeTasks[item.key]) || Boolean(r?.customModel?.trim()) || (r?.tier && r.tier !== item.defaultTier);
-              }).length;
-              if (overrideCount === 0) return null;
-              return (
-                <span
-                  style={{
-                    fontSize: '10.5px',
-                    padding: '0px 6px',
-                    borderRadius: '999px',
-                    backgroundColor: '#7c3aed',
-                    color: '#ffffff',
-                    fontWeight: 800
-                  }}
-                >
-                  {overrideCount}
-                </span>
-              );
-            })()}
-            {isAdvanceOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-          </button>
-        </div>
-
-        {/* Expanded Advance 6-Workload AI Routing Details (Same Frame) */}
-        {isAdvanceOpen && (
-          <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px dashed #ddd6fe', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <div style={{ width: 32, height: 32, borderRadius: '9px', backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe', color: '#6d28d9', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 <SlidersHorizontal size={16} />
@@ -1691,7 +1750,7 @@ export const AdminAiProviderPanel: React.FC = () => {
                   รายละเอียดและการกำหนดโมเดล AI แยกตามกลุ่มงาน (Advance — 6 กลุ่มงานที่ใช้ AI จริง)
                 </div>
                 <div style={{ fontSize: '12px', color: '#64748b' }}>
-                  เลือก Tier (Fast / Standard / Reasoning) หรือกรอกชื่อโมเดลเฉพาะ (Override) แยกตามแต่ละส่วนของระบบได้ทันที • ส่วนคิวอนุมัติ HITL และโควตา Token ไม่เรียก AI วิเคราะห์งาน
+                  คลิกการ์ดกลุ่มงานเพื่อเลือกเป็นเป้าหมาย แล้วเลือกชื่อโมเดลจาก List ด้านซ้ายใส่ได้เลย (หากไม่อยู่ใน 3-Tier จะตั้งเป็น Custom อัตโนมัติ)
                 </div>
               </div>
             </div>
@@ -1709,24 +1768,28 @@ export const AdminAiProviderPanel: React.FC = () => {
                 const tierStyle = TIER_BADGE_STYLE[rule.tier];
                 const isCustomMode = Boolean(customModeTasks[item.key]) || Boolean(rule.customModel?.trim());
                 const isCustomOverride = Boolean(rule.customModel?.trim());
+                const isSelectedTask = selectedAdvanceTask === item.key;
 
                 return (
                   <div
                     key={item.key}
+                    onClick={() => setSelectedAdvanceTask(item.key)}
                     style={{
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '12px',
                       padding: '14px 16px',
                       borderRadius: '12px',
-                      backgroundColor: isCustomMode ? '#faf5ff' : '#f8fafc',
-                      border: isCustomMode ? '1.5px solid #c4b5fd' : '1px solid #e2e8f0'
+                      backgroundColor: isSelectedTask ? '#f5f3ff' : isCustomMode ? '#faf5ff' : '#f8fafc',
+                      border: isSelectedTask ? '2px solid #7c3aed' : isCustomMode ? '1.5px solid #c4b5fd' : '1px solid #e2e8f0',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease'
                     }}
                   >
                     <div
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: 'minmax(280px, 1.45fr) minmax(260px, 1fr)',
+                        gridTemplateColumns: 'minmax(240px, 1.45fr) minmax(240px, 1fr)',
                         gap: '14px',
                         alignItems: 'center'
                       }}
@@ -1766,6 +1829,11 @@ export const AdminAiProviderPanel: React.FC = () => {
                         >
                           {item.location}
                         </span>
+                        {isSelectedTask && (
+                          <span style={{ fontSize: '10px', fontWeight: 800, color: '#ffffff', backgroundColor: '#7c3aed', padding: '1px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                            เป้าหมายที่เลือก
+                          </span>
+                        )}
                       </div>
 
                       <div style={{ fontSize: '12px', color: '#475569', lineHeight: 1.5 }}>
@@ -1810,7 +1878,8 @@ export const AdminAiProviderPanel: React.FC = () => {
                               <button
                                 key={t}
                                 type="button"
-                                onClick={() => {
+                                onClick={(e) => {
+                                  e.stopPropagation();
                                   setCustomModeTasks((prev) => ({ ...prev, [item.key]: false }));
                                   setTaskRouting((prev) => ({
                                     ...prev,
@@ -1835,7 +1904,8 @@ export const AdminAiProviderPanel: React.FC = () => {
                           })}
                           <button
                             type="button"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setCustomModeTasks((prev) => ({ ...prev, [item.key]: true }));
                             }}
                             style={{
@@ -1872,6 +1942,8 @@ export const AdminAiProviderPanel: React.FC = () => {
                         <input
                           type="text"
                           value={rule.customModel}
+                          onClick={(e) => e.stopPropagation()}
+                          onFocus={() => setSelectedAdvanceTask(item.key)}
                           onChange={(e) =>
                             setTaskRouting((prev) => ({
                               ...prev,
@@ -1931,7 +2003,8 @@ export const AdminAiProviderPanel: React.FC = () => {
               })}
             </div>
           </div>
-        )}
+          )}
+        </div>
         </div>
         )}
       </div>
