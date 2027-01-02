@@ -171,6 +171,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
 
   const dragMovedRef = useRef(false);
   const panMovedRef = useRef(false);
+  const marqueeMovedRef = useRef(false);
   const [dragging, setDragging] = useState<{
     primaryNodeId: string;
     startClientX: number;
@@ -315,7 +316,8 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
         const minSY = Math.min(marquee.startY, curY);
         const maxSY = Math.max(marquee.startY, curY);
 
-        if (maxSX - minSX >= 4 || maxSY - minSY >= 4) {
+        if (maxSX - minSX >= 5 || maxSY - minSY >= 5) {
+          marqueeMovedRef.current = true;
           const z = zoomRef.current;
           const p = panRef.current;
           const wMinX = (minSX - p.x) / z;
@@ -466,22 +468,8 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
         onContextMenu={(e) => e.preventDefault()}
         onMouseDown={(e) => {
           setIsAddMenuOpen(false);
-          // Right-click drag anywhere = Marquee Multi-Select Box
-          if (e.button === 2) {
-            e.preventDefault();
-            const el = containerRef.current;
-            if (!el) return;
-            const rect = el.getBoundingClientRect();
-            const sx = e.clientX - rect.left;
-            const sy = e.clientY - rect.top;
-            onSelectEdge(null);
-            setConnectingFrom(null);
-            setPointerWorld(null);
-            setMarquee({ startX: sx, startY: sy, curX: sx, curY: sy });
-            return;
-          }
-          // Middle-click anywhere = Pan
-          if (e.button === 1) {
+          // Right-click or middle-click drag anywhere = Pan canvas
+          if (e.button === 2 || e.button === 1) {
             e.preventDefault();
             panMovedRef.current = false;
             setPanning({
@@ -492,25 +480,30 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
             });
             return;
           }
-          // Left-click drag on empty background = Pan
+          // Left-click drag on empty background = Marquee Multi-Select Box
           if (e.button === 0 && !connectingFrom) {
             const target = e.target as HTMLElement | null;
             if (target && target.closest('[data-wf-node="true"], [data-wf-edge="true"], button, [data-port="true"]')) {
               return;
             }
-            panMovedRef.current = false;
-            setPanning({
-              startClientX: e.clientX,
-              startClientY: e.clientY,
-              origPanX: panRef.current.x,
-              origPanY: panRef.current.y
-            });
+            const el = containerRef.current;
+            if (!el) return;
+            const rect = el.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            marqueeMovedRef.current = false;
+            onSelectEdge(null);
+            setMarquee({ startX: sx, startY: sy, curX: sx, curY: sy });
           }
         }}
         onClick={(e) => {
           if (e.button !== 0) return;
           if (panMovedRef.current) {
             panMovedRef.current = false;
+            return;
+          }
+          if (marqueeMovedRef.current) {
+            marqueeMovedRef.current = false;
             return;
           }
           if (connectingFrom) {
@@ -532,7 +525,7 @@ export const AgentWorkflowCanvas: React.FC<AgentWorkflowCanvasProps> = ({
           backgroundImage: 'radial-gradient(#cbd5e1 1.1px, transparent 1.1px)',
           backgroundSize: `${Math.max(10, 22 * zoom)}px ${Math.max(10, 22 * zoom)}px`,
           backgroundPosition: `${pan.x}px ${pan.y}px`,
-          cursor: marquee ? 'crosshair' : panning ? 'grabbing' : connectingFrom ? 'crosshair' : 'grab',
+          cursor: marquee ? 'crosshair' : panning ? 'grabbing' : connectingFrom ? 'crosshair' : 'default',
           userSelect: dragging || panning || marquee || connectingFrom ? 'none' : 'auto'
         }}
       >
