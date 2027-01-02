@@ -18,11 +18,9 @@ import {
   SlidersHorizontal,
   ChevronDown,
   ChevronUp,
-  RotateCcw,
   Sparkles,
   Plus,
   Trash2,
-  Download,
   ArrowRight,
   Loader2
 } from 'lucide-react';
@@ -31,11 +29,12 @@ import {
   saveAiProviderConfig,
   testAiProviderConnection,
   testAiProviderKeyPool,
-  fetchProviderAvailableModels,
   recommendAiModelRouting,
   DEFAULT_AI_TASK_ROUTING,
   type AiProviderConfig,
   type AiProviderId,
+  type AiProviderProtocol,
+  type AiProviderRegistryItem,
   type AiKeyPoolTestResult,
   type AiKeyPoolTestItem,
   type AiRoutingRecommendationResult,
@@ -57,6 +56,8 @@ interface ProviderUiMeta {
   title: string;
   sub: string;
   defaultBaseUrl: string;
+  protocol: AiProviderProtocol;
+  isBuiltin: boolean;
   portalLabel?: string;
   portalUrl?: string;
   keyPlaceholder: string;
@@ -71,12 +72,22 @@ interface ProviderUiMeta {
 const isLikelyEmbeddingModel = (modelId: string): boolean =>
   /(embed|embedding|bge-|e5-|nomic-embed|text-embedding|jina-embeddings)/i.test(String(modelId || ''));
 
-const PROVIDER_UI_LIST: ProviderUiMeta[] = [
+const sanitizeProviderSlug = (raw: string): string =>
+  String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^[_-]+|[_-]+$/g, '')
+    .slice(0, 40);
+
+const BUILTIN_PROVIDER_UI_LIST: ProviderUiMeta[] = [
   {
     id: 'openrouter',
     title: 'OpenRouter Multi-Model',
     sub: 'รองรับ 200+ โมเดล + ZDR Header',
     defaultBaseUrl: 'https://openrouter.ai/api/v1/chat/completions',
+    protocol: 'openai_compatible',
+    isBuiltin: true,
     portalLabel: 'รับ API Key จาก OpenRouter',
     portalUrl: 'https://openrouter.ai/keys',
     keyPlaceholder: 'sk-or-v1-xxxxxxxxxxxxxxxx...\nsk-or-v1-yyyyyyyyyyyyyyyy...',
@@ -104,6 +115,8 @@ const PROVIDER_UI_LIST: ProviderUiMeta[] = [
     title: 'OpenAI API Direct',
     sub: 'GPT-6 Luna / Sol / Astra',
     defaultBaseUrl: 'https://api.openai.com/v1/chat/completions',
+    protocol: 'openai_compatible',
+    isBuiltin: true,
     portalLabel: 'รับ API Key จาก OpenAI',
     portalUrl: 'https://platform.openai.com/api-keys',
     keyPlaceholder: 'sk-proj-xxxxxxxxxxxxxxxx...\nsk-proj-yyyyyyyyyyyyyyyy...',
@@ -126,6 +139,8 @@ const PROVIDER_UI_LIST: ProviderUiMeta[] = [
     title: 'Claude AI (Anthropic Direct)',
     sub: 'Claude 5.5 / 5.6 (Messages API)',
     defaultBaseUrl: 'https://api.anthropic.com/v1/messages',
+    protocol: 'anthropic',
+    isBuiltin: true,
     portalLabel: 'รับ API Key จาก Anthropic Console',
     portalUrl: 'https://console.anthropic.com/settings/keys',
     keyPlaceholder: 'sk-ant-api03-xxxxxxxxxxxxxxxx...\nsk-ant-api03-yyyyyyyyyyyyyyyy...',
@@ -146,6 +161,8 @@ const PROVIDER_UI_LIST: ProviderUiMeta[] = [
     title: 'Google Gemini API',
     sub: 'Gemini 3.8 / Gemini 4 (Paid ZDR)',
     defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    protocol: 'openai_compatible',
+    isBuiltin: true,
     portalLabel: 'รับ API Key จาก Google AI Studio',
     portalUrl: 'https://aistudio.google.com/apikey',
     keyPlaceholder: 'AIzaSyxxxxxxxxxxxxxxxx...\nAIzaSyyyyyyyyyyyyyyyyy...',
@@ -169,6 +186,8 @@ const PROVIDER_UI_LIST: ProviderUiMeta[] = [
     title: 'API Gateway (กำหนดเอง / องค์กร)',
     sub: 'เช่น https://llm.addpay.in.th/v1',
     defaultBaseUrl: 'https://llm.addpay.in.th/v1',
+    protocol: 'openai_compatible',
+    isBuiltin: true,
     keyPlaceholder: 'sk-xxxxxxxxxxxxxxxx...\nsk-yyyyyyyyyyyyyyyy...',
     defaults: {
       fast: 'gemma-4-31b-it',
@@ -187,8 +206,8 @@ const PROVIDER_UI_LIST: ProviderUiMeta[] = [
   }
 ];
 
-const PROVIDER_UI_MAP = new Map<AiProviderId, ProviderUiMeta>(
-  PROVIDER_UI_LIST.map((p) => [p.id, p])
+const BUILTIN_PROVIDER_UI_MAP = new Map<string, ProviderUiMeta>(
+  BUILTIN_PROVIDER_UI_LIST.map((p) => [p.id, p])
 );
 
 interface AiTaskMetaItem {
@@ -268,13 +287,21 @@ const TIER_BADGE_STYLE: Record<ModelTier, { label: string; color: string; bg: st
 
 export const AdminAiProviderPanel: React.FC = () => {
   const [cfg, setCfg] = useState<AiProviderConfig | null>(null);
+  const [providers, setProviders] = useState<ProviderUiMeta[]>(BUILTIN_PROVIDER_UI_LIST);
   const [activeProvider, setActiveProvider] = useState<AiProviderId>('openrouter');
-  const [providerUrlDrafts, setProviderUrlDrafts] = useState<Partial<Record<AiProviderId, string>>>(() => {
-    const init: Partial<Record<AiProviderId, string>> = {};
-    for (const p of PROVIDER_UI_LIST) init[p.id] = p.defaultBaseUrl;
+  const [isAddingProvider, setIsAddingProvider] = useState(false);
+  const [newProviderName, setNewProviderName] = useState('');
+  const [newProviderSub, setNewProviderSub] = useState('');
+  const [newProviderBaseUrl, setNewProviderBaseUrl] = useState('');
+  const [newProviderProtocol, setNewProviderProtocol] = useState<AiProviderProtocol>('openai_compatible');
+  const [newProviderModels, setNewProviderModels] = useState('');
+  const [addProviderError, setAddProviderError] = useState('');
+  const [providerUrlDrafts, setProviderUrlDrafts] = useState<Partial<Record<string, string>>>(() => {
+    const init: Partial<Record<string, string>> = {};
+    for (const p of BUILTIN_PROVIDER_UI_LIST) init[p.id] = p.defaultBaseUrl;
     return init;
   });
-  const [providerKeyDrafts, setProviderKeyDrafts] = useState<Partial<Record<AiProviderId, string>>>({});
+  const [providerKeyDrafts, setProviderKeyDrafts] = useState<Partial<Record<string, string>>>({});
   const [showApiKey, setShowApiKey] = useState(false);
 
   const [fastModel, setFastModel] = useState('google/gemini-3.8-flash');
@@ -321,21 +348,22 @@ export const AdminAiProviderPanel: React.FC = () => {
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   // Per-provider editable model list & AI Routing Recommender state
-  const [providerModelLists, setProviderModelLists] = useState<Partial<Record<AiProviderId, string[]>>>(() => {
-    const init: Partial<Record<AiProviderId, string[]>> = {};
-    for (const p of PROVIDER_UI_LIST) init[p.id] = [...p.defaultModelList];
+  const [providerModelLists, setProviderModelLists] = useState<Partial<Record<string, string[]>>>(() => {
+    const init: Partial<Record<string, string[]>> = {};
+    for (const p of BUILTIN_PROVIDER_UI_LIST) init[p.id] = [...p.defaultModelList];
     return init;
   });
   const [newModelInput, setNewModelInput] = useState('');
   const [selectedListModel, setSelectedListModel] = useState('');
   const [selectedTargetSlot, setSelectedTargetSlot] = useState<ModelTier | 'judge'>('standard');
   const [advisorModel, setAdvisorModel] = useState('google/gemini-4-neon');
-  const [fetchingProviderModels, setFetchingProviderModels] = useState(false);
   const [fetchModelsNotice, setFetchModelsNotice] = useState<{ ok: boolean; msg: string } | null>(null);
   const [recommendingRouting, setRecommendingRouting] = useState(false);
   const [aiRecommendResult, setAiRecommendResult] = useState<AiRoutingRecommendationResult | null>(null);
 
-  const currentMeta = PROVIDER_UI_MAP.get(activeProvider) || PROVIDER_UI_LIST[0];
+  const providerMap = new Map<string, ProviderUiMeta>(providers.map((p) => [p.id, p]));
+  const deletedBuiltinProviders = BUILTIN_PROVIDER_UI_LIST.filter((b) => !providerMap.has(b.id));
+  const currentMeta = providerMap.get(activeProvider) || providers[0] || BUILTIN_PROVIDER_UI_LIST[0];
   const currentModelList = providerModelLists[activeProvider] ?? currentMeta.defaultModelList;
   const baseUrl = providerUrlDrafts[activeProvider] ?? currentMeta.defaultBaseUrl;
   const apiKeysInput = providerKeyDrafts[activeProvider] ?? '';
@@ -351,18 +379,56 @@ export const AdminAiProviderPanel: React.FC = () => {
       fetchAiConfigFromDb().catch(() => null)
     ]).then(([c, legacyCfg]) => {
       if (c) {
-        const normalizedActive: AiProviderId = PROVIDER_UI_MAP.has(c.activeProvider)
+        let hydratedProviders: ProviderUiMeta[] = BUILTIN_PROVIDER_UI_LIST;
+        if (Array.isArray(c.providerRegistry) && c.providerRegistry.length > 0) {
+          hydratedProviders = c.providerRegistry.map((item) => {
+            const builtin = BUILTIN_PROVIDER_UI_MAP.get(item.id);
+            if (builtin) {
+              return {
+                ...builtin,
+                title: item.label || builtin.title,
+                sub: item.sub || builtin.sub,
+                defaultBaseUrl: item.baseUrl || builtin.defaultBaseUrl,
+                isBuiltin: true
+              };
+            }
+            const protocol: AiProviderProtocol = item.protocol === 'anthropic' ? 'anthropic' : 'openai_compatible';
+            const modelList = Array.isArray(item.defaultModelList) ? [...item.defaultModelList] : [];
+            const firstChat = modelList.find((m) => !isLikelyEmbeddingModel(m)) || modelList[0] || '';
+            return {
+              id: item.id,
+              title: item.label || item.id,
+              sub: item.sub || (protocol === 'anthropic' ? 'Anthropic Messages API (กำหนดเอง)' : 'OpenAI-Compatible API (กำหนดเอง)'),
+              defaultBaseUrl: item.baseUrl || '',
+              protocol,
+              isBuiltin: false,
+              portalLabel: item.portalLabel || '',
+              portalUrl: item.apiKeyPortalUrl || '',
+              keyPlaceholder: item.keyPlaceholder || 'sk-xxxxxxxxxxxxxxxx...\nsk-yyyyyyyyyyyyyyyy...',
+              defaults: {
+                fast: item.defaultModels?.fast || firstChat,
+                standard: item.defaultModels?.standard || firstChat,
+                reasoning: item.defaultModels?.reasoning || firstChat
+              },
+              defaultModelList: modelList
+            };
+          });
+        }
+
+        const hydratedMap = new Map<string, ProviderUiMeta>(hydratedProviders.map((p) => [p.id, p]));
+        const normalizedActive: AiProviderId = hydratedMap.has(c.activeProvider)
           ? c.activeProvider
-          : 'openrouter';
+          : hydratedProviders[0].id;
         setCfg(c);
+        setProviders(hydratedProviders);
         setActiveProvider(normalizedActive);
 
-        const nextUrls: Partial<Record<AiProviderId, string>> = {};
-        const nextModels: Partial<Record<AiProviderId, string[]>> = {};
-        for (const p of PROVIDER_UI_LIST) {
+        const nextUrls: Partial<Record<string, string>> = {};
+        const nextModels: Partial<Record<string, string[]>> = {};
+        for (const p of hydratedProviders) {
           nextUrls[p.id] = c.providerBaseUrls?.[p.id] || (p.id === normalizedActive && c.baseUrl ? c.baseUrl : p.defaultBaseUrl);
           const storedList = c.providerModels?.[p.id];
-          nextModels[p.id] = Array.isArray(storedList) && storedList.length > 0 ? [...storedList] : [...p.defaultModelList];
+          nextModels[p.id] = Array.isArray(storedList) ? [...storedList] : [...p.defaultModelList];
         }
         setProviderUrlDrafts(nextUrls);
         setProviderModelLists(nextModels);
@@ -414,7 +480,7 @@ export const AdminAiProviderPanel: React.FC = () => {
 
   const handleSelectProvider = (pid: AiProviderId) => {
     setActiveProvider(pid);
-    const meta = PROVIDER_UI_MAP.get(pid);
+    const meta = providerMap.get(pid);
     if (meta) {
       setProviderUrlDrafts((prev) => ({
         ...prev,
@@ -430,7 +496,7 @@ export const AdminAiProviderPanel: React.FC = () => {
         setFastModel(meta.defaults.fast);
         setStandardModel(meta.defaults.standard);
         setReasoningModel(meta.defaults.reasoning);
-        setAdvisorModel(meta.defaults.reasoning);
+        setAdvisorModel(meta.defaults.reasoning || meta.defaults.standard);
       }
     }
     setSelectedListModel('');
@@ -439,6 +505,152 @@ export const AdminAiProviderPanel: React.FC = () => {
     setKeyPoolTestResult(null);
     setGatewayTestFeedback(null);
     setFeedback(null);
+  };
+
+  const handleCreateCustomProvider = () => {
+    const label = newProviderName.trim();
+    const rawUrl = newProviderBaseUrl.trim();
+    if (!label) {
+      setAddProviderError('กรุณาระบุชื่อผู้ให้บริการ');
+      return;
+    }
+    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+      setAddProviderError('กรุณาระบุ API Endpoint Base URL ที่ขึ้นต้นด้วย http:// หรือ https://');
+      return;
+    }
+
+    const baseSlug = sanitizeProviderSlug(label) || 'provider';
+    const existingIds = new Set(providers.map((p) => p.id));
+    let nextId = `custom_${baseSlug}`;
+    let counter = 2;
+    while (existingIds.has(nextId)) {
+      nextId = `custom_${baseSlug}_${counter++}`;
+    }
+
+    const initialModels: string[] = [];
+    const seenModels = new Set<string>();
+    for (const token of newProviderModels.split(/[\r\n,;]+/)) {
+      const m = token.trim();
+      if (!m || seenModels.has(m)) continue;
+      seenModels.add(m);
+      initialModels.push(m);
+    }
+    const firstChat = initialModels.find((m) => !isLikelyEmbeddingModel(m)) || initialModels[0] || '';
+    const subText =
+      newProviderSub.trim() ||
+      (newProviderProtocol === 'anthropic'
+        ? 'Anthropic Messages API (กำหนดเอง)'
+        : 'OpenAI-Compatible API (กำหนดเอง)');
+
+    const newMeta: ProviderUiMeta = {
+      id: nextId,
+      title: label,
+      sub: subText,
+      defaultBaseUrl: rawUrl,
+      protocol: newProviderProtocol,
+      isBuiltin: false,
+      keyPlaceholder: 'sk-xxxxxxxxxxxxxxxx...\nsk-yyyyyyyyyyyyyyyy...',
+      defaults: {
+        fast: firstChat,
+        standard: firstChat,
+        reasoning: firstChat
+      },
+      defaultModelList: initialModels
+    };
+
+    setProviders((prev) => [...prev, newMeta]);
+    setProviderUrlDrafts((prev) => ({ ...prev, [nextId]: rawUrl }));
+    setProviderModelLists((prev) => ({ ...prev, [nextId]: initialModels }));
+    setActiveProvider(nextId);
+    setFastModel(firstChat);
+    setStandardModel(firstChat);
+    setReasoningModel(firstChat);
+    setAdvisorModel(firstChat);
+    setSelectedListModel('');
+    setKeyPoolTestResult(null);
+    setGatewayTestFeedback(null);
+    setFetchModelsNotice(null);
+    setAiRecommendResult(null);
+
+    setNewProviderName('');
+    setNewProviderSub('');
+    setNewProviderBaseUrl('');
+    setNewProviderProtocol('openai_compatible');
+    setNewProviderModels('');
+    setAddProviderError('');
+    setIsAddingProvider(false);
+    setFeedback({
+      ok: true,
+      msg: `เพิ่มผู้ให้บริการ "${label}" แล้ว — กดปุ่ม "บันทึกการตั้งค่า AI ทั้งระบบ" เพื่อจัดเก็บถาวร`
+    });
+  };
+
+  const handleRestoreBuiltinProvider = (builtin: ProviderUiMeta) => {
+    if (providerMap.has(builtin.id)) {
+      handleSelectProvider(builtin.id);
+      setIsAddingProvider(false);
+      return;
+    }
+    setProviders((prev) => [...prev, builtin]);
+    setProviderUrlDrafts((prev) => ({
+      ...prev,
+      [builtin.id]: prev[builtin.id] || builtin.defaultBaseUrl
+    }));
+    setProviderModelLists((prev) => ({
+      ...prev,
+      [builtin.id]: prev[builtin.id] ?? [...builtin.defaultModelList]
+    }));
+    setActiveProvider(builtin.id);
+    setFastModel(builtin.defaults.fast);
+    setStandardModel(builtin.defaults.standard);
+    setReasoningModel(builtin.defaults.reasoning);
+    setAdvisorModel(builtin.defaults.reasoning);
+    setSelectedListModel('');
+    setKeyPoolTestResult(null);
+    setGatewayTestFeedback(null);
+    setAddProviderError('');
+    setIsAddingProvider(false);
+    setFeedback({
+      ok: true,
+      msg: `สร้างเทมเพลตมาตรฐาน "${builtin.title}" กลับมาเรียบร้อยแล้ว — กดปุ่ม "บันทึกการตั้งค่า AI ทั้งระบบ" เพื่อจัดเก็บถาวร`
+    });
+  };
+
+  const handleDeleteProvider = (pid: AiProviderId) => {
+    if (providers.length <= 1) return;
+    const target = providerMap.get(pid);
+    if (!target) return;
+    const ok = typeof window !== 'undefined'
+      ? window.confirm(`ต้องการลบผู้ให้บริการ "${target.title}" ออกจากรายการหรือไม่?\n(หากเป็นเทมเพลตมาตรฐาน สามารถกด "+ เพิ่มผู้ให้บริการ" เพื่อสร้างกลับมาใหม่ได้ภายหลัง)`)
+      : true;
+    if (!ok) return;
+
+    const remaining = providers.filter((p) => p.id !== pid);
+    setProviders(remaining);
+
+    if (activeProvider === pid && remaining.length > 0) {
+      const next = remaining[0];
+      setActiveProvider(next.id);
+      if (cfg && next.id === cfg.activeProvider) {
+        setFastModel(cfg.fastModel);
+        setStandardModel(cfg.standardModel);
+        setReasoningModel(cfg.reasoningModel);
+        setAdvisorModel(cfg.reasoningModel || cfg.standardModel);
+      } else {
+        setFastModel(next.defaults.fast);
+        setStandardModel(next.defaults.standard);
+        setReasoningModel(next.defaults.reasoning);
+        setAdvisorModel(next.defaults.reasoning || next.defaults.standard);
+      }
+      setSelectedListModel('');
+      setKeyPoolTestResult(null);
+      setGatewayTestFeedback(null);
+    }
+
+    setFeedback({
+      ok: true,
+      msg: `ลบผู้ให้บริการ "${target.title}" ออกจากรายการแล้ว — กดปุ่ม "บันทึกการตั้งค่า AI ทั้งระบบ" เพื่อยืนยันถาวร`
+    });
   };
 
   const handleAddModelsToList = () => {
@@ -530,44 +742,6 @@ export const AdminAiProviderPanel: React.FC = () => {
     }
   };
 
-  const handleFetchModelsFromApi = async () => {
-    setFetchingProviderModels(true);
-    setFetchModelsNotice(null);
-    try {
-      const res = await fetchProviderAvailableModels({
-        provider: activeProvider,
-        baseUrl: baseUrl.trim() || currentMeta.defaultBaseUrl,
-        apiKeysPool: apiKeysInput.trim()
-      });
-      if (!res.ok || !res.models?.length) {
-        setFetchModelsNotice({ ok: false, msg: res.message || 'ไม่พบรายชื่อโมเดลจาก API' });
-        return;
-      }
-      let addedCount = 0;
-      setProviderModelLists((prev) => {
-        const existing = prev[activeProvider] ?? [...currentMeta.defaultModelList];
-        const next = [...existing];
-        const seen = new Set(existing);
-        for (const m of res.models) {
-          if (!seen.has(m)) {
-            seen.add(m);
-            next.push(m);
-            addedCount += 1;
-          }
-        }
-        return { ...prev, [activeProvider]: next };
-      });
-      setFetchModelsNotice({
-        ok: true,
-        msg: `${res.message} (เพิ่มโมเดลใหม่เข้า List จำนวน ${addedCount} รายการ)`
-      });
-    } catch (err: unknown) {
-      setFetchModelsNotice({ ok: false, msg: err instanceof Error ? err.message : 'ดึงรายชื่อโมเดลไม่สำเร็จ' });
-    } finally {
-      setFetchingProviderModels(false);
-    }
-  };
-
   const handleRecommendWithAi = async () => {
     if (currentModelList.length === 0) {
       setFetchModelsNotice({ ok: false, msg: 'กรุณาเพิ่มรายชื่อโมเดลใน List ด้านซ้ายอย่างน้อย 1 โมเดลก่อนให้ AI เลือกโมเดลให้' });
@@ -579,6 +753,7 @@ export const AdminAiProviderPanel: React.FC = () => {
     try {
       const res = await recommendAiModelRouting({
         provider: activeProvider,
+        protocol: currentMeta.protocol,
         baseUrl: baseUrl.trim() || currentMeta.defaultBaseUrl,
         apiKeysPool: apiKeysInput.trim(),
         models: currentModelList,
@@ -647,11 +822,25 @@ export const AdminAiProviderPanel: React.FC = () => {
     const cleanReasoningModel = reasoningModel.trim() || currentMeta.defaults.reasoning;
 
     // Collect any non-empty per-provider key drafts so switching & saving preserves everything
-    const providerKeysPools: Partial<Record<AiProviderId, string>> = {};
-    for (const p of PROVIDER_UI_LIST) {
+    const providerKeysPools: Partial<Record<string, string>> = {};
+    for (const p of providers) {
       const draft = (providerKeyDrafts[p.id] || '').trim().replace(/^["']|["']$/g, '');
       if (draft) providerKeysPools[p.id] = draft;
     }
+
+    const providerRegistryPayload: AiProviderRegistryItem[] = providers.map((p) => ({
+      id: p.id,
+      label: p.title,
+      sub: p.sub,
+      baseUrl: (providerUrlDrafts[p.id] || p.defaultBaseUrl).trim(),
+      protocol: p.protocol,
+      isBuiltin: p.isBuiltin,
+      portalLabel: p.portalLabel || '',
+      apiKeyPortalUrl: p.portalUrl || '',
+      keyPlaceholder: p.keyPlaceholder,
+      defaultModels: p.defaults,
+      defaultModelList: providerModelLists[p.id] ?? p.defaultModelList
+    }));
 
     try {
       const updated = await saveAiProviderConfig({
@@ -661,6 +850,7 @@ export const AdminAiProviderPanel: React.FC = () => {
         providerKeysPools,
         providerBaseUrls: providerUrlDrafts,
         providerModels: providerModelLists,
+        providerRegistry: providerRegistryPayload,
         fastModel: cleanFastModel,
         standardModel: cleanStandardModel,
         reasoningModel: cleanReasoningModel,
@@ -724,7 +914,7 @@ export const AdminAiProviderPanel: React.FC = () => {
   };
 
   const handleTestKeyPool = async () => {
-    const allowNoKey = activeProvider === 'custom_api_gateway';
+    const allowNoKey = !currentMeta.isBuiltin || activeProvider === 'custom_api_gateway';
     if (!allowNoKey && activeKeyCount === 0) {
       setKeyPoolTestResult({
         ok: false,
@@ -741,6 +931,7 @@ export const AdminAiProviderPanel: React.FC = () => {
     try {
       const res = await testAiProviderKeyPool({
         provider: activeProvider,
+        protocol: currentMeta.protocol,
         baseUrl: baseUrl.trim() || currentMeta.defaultBaseUrl,
         apiKeysPool: apiKeysInput.trim(),
         model: standardModel.trim() || currentMeta.defaults.standard,
@@ -811,43 +1002,284 @@ export const AdminAiProviderPanel: React.FC = () => {
             <Server size={16} color="#2563eb" />
             <span>1. ผู้ให้บริการ AI</span>
           </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleSection('provider');
-            }}
-            aria-label={openSections.provider ? 'ปิดส่วนที่ 1' : 'เปิดส่วนที่ 1'}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: '30px',
-              height: '30px',
-              borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-              backgroundColor: '#f8fafc',
-              color: '#334155',
-              cursor: 'pointer',
-              flexShrink: 0
-            }}
-          >
-            {openSections.provider ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setAddProviderError('');
+                if (!openSections.provider) {
+                  setOpenSections((prev) => ({ ...prev, provider: true }));
+                  setIsAddingProvider(true);
+                } else {
+                  setIsAddingProvider((prev) => !prev);
+                }
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '6px 12px',
+                borderRadius: '9px',
+                border: isAddingProvider ? '1px solid #1d4ed8' : '1px solid #93c5fd',
+                backgroundColor: isAddingProvider ? '#2563eb' : '#eff6ff',
+                color: isAddingProvider ? '#ffffff' : '#1d4ed8',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                fontFamily: "'Kanit', sans-serif"
+              }}
+            >
+              <Plus size={14} />
+              <span>เพิ่มผู้ให้บริการ</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleSection('provider');
+              }}
+              aria-label={openSections.provider ? 'ปิดส่วนที่ 1' : 'เปิดส่วนที่ 1'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '30px',
+                height: '30px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#f8fafc',
+                color: '#334155',
+                cursor: 'pointer',
+                flexShrink: 0
+              }}
+            >
+              {openSections.provider ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
+          </div>
         </div>
         {openSections.provider && (
         <div style={{ marginTop: '14px' }}>
+        {isAddingProvider && (
+          <div
+            style={{
+              marginBottom: '14px',
+              padding: '14px 16px',
+              borderRadius: '12px',
+              backgroundColor: '#f8fafc',
+              border: '1.5px solid #93c5fd',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#1e3a8a', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Plus size={15} />
+                <span>เพิ่มผู้ให้บริการ AI ใหม่</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddingProvider(false);
+                  setAddProviderError('');
+                }}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '7px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#475569',
+                  fontSize: '11.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  fontFamily: "'Kanit', sans-serif"
+                }}
+              >
+                ปิด
+              </button>
+            </div>
+
+            {deletedBuiltinProviders.length > 0 && (
+              <div style={{ padding: '10px 12px', borderRadius: '9px', backgroundColor: '#eff6ff', border: '1px dashed #93c5fd', display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: '#1d4ed8' }}>
+                  สร้างจากเทมเพลตมาตรฐาน (กู้คืนค่ายที่ลบไปใน 1 คลิก):
+                </div>
+                <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
+                  {deletedBuiltinProviders.map((bp) => (
+                    <button
+                      key={bp.id}
+                      type="button"
+                      onClick={() => handleRestoreBuiltinProvider(bp)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        padding: '5px 11px',
+                        borderRadius: '999px',
+                        border: '1px solid #60a5fa',
+                        backgroundColor: '#ffffff',
+                        color: '#1d4ed8',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        fontFamily: "'Kanit', sans-serif"
+                      }}
+                    >
+                      <Plus size={13} />
+                      <span>{bp.title}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                  ชื่อผู้ให้บริการ <span style={{ color: '#dc2626' }}>*</span>
+                </label>
+                <input
+                  type="text"
+                  value={newProviderName}
+                  onChange={(e) => {
+                    setNewProviderName(e.target.value);
+                    if (addProviderError) setAddProviderError('');
+                  }}
+                  placeholder="เช่น Groq Cloud, DeepSeek Direct, Ollama Local"
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', fontSize: '12.5px' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                  คำอธิบายสั้น (Subtitle)
+                </label>
+                <input
+                  type="text"
+                  value={newProviderSub}
+                  onChange={(e) => setNewProviderSub(e.target.value)}
+                  placeholder="เช่น Fast Inference / On-Premise"
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', fontSize: '12.5px' }}
+                />
+              </div>
+
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                  API Endpoint Base URL <span style={{ color: '#dc2626' }}>*</span>
+                </label>
+                <input
+                  type="text"
+                  value={newProviderBaseUrl}
+                  onChange={(e) => {
+                    setNewProviderBaseUrl(e.target.value);
+                    if (addProviderError) setAddProviderError('');
+                  }}
+                  placeholder="เช่น https://api.groq.com/openai/v1 หรือ http://localhost:11434/v1"
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', fontFamily: 'monospace', fontSize: '12.5px' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                  รูปแบบ API Protocol
+                </label>
+                <select
+                  value={newProviderProtocol}
+                  onChange={(e) => setNewProviderProtocol(e.target.value === 'anthropic' ? 'anthropic' : 'openai_compatible')}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', fontSize: '12.5px', fontFamily: "'Kanit', sans-serif" }}
+                >
+                  <option value="openai_compatible">OpenAI-Compatible (/v1/chat/completions)</option>
+                  <option value="anthropic">Anthropic Messages (/v1/messages)</option>
+                </select>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                  โมเดลเริ่มต้น (ไม่บังคับ)
+                </label>
+                <input
+                  type="text"
+                  value={newProviderModels}
+                  onChange={(e) => setNewProviderModels(e.target.value)}
+                  placeholder="คั่นด้วย , เช่น llama-3.3-70b, mixtral-8x7b"
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', fontFamily: 'monospace', fontSize: '12px' }}
+                />
+              </div>
+            </div>
+
+            {addProviderError && (
+              <div style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626', backgroundColor: '#fef2f2', border: '1px solid #fecaca', padding: '7px 10px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <AlertTriangle size={14} />
+                <span>{addProviderError}</span>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddingProvider(false);
+                  setAddProviderError('');
+                }}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '9px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#475569',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  fontFamily: "'Kanit', sans-serif"
+                }}
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                onClick={handleCreateCustomProvider}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '7px 15px',
+                  borderRadius: '9px',
+                  border: 'none',
+                  backgroundColor: '#2563eb',
+                  color: '#ffffff',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  fontFamily: "'Kanit', sans-serif"
+                }}
+              >
+                <Plus size={14} />
+                <span>เพิ่มผู้ให้บริการนี้</span>
+              </button>
+            </div>
+          </div>
+        )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '10px', marginBottom: '14px' }}>
-          {PROVIDER_UI_LIST.map((p) => {
+          {providers.map((p) => {
             const active = activeProvider === p.id;
             const draftCount = parseApiKeyPool(providerKeyDrafts[p.id] || '').length;
             const savedCount = cfg?.providerKeyPools?.[p.id]?.keyCount ?? 0;
             const countForBadge = draftCount > 0 ? draftCount : savedCount;
+            const canDelete = providers.length > 1;
             return (
-              <button
+              <div
                 key={p.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => handleSelectProvider(p.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleSelectProvider(p.id);
+                  }
+                }}
                 style={{
                   textAlign: 'left',
                   padding: '12px 14px',
@@ -861,26 +1293,71 @@ export const AdminAiProviderPanel: React.FC = () => {
                   transition: 'all 0.15s ease'
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                  <div style={{ fontSize: '13px', fontWeight: 800, color: active ? '#1d4ed8' : '#0f172a' }}>{p.title}</div>
-                  {countForBadge > 0 && (
-                    <span
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '6px' }}>
+                  <div style={{ fontSize: '13px', fontWeight: 800, color: active ? '#1d4ed8' : '#0f172a', minWidth: 0, wordBreak: 'break-word' }}>
+                    {p.title}
+                  </div>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                    {!p.isBuiltin && (
+                      <span
+                        style={{
+                          fontSize: '9.5px',
+                          fontWeight: 700,
+                          padding: '1px 6px',
+                          borderRadius: '999px',
+                          backgroundColor: '#ede9fe',
+                          color: '#6d28d9',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        Custom
+                      </span>
+                    )}
+                    {countForBadge > 0 && (
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          padding: '1px 6px',
+                          borderRadius: '999px',
+                          backgroundColor: active ? '#dbeafe' : '#e2e8f0',
+                          color: active ? '#1d4ed8' : '#334155',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        🔑 {countForBadge}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      disabled={!canDelete}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteProvider(p.id);
+                      }}
+                      title={canDelete ? `ลบผู้ให้บริการ ${p.title}` : 'ต้องเหลือผู้ให้บริการอย่างน้อย 1 ราย'}
+                      aria-label={`ลบผู้ให้บริการ ${p.title}`}
                       style={{
-                        fontSize: '10px',
-                        fontWeight: 700,
-                        padding: '1px 6px',
-                        borderRadius: '999px',
-                        backgroundColor: active ? '#dbeafe' : '#e2e8f0',
-                        color: active ? '#1d4ed8' : '#334155',
-                        whiteSpace: 'nowrap'
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '22px',
+                        height: '22px',
+                        borderRadius: '6px',
+                        border: 'none',
+                        backgroundColor: 'transparent',
+                        color: canDelete ? '#94a3b8' : '#cbd5e1',
+                        cursor: canDelete ? 'pointer' : 'not-allowed',
+                        opacity: canDelete ? 1 : 0.45,
+                        padding: 0
                       }}
                     >
-                      🔑 {countForBadge}
-                    </span>
-                  )}
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
                 </div>
                 <div style={{ fontSize: '11.5px', color: '#64748b' }}>{p.sub}</div>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -903,9 +1380,9 @@ export const AdminAiProviderPanel: React.FC = () => {
               style={{ width: '100%', boxSizing: 'border-box', padding: '9px 12px', borderRadius: '9px', border: '1px solid #cbd5e1', fontFamily: 'monospace', fontSize: '12.5px' }}
             />
             <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-              {activeProvider === 'anthropic'
+              {currentMeta.protocol === 'anthropic'
                 ? 'รองรับ Anthropic Messages API อัตโนมัติ (ระบุ /v1 หรือ /v1/messages ได้)'
-                : activeProvider === 'custom_api_gateway'
+                : activeProvider === 'custom_api_gateway' || !currentMeta.isBuiltin
                   ? 'ระบุ Base URL เช่น https://llm.addpay.in.th/v1 (ระบบต่อท้าย /chat/completions ให้อัตโนมัติ)'
                   : 'ระบบต่อท้าย /chat/completions ให้อัตโนมัติหากระบุลงท้ายด้วย /v1'}
             </div>
@@ -932,7 +1409,7 @@ export const AdminAiProviderPanel: React.FC = () => {
                 ) : (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 9px', borderRadius: '999px', background: '#fffbeb', color: '#b45309', fontSize: '11px', fontWeight: 700, border: '1px solid #fde68a' }}>
                     <AlertTriangle size={11} />
-                    {activeProvider === 'custom_api_gateway'
+                    {!currentMeta.isBuiltin || activeProvider === 'custom_api_gateway'
                       ? 'ไม่ระบุ Key (หรือใส่หาก Gateway ต้องใช้)'
                       : 'ยังไม่ได้ระบุ Key'}
                   </span>
@@ -1280,47 +1757,6 @@ export const AdminAiProviderPanel: React.FC = () => {
               })()}
             </button>
           </div>
-
-          {routingViewMode === 'advance' && (
-            <button
-              type="button"
-              onClick={() => {
-                setTaskRouting({
-                  unstructured_ingest: { ...DEFAULT_AI_TASK_ROUTING.unstructured_ingest },
-                  synergy_dashboard: { ...DEFAULT_AI_TASK_ROUTING.synergy_dashboard },
-                  project_grant: { ...DEFAULT_AI_TASK_ROUTING.project_grant },
-                  report_copilot: { ...DEFAULT_AI_TASK_ROUTING.report_copilot },
-                  socialeye_nlp: { ...DEFAULT_AI_TASK_ROUTING.socialeye_nlp },
-                  agentic_ai: { ...DEFAULT_AI_TASK_ROUTING.agentic_ai }
-                });
-                setCustomModeTasks({
-                  unstructured_ingest: false,
-                  synergy_dashboard: false,
-                  project_grant: false,
-                  report_copilot: false,
-                  socialeye_nlp: false,
-                  agentic_ai: false
-                });
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '6px 12px',
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#f8fafc',
-                color: '#475569',
-                fontSize: '12px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                fontFamily: "'Kanit', sans-serif"
-              }}
-            >
-              <RotateCcw size={13} />
-              <span>คืนค่าตาม 3-Tier</span>
-            </button>
-          )}
         </div>
 
         {/* 1:3 Split Layout: Left = Provider Model List (sticky) / Right = 3-Tier OR Advance */}
@@ -1339,64 +1775,8 @@ export const AdminAiProviderPanel: React.FC = () => {
               border: '1px solid #cbd5e1'
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
-              <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>
-                รายชื่อโมเดลของ {currentMeta.title} ({currentModelList.length})
-              </div>
-              <div style={{ display: 'inline-flex', gap: '5px' }}>
-                <button
-                  type="button"
-                  disabled={fetchingProviderModels}
-                  onClick={() => void handleFetchModelsFromApi()}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '4px 9px',
-                    borderRadius: '7px',
-                    border: '1px solid #93c5fd',
-                    backgroundColor: '#eff6ff',
-                    color: '#1d4ed8',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    cursor: fetchingProviderModels ? 'wait' : 'pointer',
-                    fontFamily: "'Kanit', sans-serif"
-                  }}
-                  title="ดึงรายชื่อโมเดลจาก API /models ของผู้ให้บริการที่เลือกเข้ามารวมใน List"
-                >
-                  <Download size={12} />
-                  <span>{fetchingProviderModels ? 'กำลังดึง...' : 'ดึงจาก API'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProviderModelLists((prev) => ({
-                      ...prev,
-                      [activeProvider]: [...currentMeta.defaultModelList]
-                    }));
-                    setSelectedListModel('');
-                    setFetchModelsNotice({ ok: true, msg: `คืนค่ารายชื่อโมเดลเริ่มต้นของ ${currentMeta.title} แล้ว` });
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '4px 9px',
-                    borderRadius: '7px',
-                    border: '1px solid #cbd5e1',
-                    backgroundColor: '#ffffff',
-                    color: '#475569',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    fontFamily: "'Kanit', sans-serif"
-                  }}
-                  title="คืนค่ารายชื่อโมเดล Default ของ Provider นี้"
-                >
-                  <RotateCcw size={11} />
-                  <span>ค่าเริ่มต้น</span>
-                </button>
-              </div>
+            <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>
+              รายชื่อโมเดลของ {currentMeta.title} ({currentModelList.length})
             </div>
 
             {/* Add Model Row */}
@@ -1481,7 +1861,7 @@ export const AdminAiProviderPanel: React.FC = () => {
             >
               {currentModelList.length === 0 ? (
                 <div style={{ padding: '20px', textAlign: 'center', fontSize: '12px', color: '#94a3b8' }}>
-                  ยังไม่มีรายชื่อโมเดล — พิมพ์เพิ่มด้านบนหรือกด "ดึงจาก API"
+                  ยังไม่มีรายชื่อโมเดล — พิมพ์เพิ่มด้านบน
                 </div>
               ) : (
                 currentModelList.map((mId) => {

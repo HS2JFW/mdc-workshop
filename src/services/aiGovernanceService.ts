@@ -3,12 +3,36 @@
  */
 import { getCurrentActorSnapshot } from './platformLogService';
 
-export type AiProviderId =
+export type BuiltinAiProviderId =
   | 'openrouter'
   | 'openai'
   | 'anthropic'
   | 'google_gemini'
   | 'custom_api_gateway';
+
+export type AiProviderId = BuiltinAiProviderId | (string & {});
+
+export type AiProviderProtocol = 'openai_compatible' | 'anthropic';
+
+export interface AiProviderRegistryItem {
+  id: AiProviderId;
+  label: string;
+  sub?: string;
+  baseUrl: string;
+  protocol: AiProviderProtocol;
+  supportsZdrHeader?: boolean;
+  noTrainingPolicyUrl?: string;
+  apiKeyPortalUrl?: string;
+  portalLabel?: string;
+  keyPlaceholder?: string;
+  isBuiltin?: boolean;
+  defaultModels?: {
+    fast: string;
+    standard: string;
+    reasoning: string;
+  };
+  defaultModelList?: string[];
+}
 
 export type ModelTier = 'fast' | 'standard' | 'reasoning';
 
@@ -82,11 +106,15 @@ export function resolveModelForTask(taskKey: AiTaskKey, fallbackModel?: string):
 export interface AiProviderPreset {
   id: AiProviderId;
   label: string;
+  sub?: string;
   baseUrl: string;
+  protocol?: AiProviderProtocol;
   supportsZdrHeader: boolean;
   noTrainingPolicyUrl: string;
   apiKeyPortalUrl?: string;
+  portalLabel?: string;
   keyPlaceholder?: string;
+  isBuiltin?: boolean;
   defaultModels?: {
     fast: string;
     standard: string;
@@ -115,13 +143,15 @@ export interface AiProviderConfig {
   cacheTtlSeconds: number;
   keyCount: number;
   maskedKeys: Array<{ slot: number; masked: string }>;
-  providerKeyPools?: Partial<Record<AiProviderId, AiProviderKeyPoolSummary>>;
-  providerBaseUrls?: Partial<Record<AiProviderId, string>>;
-  providerModels?: Partial<Record<AiProviderId, string[]>>;
+  providerKeyPools?: Partial<Record<string, AiProviderKeyPoolSummary>>;
+  providerBaseUrls?: Partial<Record<string, string>>;
+  providerModels?: Partial<Record<string, string[]>>;
+  providerRegistry?: AiProviderRegistryItem[];
   taskRouting?: AiTaskRoutingMap;
   updatedBy: string;
   updatedAt: string;
-  presets: Record<AiProviderId, AiProviderPreset>;
+  presets: Record<string, AiProviderPreset>;
+  builtinPresets?: Record<string, AiProviderPreset>;
 }
 
 export interface AiRoutingRecommendationItem {
@@ -386,13 +416,14 @@ export interface SocialEyeAiSettings {
 export async function saveAiProviderConfig(
   payload: Partial<AiProviderConfig> & {
     apiKeysPool?: string;
-    providerKeysPools?: Partial<Record<AiProviderId, string>>;
-    providerBaseUrls?: Partial<Record<AiProviderId, string>>;
-    providerModels?: Partial<Record<AiProviderId, string[]>>;
+    providerKeysPools?: Partial<Record<string, string>>;
+    providerBaseUrls?: Partial<Record<string, string>>;
+    providerModels?: Partial<Record<string, string[]>>;
+    providerRegistry?: AiProviderRegistryItem[];
     taskRouting?: AiTaskRoutingMap;
-    socialEyeGateway?: SocialEyeGatewaySyncPayload;
     systemPrompt?: string;
     generatorPrompt?: string;
+    socialEyeGateway?: SocialEyeGatewaySyncPayload;
   }
 ): Promise<AiProviderConfig> {
   const actor = getCurrentActorSnapshot();
@@ -409,6 +440,7 @@ export async function saveAiProviderConfig(
 
 export async function testAiProviderKeyPool(payload: {
   provider: AiProviderId;
+  protocol?: AiProviderProtocol;
   baseUrl?: string;
   apiKeysPool?: string;
   model?: string;
@@ -425,6 +457,7 @@ export async function testAiProviderKeyPool(payload: {
 
 export async function fetchProviderAvailableModels(payload: {
   provider: AiProviderId;
+  protocol?: AiProviderProtocol;
   baseUrl?: string;
   apiKeysPool?: string;
 }): Promise<{ ok: boolean; provider: string; endpointUrl?: string; count: number; models: string[]; message: string }> {
@@ -438,6 +471,7 @@ export async function fetchProviderAvailableModels(payload: {
 
 export async function recommendAiModelRouting(payload: {
   provider: AiProviderId;
+  protocol?: AiProviderProtocol;
   baseUrl?: string;
   apiKeysPool?: string;
   models: string[];

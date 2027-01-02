@@ -550,6 +550,7 @@ async function initMdcTables(pool) {
     await pool.query("ALTER TABLE ai_provider_config ADD COLUMN IF NOT EXISTS provider_keys_json TEXT DEFAULT '{}'");
     await pool.query("ALTER TABLE ai_provider_config ADD COLUMN IF NOT EXISTS provider_urls_json TEXT DEFAULT '{}'");
     await pool.query("ALTER TABLE ai_provider_config ADD COLUMN IF NOT EXISTS provider_models_json TEXT DEFAULT '{}'");
+    await pool.query("ALTER TABLE ai_provider_config ADD COLUMN IF NOT EXISTS provider_registry_json TEXT DEFAULT '[]'");
     await pool.query("ALTER TABLE ai_provider_config ADD COLUMN IF NOT EXISTS task_routing_json TEXT DEFAULT '{}'");
   } catch {}
   try {
@@ -1193,6 +1194,7 @@ db.exec(`
 try { db.exec("ALTER TABLE ai_provider_config ADD COLUMN provider_keys_json TEXT DEFAULT '{}'"); } catch {}
 try { db.exec("ALTER TABLE ai_provider_config ADD COLUMN provider_urls_json TEXT DEFAULT '{}'"); } catch {}
 try { db.exec("ALTER TABLE ai_provider_config ADD COLUMN provider_models_json TEXT DEFAULT '{}'"); } catch {}
+try { db.exec("ALTER TABLE ai_provider_config ADD COLUMN provider_registry_json TEXT DEFAULT '[]'"); } catch {}
 try { db.exec("ALTER TABLE ai_provider_config ADD COLUMN task_routing_json TEXT DEFAULT '{}'"); } catch {}
 
 const platformLogEngine = createPlatformLogEngine({

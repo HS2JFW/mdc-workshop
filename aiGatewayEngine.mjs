@@ -4,10 +4,14 @@ export const PROVIDER_PRESETS = {
   openrouter: {
     id: 'openrouter',
     label: 'OpenRouter Multi-Model',
+    sub: 'รองรับ 200+ โมเดล + ZDR Header',
+    protocol: 'openai_compatible',
+    isBuiltin: true,
     baseUrl: 'https://openrouter.ai/api/v1/chat/completions',
     supportsZdrHeader: true,
     noTrainingPolicyUrl: 'https://openrouter.ai/docs/features/privacy-and-logging',
     apiKeyPortalUrl: 'https://openrouter.ai/keys',
+    portalLabel: 'รับ API Key จาก OpenRouter',
     keyPlaceholder: 'sk-or-v1-xxxxxxxxxxxxxxxx...\nsk-or-v1-yyyyyyyyyyyyyyyy...',
     defaultModels: {
       fast: 'google/gemini-3.8-flash',
@@ -31,10 +35,14 @@ export const PROVIDER_PRESETS = {
   openai: {
     id: 'openai',
     label: 'OpenAI API Direct',
+    sub: 'GPT-6 Luna / Sol / Astra',
+    protocol: 'openai_compatible',
+    isBuiltin: true,
     baseUrl: 'https://api.openai.com/v1/chat/completions',
     supportsZdrHeader: false,
     noTrainingPolicyUrl: 'https://openai.com/enterprise-privacy/',
     apiKeyPortalUrl: 'https://platform.openai.com/api-keys',
+    portalLabel: 'รับ API Key จาก OpenAI',
     keyPlaceholder: 'sk-proj-xxxxxxxxxxxxxxxx...\nsk-proj-yyyyyyyyyyyyyyyy...',
     defaultModels: {
       fast: 'gpt-6-luna',
@@ -53,10 +61,14 @@ export const PROVIDER_PRESETS = {
   anthropic: {
     id: 'anthropic',
     label: 'Claude AI (Anthropic Direct)',
+    sub: 'Claude 5.5 / 5.6 (Messages API)',
+    protocol: 'anthropic',
+    isBuiltin: true,
     baseUrl: 'https://api.anthropic.com/v1/messages',
     supportsZdrHeader: false,
     noTrainingPolicyUrl: 'https://www.anthropic.com/legal/privacy',
     apiKeyPortalUrl: 'https://console.anthropic.com/settings/keys',
+    portalLabel: 'รับ API Key จาก Anthropic Console',
     keyPlaceholder: 'sk-ant-api03-xxxxxxxxxxxxxxxx...\nsk-ant-api03-yyyyyyyyyyyyyyyy...',
     defaultModels: {
       fast: 'claude-haiku-5-5',
@@ -73,10 +85,14 @@ export const PROVIDER_PRESETS = {
   google_gemini: {
     id: 'google_gemini',
     label: 'Google Gemini API',
+    sub: 'Gemini 3.8 / Gemini 4 (Paid ZDR)',
+    protocol: 'openai_compatible',
+    isBuiltin: true,
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     supportsZdrHeader: false,
     noTrainingPolicyUrl: 'https://ai.google.dev/gemini-api/terms',
     apiKeyPortalUrl: 'https://aistudio.google.com/apikey',
+    portalLabel: 'รับ API Key จาก Google AI Studio',
     keyPlaceholder: 'AIzaSyxxxxxxxxxxxxxxxx...\nAIzaSyyyyyyyyyyyyyyyyy...',
     defaultModels: {
       fast: 'gemini-3.8-flash',
@@ -96,10 +112,14 @@ export const PROVIDER_PRESETS = {
   custom_api_gateway: {
     id: 'custom_api_gateway',
     label: 'API Gateway (กำหนดเอง / องค์กร)',
+    sub: 'เช่น https://llm.addpay.in.th/v1',
+    protocol: 'openai_compatible',
+    isBuiltin: true,
     baseUrl: 'https://llm.addpay.in.th/v1',
     supportsZdrHeader: false,
     noTrainingPolicyUrl: '',
     apiKeyPortalUrl: '',
+    portalLabel: '',
     keyPlaceholder: 'sk-xxxxxxxxxxxxxxxx...\nsk-yyyyyyyyyyyyyyyy...',
     defaultModels: {
       fast: 'gemma-4-31b-it',
@@ -195,6 +215,129 @@ function normalizeModelList(rawList, fallbackList = []) {
   return out.length > 0 ? out : [...fallbackList];
 }
 
+function sanitizeProviderId(raw = '') {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^[_-]+|[_-]+$/g, '')
+    .slice(0, 48);
+}
+
+function cloneBuiltinPreset(pid) {
+  const b = PROVIDER_PRESETS[pid];
+  return {
+    ...b,
+    isBuiltin: true,
+    protocol: b.protocol === 'anthropic' ? 'anthropic' : 'openai_compatible',
+    defaultModels: { ...(b.defaultModels || { fast: '', standard: '', reasoning: '' }) },
+    defaultModelList: [...(b.defaultModelList || [])]
+  };
+}
+
+function normalizeProviderRegistry(raw = null) {
+  let list = raw;
+  if (typeof raw === 'string') {
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      list = [];
+    }
+  }
+  if (!Array.isArray(list) || list.length === 0) {
+    return PROVIDER_IDS.map((pid) => cloneBuiltinPreset(pid));
+  }
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const id = sanitizeProviderId(item.id);
+    if (!id || id.length < 2 || seen.has(id)) continue;
+    seen.add(id);
+
+    if (PROVIDER_PRESETS[id]) {
+      const b = cloneBuiltinPreset(id);
+      const customLabel = typeof item.label === 'string' && item.label.trim() ? item.label.trim().slice(0, 80) : b.label;
+      const customSub = typeof item.sub === 'string' && item.sub.trim() ? item.sub.trim().slice(0, 140) : b.sub;
+      const customBaseUrl = typeof item.baseUrl === 'string' && item.baseUrl.trim() ? item.baseUrl.trim().slice(0, 300) : b.baseUrl;
+      out.push({
+        ...b,
+        label: customLabel,
+        sub: customSub,
+        baseUrl: customBaseUrl,
+        isBuiltin: true
+      });
+    } else {
+      const protocol = item.protocol === 'anthropic' ? 'anthropic' : 'openai_compatible';
+      const label = typeof item.label === 'string' && item.label.trim() ? item.label.trim().slice(0, 80) : id;
+      const sub =
+        typeof item.sub === 'string' && item.sub.trim()
+          ? item.sub.trim().slice(0, 140)
+          : protocol === 'anthropic'
+            ? 'Anthropic Messages Custom Provider'
+            : 'OpenAI-Compatible Custom Provider';
+      const baseUrl = typeof item.baseUrl === 'string' ? item.baseUrl.trim().slice(0, 300) : '';
+      if (!baseUrl) continue;
+      const defaultModelList = Array.isArray(item.defaultModelList)
+        ? normalizeModelList(item.defaultModelList, [])
+        : [];
+      const firstChat = defaultModelList.find((m) => !isLikelyEmbeddingModel(m)) || defaultModelList[0] || '';
+      const rawDefs = item.defaultModels && typeof item.defaultModels === 'object' ? item.defaultModels : {};
+      const defaultModels = {
+        fast: String(rawDefs.fast || firstChat || '').trim().slice(0, 160),
+        standard: String(rawDefs.standard || firstChat || '').trim().slice(0, 160),
+        reasoning: String(rawDefs.reasoning || firstChat || '').trim().slice(0, 160)
+      };
+      out.push({
+        id,
+        label,
+        sub,
+        baseUrl,
+        protocol,
+        supportsZdrHeader: false,
+        noTrainingPolicyUrl: '',
+        apiKeyPortalUrl: '',
+        portalLabel: '',
+        keyPlaceholder: 'sk-xxxxxxxxxxxxxxxx...\nsk-yyyyyyyyyyyyyyyy...',
+        isBuiltin: false,
+        defaultModels,
+        defaultModelList
+      });
+    }
+    if (out.length >= 30) break;
+  }
+  return out.length > 0 ? out : PROVIDER_IDS.map((pid) => cloneBuiltinPreset(pid));
+}
+
+function resolvePresetForRequest(cfg, provider = '', rawBaseUrl = '', rawProtocol = '') {
+  const cleanId = sanitizeProviderId(provider);
+  if (cleanId && cfg?.presets?.[cleanId]) {
+    return cfg.presets[cleanId];
+  }
+  if (cleanId && PROVIDER_PRESETS[cleanId]) {
+    return cloneBuiltinPreset(cleanId);
+  }
+  if (cleanId && String(rawBaseUrl || '').trim()) {
+    const protocol = rawProtocol === 'anthropic' ? 'anthropic' : 'openai_compatible';
+    return {
+      id: cleanId,
+      label: String(provider || cleanId).trim(),
+      sub: protocol === 'anthropic' ? 'Anthropic Messages Custom Provider' : 'OpenAI-Compatible Custom Provider',
+      baseUrl: String(rawBaseUrl).trim(),
+      protocol,
+      supportsZdrHeader: false,
+      noTrainingPolicyUrl: '',
+      apiKeyPortalUrl: '',
+      portalLabel: '',
+      keyPlaceholder: 'sk-xxxxxxxxxxxxxxxx...\nsk-yyyyyyyyyyyyyyyy...',
+      isBuiltin: false,
+      defaultModels: { fast: '', standard: '', reasoning: '' },
+      defaultModelList: []
+    };
+  }
+  return cfg?.presets?.[cfg?.activeProvider] || cfg?.providerRegistry?.[0] || cloneBuiltinPreset('openrouter');
+}
+
 function isLikelyEmbeddingModel(modelId = '') {
   return /(embed|embedding|bge-|e5-|nomic-embed|text-embedding|jina-embeddings)/i.test(String(modelId || ''));
 }
@@ -241,12 +384,13 @@ export function toSocialEyeBaseEndpoint(rawUrl = '') {
   return u.replace(/\/+$/, '');
 }
 
-export function resolveChatEndpoint(providerId, rawBaseUrl = '') {
-  const preset = PROVIDER_PRESETS[providerId] || PROVIDER_PRESETS.openrouter;
-  let u = String(rawBaseUrl || '').trim() || preset.baseUrl;
-  if (!u) return preset.baseUrl;
+export function resolveChatEndpoint(providerId, rawBaseUrl = '', protocol = '') {
+  const preset = PROVIDER_PRESETS[providerId] || null;
+  let u = String(rawBaseUrl || '').trim() || preset?.baseUrl || PROVIDER_PRESETS.openrouter.baseUrl;
+  if (!u) return PROVIDER_PRESETS.openrouter.baseUrl;
   u = u.replace(/\/+$/, '');
-  if (providerId === 'anthropic') {
+  const isAnthropic = protocol === 'anthropic' || providerId === 'anthropic';
+  if (isAnthropic) {
     if (u.endsWith('/messages')) return u;
     if (u.endsWith('/v1')) return `${u}/messages`;
     return `${u}/v1/messages`;
@@ -312,6 +456,7 @@ function normalizeAnthropicResponseToOpenAi(raw = {}, fallbackModel = '') {
 
 async function callProviderHttp({
   providerId,
+  protocol = '',
   endpointUrl,
   apiKey,
   model,
@@ -332,7 +477,8 @@ async function callProviderHttp({
   const timeoutId = setTimeout(() => controller.abort(), safeTimeout);
 
   try {
-    if (providerId === 'anthropic') {
+    const isAnthropic = protocol === 'anthropic' || providerId === 'anthropic';
+    if (isAnthropic) {
       const headers = {
         'Content-Type': 'application/json',
         'anthropic-version': '2023-06-01'
@@ -436,6 +582,7 @@ export const AI_GOVERNANCE_DDL_PG = `
     provider_keys_json TEXT DEFAULT '{}',
     provider_urls_json TEXT DEFAULT '{}',
     provider_models_json TEXT DEFAULT '{}',
+    provider_registry_json TEXT DEFAULT '[]',
     task_routing_json TEXT DEFAULT '{}',
     azure_deployment TEXT DEFAULT '',
     azure_api_version TEXT DEFAULT '2024-08-01-preview',
@@ -727,8 +874,10 @@ export function createAiGatewayEngine({
       } catch {}
     }
 
-    const rawProvider = String(row?.active_provider || 'openrouter');
-    const activeProvider = PROVIDER_PRESETS[rawProvider] ? rawProvider : 'openrouter';
+    const providerRegistry = normalizeProviderRegistry(row?.provider_registry_json);
+    const registryMap = new Map(providerRegistry.map((p) => [p.id, p]));
+    const rawProvider = sanitizeProviderId(row?.active_provider || 'openrouter');
+    const activeProvider = registryMap.has(rawProvider) ? rawProvider : providerRegistry[0].id;
 
     let storedKeysMap = {};
     let storedUrlsMap = {};
@@ -771,8 +920,8 @@ export function createAiGatewayEngine({
     const providerBaseUrls = {};
     const providerModels = {};
 
-    for (const pid of PROVIDER_IDS) {
-      const preset = PROVIDER_PRESETS[pid];
+    for (const preset of providerRegistry) {
+      const pid = preset.id;
       let rawForPid = typeof storedKeysMap[pid] === 'string' ? storedKeysMap[pid] : '';
       if (!rawForPid.trim() && pid === activeProvider && legacyKeyPoolRaw.trim()) {
         rawForPid = legacyKeyPoolRaw;
@@ -789,22 +938,36 @@ export function createAiGatewayEngine({
       providerBaseUrls[pid] =
         savedUrl || (pid === activeProvider && row?.base_url ? String(row.base_url).trim() : '') || preset.baseUrl;
       const defaultList = preset.defaultModelList || [];
-      const rawSavedList = normalizeModelList(storedModelsMap[pid], defaultList);
       const legacySet = LEGACY_PROVIDER_MODEL_LISTS[pid];
-      const newSet = new Set(defaultList);
-      const hasLegacyItem = legacySet ? rawSavedList.some((m) => legacySet.has(m)) : false;
-      const hasNewOnlyItem = rawSavedList.some((m) => newSet.has(m) && !(legacySet && legacySet.has(m)));
-      if (Array.isArray(storedModelsMap[pid]) && storedModelsMap[pid].length > 0 && hasLegacyItem && !hasNewOnlyItem) {
-        const userCustomExtras = rawSavedList.filter((m) => !(legacySet && legacySet.has(m)));
-        providerModels[pid] = normalizeModelList([...defaultList, ...userCustomExtras], defaultList);
+      if (Array.isArray(storedModelsMap[pid])) {
+        if (storedModelsMap[pid].length === 0) {
+          providerModels[pid] = [];
+        } else {
+          const rawSavedList = normalizeModelList(storedModelsMap[pid], defaultList);
+          if (legacySet) {
+            const newSet = new Set(defaultList);
+            const hasLegacyItem = rawSavedList.some((m) => legacySet.has(m));
+            const hasNewOnlyItem = rawSavedList.some((m) => newSet.has(m) && !legacySet.has(m));
+            if (hasLegacyItem && !hasNewOnlyItem) {
+              const userCustomExtras = rawSavedList.filter((m) => !legacySet.has(m));
+              providerModels[pid] = normalizeModelList([...defaultList, ...userCustomExtras], defaultList);
+            } else {
+              providerModels[pid] = rawSavedList;
+            }
+          } else {
+            providerModels[pid] = rawSavedList;
+          }
+        }
       } else {
-        providerModels[pid] = rawSavedList;
+        providerModels[pid] = [...defaultList];
       }
     }
 
+    const activePreset = registryMap.get(activeProvider) || providerRegistry[0];
+    const presets = Object.fromEntries(providerRegistry.map((p) => [p.id, p]));
     const keys = providerRawKeys[activeProvider] || [];
-    const activeBaseUrl = providerBaseUrls[activeProvider] || PROVIDER_PRESETS[activeProvider].baseUrl;
-    const activeDefaultModels = PROVIDER_PRESETS[activeProvider].defaultModels;
+    const activeBaseUrl = providerBaseUrls[activeProvider] || activePreset.baseUrl;
+    const activeDefaultModels = activePreset.defaultModels || { fast: '', standard: '', reasoning: '' };
     const resolvedFastModel =
       row?.fast_model && !LEGACY_DEFAULT_TIER_MODELS.has(String(row.fast_model).trim())
         ? String(row.fast_model).trim()
@@ -836,10 +999,12 @@ export function createAiGatewayEngine({
       providerKeyPools,
       providerBaseUrls,
       providerModels,
+      providerRegistry,
       taskRouting: normalizeTaskRouting(row?.task_routing_json),
       updatedBy: row?.updated_by || 'system',
       updatedAt: row?.updated_at || '',
-      presets: PROVIDER_PRESETS
+      presets,
+      builtinPresets: PROVIDER_PRESETS
     };
     if (includeRawKeys) {
       out._rawKeys = keys;
@@ -851,10 +1016,19 @@ export function createAiGatewayEngine({
   async function saveProviderConfig(body = {}, actorId = 'admin') {
     const current = await getProviderConfig(true);
     const now = new Date().toISOString();
-    const activeProvider = PROVIDER_PRESETS[body.activeProvider]
-      ? body.activeProvider
-      : current.activeProvider;
-    const preset = PROVIDER_PRESETS[activeProvider];
+    const nextRegistry =
+      Array.isArray(body.providerRegistry) && body.providerRegistry.length > 0
+        ? normalizeProviderRegistry(body.providerRegistry)
+        : current.providerRegistry;
+    const nextRegistryMap = new Map(nextRegistry.map((p) => [p.id, p]));
+    const requestedActive = sanitizeProviderId(body.activeProvider || '');
+    const activeProvider =
+      requestedActive && nextRegistryMap.has(requestedActive)
+        ? requestedActive
+        : nextRegistryMap.has(current.activeProvider)
+          ? current.activeProvider
+          : nextRegistry[0].id;
+    const preset = nextRegistryMap.get(activeProvider) || nextRegistry[0];
     const baseUrl =
       typeof body.baseUrl === 'string' && body.baseUrl.trim()
         ? body.baseUrl.trim()
@@ -863,16 +1037,18 @@ export function createAiGatewayEngine({
     const nextKeysMap = {};
     const nextUrlsMap = {};
     const nextModelsMap = {};
-    for (const pid of PROVIDER_IDS) {
+    for (const p of nextRegistry) {
+      const pid = p.id;
       nextKeysMap[pid] = (current._providerRawKeys?.[pid] || []).join('\n');
-      nextUrlsMap[pid] = current.providerBaseUrls?.[pid] || PROVIDER_PRESETS[pid].baseUrl;
+      nextUrlsMap[pid] = current.providerBaseUrls?.[pid] || p.baseUrl;
       nextModelsMap[pid] = Array.isArray(current.providerModels?.[pid])
         ? [...current.providerModels[pid]]
-        : [...(PROVIDER_PRESETS[pid].defaultModelList || [])];
+        : [...(p.defaultModelList || [])];
     }
 
     if (body.providerModels && typeof body.providerModels === 'object') {
-      for (const pid of PROVIDER_IDS) {
+      for (const p of nextRegistry) {
+        const pid = p.id;
         if (Array.isArray(body.providerModels[pid])) {
           const seen = new Set();
           const cleaned = [];
@@ -883,13 +1059,14 @@ export function createAiGatewayEngine({
             cleaned.push(m);
             if (cleaned.length >= 100) break;
           }
-          nextModelsMap[pid] = cleaned.length > 0 ? cleaned : [...(PROVIDER_PRESETS[pid].defaultModelList || [])];
+          nextModelsMap[pid] = cleaned;
         }
       }
     }
 
     if (body.providerKeysPools && typeof body.providerKeysPools === 'object') {
-      for (const pid of PROVIDER_IDS) {
+      for (const p of nextRegistry) {
+        const pid = p.id;
         const val = body.providerKeysPools[pid];
         if (typeof val === 'string' && val.trim()) {
           nextKeysMap[pid] = parseKeyPool(val).join('\n');
@@ -901,7 +1078,8 @@ export function createAiGatewayEngine({
     }
 
     if (body.providerBaseUrls && typeof body.providerBaseUrls === 'object') {
-      for (const pid of PROVIDER_IDS) {
+      for (const p of nextRegistry) {
+        const pid = p.id;
         const u = body.providerBaseUrls[pid];
         if (typeof u === 'string' && u.trim()) {
           nextUrlsMap[pid] = u.trim();
@@ -911,9 +1089,9 @@ export function createAiGatewayEngine({
     nextUrlsMap[activeProvider] = baseUrl;
 
     const activePoolStr = nextKeysMap[activeProvider] || '';
-    const fastModel = String(body.fastModel || current.fastModel).trim();
-    const standardModel = String(body.standardModel || current.standardModel).trim();
-    const reasoningModel = String(body.reasoningModel || current.reasoningModel).trim();
+    const fastModel = String(body.fastModel || current.fastModel || '').trim();
+    const standardModel = String(body.standardModel || current.standardModel || '').trim();
+    const reasoningModel = String(body.reasoningModel || current.reasoningModel || '').trim();
     const azureDeployment = String(body.azureDeployment ?? current.azureDeployment).trim();
     const azureApiVersion = String(body.azureApiVersion ?? current.azureApiVersion).trim();
     const enforceNoTraining = body.enforceNoTraining !== undefined ? (body.enforceNoTraining ? 1 : 0) : (current.enforceNoTraining ? 1 : 0);
@@ -924,6 +1102,7 @@ export function createAiGatewayEngine({
     const providerKeysJson = JSON.stringify(nextKeysMap);
     const providerUrlsJson = JSON.stringify(nextUrlsMap);
     const providerModelsJson = JSON.stringify(nextModelsMap);
+    const providerRegistryJson = JSON.stringify(nextRegistry);
     const nextTaskRouting = normalizeTaskRouting(
       body.taskRouting && typeof body.taskRouting === 'object' ? body.taskRouting : current.taskRouting
     );
@@ -932,10 +1111,10 @@ export function createAiGatewayEngine({
     await dbExec(
       `INSERT INTO ai_provider_config
         (id, active_provider, base_url, api_keys_pool, provider_keys_json, provider_urls_json,
-         provider_models_json, task_routing_json, azure_deployment, azure_api_version,
+         provider_models_json, provider_registry_json, task_routing_json, azure_deployment, azure_api_version,
          fast_model, standard_model, reasoning_model, enforce_no_training, zdr_enabled,
          cache_enabled, cache_ttl_seconds, updated_by, updated_at)
-       VALUES ('default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+       VALUES ('default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
        ON CONFLICT (id) DO UPDATE SET
          active_provider = EXCLUDED.active_provider,
          base_url = EXCLUDED.base_url,
@@ -943,6 +1122,7 @@ export function createAiGatewayEngine({
          provider_keys_json = EXCLUDED.provider_keys_json,
          provider_urls_json = EXCLUDED.provider_urls_json,
          provider_models_json = EXCLUDED.provider_models_json,
+         provider_registry_json = EXCLUDED.provider_registry_json,
          task_routing_json = EXCLUDED.task_routing_json,
          azure_deployment = EXCLUDED.azure_deployment,
          azure_api_version = EXCLUDED.azure_api_version,
@@ -957,16 +1137,16 @@ export function createAiGatewayEngine({
          updated_at = EXCLUDED.updated_at`,
       [
         activeProvider, baseUrl, activePoolStr, providerKeysJson, providerUrlsJson,
-        providerModelsJson, taskRoutingJson, azureDeployment, azureApiVersion,
+        providerModelsJson, providerRegistryJson, taskRoutingJson, azureDeployment, azureApiVersion,
         fastModel, standardModel, reasoningModel, enforceNoTraining, zdrEnabled,
         cacheEnabled, cacheTtlSeconds, actorId, now
       ],
       `INSERT INTO ai_provider_config
         (id, active_provider, base_url, api_keys_pool, provider_keys_json, provider_urls_json,
-         provider_models_json, task_routing_json, azure_deployment, azure_api_version,
+         provider_models_json, provider_registry_json, task_routing_json, azure_deployment, azure_api_version,
          fast_model, standard_model, reasoning_model, enforce_no_training, zdr_enabled,
          cache_enabled, cache_ttl_seconds, updated_by, updated_at)
-       VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          active_provider = excluded.active_provider,
          base_url = excluded.base_url,
@@ -974,6 +1154,7 @@ export function createAiGatewayEngine({
          provider_keys_json = excluded.provider_keys_json,
          provider_urls_json = excluded.provider_urls_json,
          provider_models_json = excluded.provider_models_json,
+         provider_registry_json = excluded.provider_registry_json,
          task_routing_json = excluded.task_routing_json,
          azure_deployment = excluded.azure_deployment,
          azure_api_version = excluded.azure_api_version,
@@ -988,7 +1169,7 @@ export function createAiGatewayEngine({
          updated_at = excluded.updated_at`,
       [
         activeProvider, baseUrl, activePoolStr, providerKeysJson, providerUrlsJson,
-        providerModelsJson, taskRoutingJson, azureDeployment, azureApiVersion,
+        providerModelsJson, providerRegistryJson, taskRoutingJson, azureDeployment, azureApiVersion,
         fastModel, standardModel, reasoningModel, enforceNoTraining, zdrEnabled,
         cacheEnabled, cacheTtlSeconds, actorId, now
       ]
@@ -1569,17 +1750,19 @@ export function createAiGatewayEngine({
     }
 
     // 3. Resolve keys & endpoint by provider (No Vendor Lock-in)
+    const activePreset = cfg.presets?.[cfg.activeProvider] || cfg.providerRegistry?.[0] || cloneBuiltinPreset('openrouter');
+    const activeProtocol = activePreset.protocol || (cfg.activeProvider === 'anthropic' ? 'anthropic' : 'openai_compatible');
     const keys = overrideApiKey ? [overrideApiKey] : cfg._rawKeys;
-    const allowNoKey = cfg.activeProvider === 'custom_api_gateway';
+    const allowNoKey = cfg.activeProvider === 'custom_api_gateway' || activePreset.isBuiltin === false;
     if (!allowNoKey && keys.length === 0) {
       return {
         ok: false,
         status: 400,
-        error: `ยังไม่ได้ตั้งค่า API Key สำหรับผู้ให้บริการ ${cfg.activeProvider} (กรุณาตั้งค่าที่เมนู ตั้งค่า → แท็บ AI Provider)`
+        error: `ยังไม่ได้ตั้งค่า API Key สำหรับผู้ให้บริการ ${activePreset.label || cfg.activeProvider} (กรุณาตั้งค่าที่เมนู ตั้งค่า → แท็บ AI Provider)`
       };
     }
 
-    const endpointUrl = resolveChatEndpoint(cfg.activeProvider, cfg.baseUrl);
+    const endpointUrl = resolveChatEndpoint(cfg.activeProvider, cfg.baseUrl, activeProtocol);
     const attemptsMax = Math.max(1, Math.min(keys.length || 1, 6));
     let lastError = 'AI Provider call failed';
     let lastStatus = 502;
@@ -1591,6 +1774,7 @@ export function createAiGatewayEngine({
 
       const callRes = await callProviderHttp({
         providerId: cfg.activeProvider,
+        protocol: activeProtocol,
         endpointUrl,
         apiKey: activeKey,
         model: resolvedModel,
@@ -1764,6 +1948,7 @@ export function createAiGatewayEngine({
 
   async function testKeyPool({
     provider = '',
+    protocol = '',
     baseUrl = '',
     apiKeysPool = '',
     model = '',
@@ -1772,22 +1957,24 @@ export function createAiGatewayEngine({
     actorRole = 'admin'
   } = {}) {
     const cfg = await getProviderConfig(true);
-    const providerId = PROVIDER_PRESETS[provider] ? provider : cfg.activeProvider;
-    const preset = PROVIDER_PRESETS[providerId];
+    const preset = resolvePresetForRequest(cfg, provider, baseUrl, protocol);
+    const providerId = preset.id;
+    const resolvedProtocol = preset.protocol || (providerId === 'anthropic' ? 'anthropic' : 'openai_compatible');
     const endpointUrl = resolveChatEndpoint(
       providerId,
-      (typeof baseUrl === 'string' && baseUrl.trim()) || cfg.providerBaseUrls?.[providerId] || preset.baseUrl
+      (typeof baseUrl === 'string' && baseUrl.trim()) || cfg.providerBaseUrls?.[providerId] || preset.baseUrl,
+      resolvedProtocol
     );
     const resolvedModel =
       (typeof model === 'string' && model.trim()) ||
       (providerId === cfg.activeProvider
         ? resolveModelForTier(cfg, modelTier)
-        : preset.defaultModels[modelTier] || preset.defaultModels.standard);
+        : preset.defaultModels?.[modelTier] || preset.defaultModels?.standard || '');
 
     const inputKeys = typeof apiKeysPool === 'string' && apiKeysPool.trim() ? parseKeyPool(apiKeysPool) : [];
     const savedKeys = cfg._providerRawKeys?.[providerId] || [];
     const keysToTest = inputKeys.length > 0 ? inputKeys : savedKeys;
-    const allowNoKey = providerId === 'custom_api_gateway';
+    const allowNoKey = providerId === 'custom_api_gateway' || preset.isBuiltin === false;
 
     if (!allowNoKey && keysToTest.length === 0) {
       return {
@@ -1806,6 +1993,7 @@ export function createAiGatewayEngine({
         const t0 = Date.now();
         const res = await callProviderHttp({
           providerId,
+          protocol: resolvedProtocol,
           endpointUrl,
           apiKey: k,
           model: resolvedModel,
@@ -1863,10 +2051,11 @@ export function createAiGatewayEngine({
     };
   }
 
-  async function fetchProviderAvailableModels({ provider = '', baseUrl = '', apiKeysPool = '' } = {}) {
+  async function fetchProviderAvailableModels({ provider = '', protocol = '', baseUrl = '', apiKeysPool = '' } = {}) {
     const cfg = await getProviderConfig(true);
-    const providerId = PROVIDER_PRESETS[provider] ? provider : cfg.activeProvider;
-    const preset = PROVIDER_PRESETS[providerId];
+    const preset = resolvePresetForRequest(cfg, provider, baseUrl, protocol);
+    const providerId = preset.id;
+    const isAnthropic = preset.protocol === 'anthropic' || providerId === 'anthropic';
     const resolvedBase = String(baseUrl || '').trim() || cfg.providerBaseUrls?.[providerId] || preset.baseUrl;
     const draftKeys = parseKeyPool(apiKeysPool || '');
     const storedKeys = cfg._providerRawKeys?.[providerId] || [];
@@ -1874,7 +2063,7 @@ export function createAiGatewayEngine({
 
     let modelsUrl = '';
     const headers = { Accept: 'application/json' };
-    if (providerId === 'anthropic') {
+    if (isAnthropic) {
       let b = resolvedBase.replace(/\/+$/, '').replace(/\/messages$/i, '');
       if (!b.endsWith('/v1')) b = `${b}/v1`;
       modelsUrl = `${b}/models`;
@@ -2067,10 +2256,12 @@ export function createAiGatewayEngine({
     return { fastModel, standardModel, reasoningModel, embeddingModel, taskRouting, summary };
   }
 
-  async function recommendRoutingWithAi({ provider = '', baseUrl = '', apiKeysPool = '', models = [], judgeModel = '', actorId = 'admin', actorRole = 'admin' } = {}) {
+  async function recommendRoutingWithAi({ provider = '', protocol = '', baseUrl = '', apiKeysPool = '', models = [], judgeModel = '', actorId = 'admin', actorRole = 'admin' } = {}) {
     const cfg = await getProviderConfig(true);
-    const providerId = PROVIDER_PRESETS[provider] ? provider : cfg.activeProvider;
-    const preset = PROVIDER_PRESETS[providerId];
+    const preset = resolvePresetForRequest(cfg, provider, baseUrl, protocol);
+    const providerId = preset.id;
+    const resolvedProtocol = preset.protocol || (providerId === 'anthropic' ? 'anthropic' : 'openai_compatible');
+    const isAnthropic = resolvedProtocol === 'anthropic';
     const resolvedList = normalizeModelList(models, cfg.providerModels?.[providerId] || preset.defaultModelList || []);
     const chatModels = resolvedList.filter((m) => !isLikelyEmbeddingModel(m));
     const embeddingModels = resolvedList.filter((m) => isLikelyEmbeddingModel(m));
@@ -2088,7 +2279,7 @@ export function createAiGatewayEngine({
     const draftKeys = parseKeyPool(apiKeysPool || '');
     const storedKeys = cfg._providerRawKeys?.[providerId] || [];
     const apiKey = draftKeys[0] || storedKeys[0] || '';
-    const allowNoKey = providerId === 'custom_api_gateway';
+    const allowNoKey = providerId === 'custom_api_gateway' || preset.isBuiltin === false;
 
     if (!allowNoKey && !apiKey) {
       return {
@@ -2100,7 +2291,7 @@ export function createAiGatewayEngine({
       };
     }
 
-    const endpointUrl = resolveChatEndpoint(providerId, resolvedBase);
+    const endpointUrl = resolveChatEndpoint(providerId, resolvedBase, resolvedProtocol);
     const resolvedJudgeModel =
       String(judgeModel || '').trim() || heuristic.reasoningModel || heuristic.standardModel || chatModels[0];
     const systemPrompt =
@@ -2138,6 +2329,7 @@ export function createAiGatewayEngine({
 
     let callRes = await callProviderHttp({
       providerId,
+      protocol: resolvedProtocol,
       endpointUrl,
       apiKey,
       model: resolvedJudgeModel,
@@ -2148,15 +2340,16 @@ export function createAiGatewayEngine({
       temperature: 0.1,
       maxTokens: 2500,
       timeoutMs: 35000,
-      responseFormat: providerId !== 'anthropic' ? { type: 'json_object' } : undefined,
+      responseFormat: !isAnthropic ? { type: 'json_object' } : undefined,
       feature: 'AI Model Routing Recommender',
       enforceNoTraining: cfg.enforceNoTraining,
       zdrEnabled: cfg.zdrEnabled
     });
 
-    if (!callRes.ok && providerId !== 'anthropic' && (callRes.status === 400 || callRes.status === 422)) {
+    if (!callRes.ok && !isAnthropic && (callRes.status === 400 || callRes.status === 422)) {
       callRes = await callProviderHttp({
         providerId,
+        protocol: resolvedProtocol,
         endpointUrl,
         apiKey,
         model: resolvedJudgeModel,
@@ -2356,6 +2549,7 @@ export function createAiGatewayEngine({
         const body = await readJsonBody(req).catch(() => ({}));
         const result = await fetchProviderAvailableModels({
           provider: body?.provider || '',
+          protocol: typeof body?.protocol === 'string' ? body.protocol.trim() : '',
           baseUrl: body?.baseUrl || '',
           apiKeysPool: body?.apiKeysPool || ''
         });
@@ -2374,6 +2568,7 @@ export function createAiGatewayEngine({
         const body = await readJsonBody(req).catch(() => ({}));
         const result = await recommendRoutingWithAi({
           provider: body?.provider || '',
+          protocol: typeof body?.protocol === 'string' ? body.protocol.trim() : '',
           baseUrl: body?.baseUrl || '',
           apiKeysPool: body?.apiKeysPool || '',
           models: Array.isArray(body?.models) ? body.models : [],
@@ -2396,6 +2591,7 @@ export function createAiGatewayEngine({
         const body = await readJsonBody(req).catch(() => ({}));
         const result = await testKeyPool({
           provider: body?.provider || '',
+          protocol: typeof body?.protocol === 'string' ? body.protocol.trim() : '',
           baseUrl: body?.baseUrl || '',
           apiKeysPool: body?.apiKeysPool || '',
           model: body?.model || '',
