@@ -32,8 +32,6 @@ import {
   testAiProviderKeyPool,
   fetchProviderAvailableModels,
   recommendAiModelRouting,
-  fetchSocialEyeAiSettings,
-  testSocialEyeLlmConnection,
   DEFAULT_AI_TASK_ROUTING,
   type AiProviderConfig,
   type AiProviderId,
@@ -299,19 +297,7 @@ export const AdminAiProviderPanel: React.FC = () => {
     agentic_ai: false
   });
   const [isAdvanceOpen, setIsAdvanceOpen] = useState(false);
-
-  // SocialEye AI Gateway & Embedding Model state (inside Advance Row 5)
-  const [socialEyeSyncFromPrimary, setSocialEyeSyncFromPrimary] = useState(true);
-  const [socialEyeEndpoint, setSocialEyeEndpoint] = useState('https://llm.addpay.in.th/v1');
-  const [socialEyeApiKey, setSocialEyeApiKey] = useState('');
-  const [socialEyeEmbeddingModel, setSocialEyeEmbeddingModel] = useState('embeded');
-  const [socialEyeUpdatedBy, setSocialEyeUpdatedBy] = useState('');
-  const [testingSocialEye, setTestingSocialEye] = useState(false);
-  const [socialEyeTestResult, setSocialEyeTestResult] = useState<{
-    status: string;
-    message: string;
-    models?: string[];
-  } | null>(null);
+  const [socialEyeEmbeddingModel, setSocialEyeEmbeddingModel] = useState('');
 
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -346,14 +332,8 @@ export const AdminAiProviderPanel: React.FC = () => {
   useEffect(() => {
     void Promise.all([
       fetchAiProviderConfig().catch(() => null),
-      fetchAiConfigFromDb().catch(() => null),
-      fetchSocialEyeAiSettings().catch(() => null)
-    ]).then(([c, legacyCfg, seCfg]) => {
-      if (seCfg) {
-        if (seCfg.llm_endpoint) setSocialEyeEndpoint(seCfg.llm_endpoint);
-        if (seCfg.llm_embedding_model) setSocialEyeEmbeddingModel(seCfg.llm_embedding_model);
-        if (seCfg.updated_by) setSocialEyeUpdatedBy(seCfg.updated_by);
-      }
+      fetchAiConfigFromDb().catch(() => null)
+    ]).then(([c, legacyCfg]) => {
       if (c) {
         const normalizedActive: AiProviderId = PROVIDER_UI_MAP.has(c.activeProvider)
           ? c.activeProvider
@@ -616,18 +596,11 @@ export const AdminAiProviderPanel: React.FC = () => {
         cacheTtlSeconds,
         taskRouting,
         socialEyeGateway: {
-          syncFromPrimary: socialEyeSyncFromPrimary,
-          endpoint: socialEyeEndpoint.trim(),
-          ...(socialEyeApiKey.trim() && !socialEyeApiKey.includes('••')
-            ? { apiKey: socialEyeApiKey.trim() }
-            : {}),
-          embeddingModel: socialEyeEmbeddingModel.trim()
+          syncFromPrimary: true,
+          ...(socialEyeEmbeddingModel.trim() ? { embeddingModel: socialEyeEmbeddingModel.trim() } : {})
         }
       });
       setCfg(updated);
-      if (!socialEyeSyncFromPrimary && socialEyeApiKey.trim()) {
-        setSocialEyeApiKey('');
-      }
 
       // Sync runtime frontend state for legacy OpenRouter callers only when activeProvider is OpenRouter
       if (typeof window !== 'undefined') {
@@ -660,23 +633,6 @@ export const AdminAiProviderPanel: React.FC = () => {
       setFeedback({ ok: false, msg: err instanceof Error ? err.message : 'บันทึกไม่สำเร็จ' });
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleTestSocialEye = async () => {
-    setTestingSocialEye(true);
-    setSocialEyeTestResult(null);
-    try {
-      const res = await testSocialEyeLlmConnection();
-      setSocialEyeTestResult(res);
-    } catch (err: unknown) {
-      setSocialEyeTestResult({
-        status: 'error',
-        message: `ทดสอบการเชื่อมต่อ SocialEye ไม่สำเร็จ: ${err instanceof Error ? err.message : 'เชื่อมต่อไม่สำเร็จ'}`,
-        models: []
-      });
-    } finally {
-      setTestingSocialEye(false);
     }
   };
 
@@ -1753,206 +1709,6 @@ export const AdminAiProviderPanel: React.FC = () => {
                       )}
                     </div>
                     </div>
-
-                    {/* SocialEye AI Model & API Gateway Sub-Panel (Inside Row 5) */}
-                    {item.key === 'socialeye_nlp' && (
-                      <div
-                        style={{
-                          marginTop: '2px',
-                          paddingTop: '12px',
-                          borderTop: '1px dashed #cbd5e1',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '10px'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                          <div>
-                            <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#1e3a8a' }}>
-                              SocialEye AI Model &amp; API Gateway (มีผลทันทีกับระบบให้คะแนน ถาม-ตอบ และร่างรายงาน)
-                            </div>
-                            <div style={{ fontSize: '11px', color: '#64748b' }}>
-                              เมื่อกดบันทึกการตั้งค่า AI ด้านล่าง ระบบจะซิงค์ Endpoint, API Key, โมเดลของข้อ 5 และ Embedding Model เข้าไปยัง SocialEye ทันที
-                            </div>
-                          </div>
-                          {socialEyeUpdatedBy && (
-                            <span style={{ fontSize: '10.5px', color: '#64748b', backgroundColor: '#ffffff', border: '1px solid #e2e8f0', padding: '2px 8px', borderRadius: '999px' }}>
-                              แก้ไขล่าสุดโดย: {socialEyeUpdatedBy}
-                            </span>
-                          )}
-                        </div>
-
-                        <label
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            padding: '8px 11px',
-                            borderRadius: '8px',
-                            backgroundColor: '#eff6ff',
-                            border: '1px solid #bfdbfe',
-                            cursor: 'pointer',
-                            width: 'fit-content'
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={socialEyeSyncFromPrimary}
-                            onChange={(e) => setSocialEyeSyncFromPrimary(e.target.checked)}
-                          />
-                          <span style={{ fontSize: '12px', fontWeight: 700, color: '#1e40af' }}>
-                            ใช้ Endpoint &amp; API Key จากศูนย์กลาง (ข้อ 1) อัตโนมัติ
-                          </span>
-                        </label>
-
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
-                          {!socialEyeSyncFromPrimary && (
-                            <>
-                              <div>
-                                <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#334155', marginBottom: '3px' }}>
-                                  API Endpoint URL (SocialEye Override)
-                                </label>
-                                <input
-                                  type="url"
-                                  value={socialEyeEndpoint}
-                                  onChange={(e) => setSocialEyeEndpoint(e.target.value)}
-                                  placeholder="https://llm.addpay.in.th/v1"
-                                  style={{
-                                    width: '100%',
-                                    boxSizing: 'border-box',
-                                    padding: '7px 10px',
-                                    borderRadius: '8px',
-                                    border: '1px solid #cbd5e1',
-                                    backgroundColor: '#ffffff',
-                                    fontFamily: 'monospace',
-                                    fontSize: '12px'
-                                  }}
-                                />
-                              </div>
-                              <div>
-                                <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#334155', marginBottom: '3px' }}>
-                                  API Key (Secret — เว้นไว้หากไม่เปลี่ยน)
-                                </label>
-                                <input
-                                  type="password"
-                                  value={socialEyeApiKey}
-                                  onChange={(e) => setSocialEyeApiKey(e.target.value)}
-                                  placeholder="sk-..."
-                                  style={{
-                                    width: '100%',
-                                    boxSizing: 'border-box',
-                                    padding: '7px 10px',
-                                    borderRadius: '8px',
-                                    border: '1px solid #cbd5e1',
-                                    backgroundColor: '#ffffff',
-                                    fontFamily: 'monospace',
-                                    fontSize: '12px'
-                                  }}
-                                />
-                              </div>
-                            </>
-                          )}
-                          <div>
-                            <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#334155', marginBottom: '3px' }}>
-                              Embedding Model
-                            </label>
-                            <input
-                              type="text"
-                              value={socialEyeEmbeddingModel}
-                              onChange={(e) => setSocialEyeEmbeddingModel(e.target.value)}
-                              placeholder="embeded"
-                              style={{
-                                width: '100%',
-                                boxSizing: 'border-box',
-                                padding: '7px 10px',
-                                borderRadius: '8px',
-                                border: '1px solid #cbd5e1',
-                                backgroundColor: '#ffffff',
-                                fontFamily: 'monospace',
-                                fontSize: '12px'
-                              }}
-                            />
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-                            <button
-                              type="button"
-                              disabled={testingSocialEye}
-                              onClick={() => void handleTestSocialEye()}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                padding: '7px 13px',
-                                borderRadius: '8px',
-                                border: '1px solid #93c5fd',
-                                backgroundColor: '#ffffff',
-                                color: '#1d4ed8',
-                                fontSize: '12px',
-                                fontWeight: 700,
-                                cursor: testingSocialEye ? 'wait' : 'pointer',
-                                fontFamily: "'Kanit', sans-serif"
-                              }}
-                            >
-                              <RefreshCw size={13} className={testingSocialEye ? 'spin-animation' : ''} />
-                              <span>{testingSocialEye ? 'กำลังทดสอบ...' : 'ทดสอบการเชื่อมต่อ & ดึงรายชื่อโมเดล (SocialEye)'}</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        {socialEyeTestResult && (
-                          <div
-                            style={{
-                              padding: '10px 12px',
-                              borderRadius: '9px',
-                              backgroundColor: socialEyeTestResult.status === 'success' ? '#ecfdf5' : '#fef2f2',
-                              border: `1px solid ${socialEyeTestResult.status === 'success' ? '#a7f3d0' : '#fecaca'}`,
-                              color: socialEyeTestResult.status === 'success' ? '#065f46' : '#991b1b',
-                              fontSize: '12px',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '6px'
-                            }}
-                          >
-                            <div style={{ fontWeight: 700 }}>{socialEyeTestResult.message}</div>
-                            {socialEyeTestResult.models && socialEyeTestResult.models.length > 0 && (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                                <span style={{ fontSize: '11px', color: '#475569' }}>
-                                  คลิกเลือกโมเดลเพื่อเปิดโหมด Custom และใส่ในช่องโมเดลของข้อ 5:
-                                </span>
-                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                                  {socialEyeTestResult.models.map((m) => (
-                                    <button
-                                      key={m}
-                                      type="button"
-                                      onClick={() => {
-                                        setCustomModeTasks((prev) => ({ ...prev, socialeye_nlp: true }));
-                                        setTaskRouting((prev) => ({
-                                          ...prev,
-                                          socialeye_nlp: { ...prev.socialeye_nlp, customModel: m }
-                                        }));
-                                      }}
-                                      style={{
-                                        padding: '3px 8px',
-                                        borderRadius: '6px',
-                                        border: '1px solid #cbd5e1',
-                                        backgroundColor: '#ffffff',
-                                        color: '#1e293b',
-                                        fontSize: '11px',
-                                        fontFamily: 'monospace',
-                                        fontWeight: 600,
-                                        cursor: 'pointer'
-                                      }}
-                                    >
-                                      {m}
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
                   </div>
                 );
               })}

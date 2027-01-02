@@ -4018,24 +4018,8 @@ export default function App() {
             {/* SUBTAB 2: AI MODEL & API PROVIDER */}
             {activeSettingsTab === 'ai' && (
               <>
-              <div className="bg-[#eff6ff] border border-[#bfdbfe] rounded-xl p-4 flex items-start gap-3 text-left">
-                <div className="w-8 h-8 rounded-lg bg-[#2563eb] text-white flex items-center justify-center shrink-0 mt-0.5 text-sm font-bold">
-                  i
-                </div>
-                <div className="space-y-1">
-                  <h3 className="text-xs sm:text-sm font-bold text-[#1e3a8a]">
-                    ย้ายการตั้งค่า AI Model, API Gateway และ Embedding Model ไปรวมไว้ที่ศูนย์กลางแล้ว
-                  </h3>
-                  <p className="text-xs text-[#1e40af] leading-relaxed">
-                    สามารถกำหนด Endpoint, API Key, Chat / Scoring Model, Embedding Model และทดสอบการเชื่อมต่อได้ที่{' '}
-                    <span className="font-bold">ตั้งค่าระบบ → 1. AI Provider, Model &amp; Key Pool → Advance (ข้อ 5. SocialEye &amp; NLP)</span>{' '}
-                    โดยหน้านี้คงไว้สำหรับปรับแต่ง System Prompts (3 Agents) และเกณฑ์ Rubric เท่านั้น
-                  </p>
-                </div>
-              </div>
-
               {/* CARD 2: SYSTEM PROMPTS (3 AGENTS) */}
-              <form onSubmit={handleSaveSettings} className="bg-white rounded-xl p-6 border border-[#e4eafc] space-y-5 text-left mt-6">
+              <form onSubmit={handleSaveSettings} className="bg-white rounded-xl p-6 border border-[#e4eafc] space-y-5 text-left">
                 <div className="border-b border-[#e4eafc] pb-3 space-y-1">
                   <h3 className="text-sm font-bold text-[#3a3a5e]">การปรับแต่งคำสั่ง System Prompts (3 Agents)</h3>
                   <p className="text-xs text-[#6b7588]">
